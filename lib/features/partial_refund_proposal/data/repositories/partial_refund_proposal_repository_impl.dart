@@ -9,6 +9,10 @@ import 'package:trip_mate_mobile/features/partial_refund_proposal/resources/part
 /// Backend `errorCode` for MSG165 (answered already, or past the 72-hour deadline).
 const partialRefundResponseClosedCode =
     'complaint.partial_refund.response_closed';
+const partialRefundReasonRequiredCode =
+    'complaint.partial_refund.reason_required';
+const partialRefundCounterAmountInvalidCode =
+    'complaint.partial_refund.counter_amount_invalid';
 
 final class PartialRefundProposalRepositoryImpl
     implements PartialRefundProposalRepository {
@@ -22,18 +26,35 @@ final class PartialRefundProposalRepositoryImpl
   @override
   Future<PartialRefundResponseResult> respond(
     int complaintId,
-    PartialRefundDecision decision,
-  ) => _guard(() => _remote.respond(complaintId, decision));
+    PartialRefundDecision decision, {
+    String? reason,
+    int? requestedAmount,
+  }) => _guard(
+    () => _remote.respond(
+      complaintId,
+      decision,
+      reason: reason,
+      requestedAmount: requestedAmount,
+    ),
+  );
 
   static Future<T> _guard<T>(Future<T> Function() call) async {
     try {
       return await call();
     } on DioException catch (error) {
-      if (ErrorMapper.extractErrorCode(error.response?.data) ==
-          partialRefundResponseClosedCode) {
-        throw const ConflictFailure(
-          PartialRefundProposalStrings.responseClosed,
-        );
+      switch (ErrorMapper.extractErrorCode(error.response?.data)) {
+        case partialRefundResponseClosedCode:
+          throw const ConflictFailure(
+            PartialRefundProposalStrings.responseClosed,
+          );
+        case partialRefundReasonRequiredCode:
+          throw const ValidationFailure(
+            PartialRefundProposalStrings.reasonRequired,
+          );
+        case partialRefundCounterAmountInvalidCode:
+          throw const ValidationFailure(
+            PartialRefundProposalStrings.counterAmountInvalid,
+          );
       }
       throw ErrorMapper.toFailure(error);
     } on Object catch (error) {

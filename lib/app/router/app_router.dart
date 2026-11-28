@@ -37,7 +37,9 @@ import 'package:trip_mate_mobile/features/commercial_services/presentation/comme
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_page.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_requests_page.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/create_coupon_cubit.dart';
+import 'package:trip_mate_mobile/features/coupon/presentation/cubit/update_coupon_cubit.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/pages/create_coupon_page.dart';
+import 'package:trip_mate_mobile/features/coupon/presentation/pages/update_coupon_page.dart';
 import 'package:trip_mate_mobile/features/e_ticket/domain/usecases/get_e_ticket_use_case.dart';
 import 'package:trip_mate_mobile/features/e_ticket/presentation/cubit/e_ticket_cubit.dart';
 import 'package:trip_mate_mobile/features/e_ticket/presentation/pages/e_ticket_page.dart';
@@ -92,6 +94,7 @@ import 'package:trip_mate_mobile/features/tour_operator/domain/entities/operator
 import 'package:trip_mate_mobile/features/tour_operator/presentation/cubit/operator_profile_cubit.dart';
 import 'package:trip_mate_mobile/features/tour_operator/presentation/pages/operator_profile_edit_page.dart';
 import 'package:trip_mate_mobile/features/tour_operator/presentation/pages/operator_shell_page.dart';
+import 'package:trip_mate_mobile/features/tour_operator/presentation/widgets/operator_coupons_view.dart';
 import 'package:trip_mate_mobile/features/tour_recommendations/presentation/pages/tour_recommendations_page.dart';
 import 'package:trip_mate_mobile/features/tour_search/domain/entities/tour_summary.dart';
 import 'package:trip_mate_mobile/features/tour_search/presentation/cubit/tour_search_cubit.dart';
@@ -142,6 +145,7 @@ import 'package:trip_mate_mobile/features/trip_history/presentation/pages/canoni
 import 'package:trip_mate_mobile/features/trip_history/presentation/pages/trip_history_page.dart';
 import 'package:trip_mate_mobile/features/trip_history/presentation/pages/trip_review_page.dart';
 import 'package:trip_mate_mobile/features/trip_history/resources/trip_history_en.dart';
+import 'package:trip_mate_mobile/shared/widgets/app_coastal_app_bar.dart';
 import 'package:trip_mate_mobile/shared/widgets/error_view.dart';
 
 /// Demo mode for operator check-in is strictly debug-only per the project routing convention.
@@ -1036,12 +1040,37 @@ GoRouter createAppRouter(
         ),
       ),
       GoRoute(
+        path: AppRoutes.operatorCoupons,
+        name: AppRouteNames.operatorCoupons,
+        builder: (_, _) => const Scaffold(
+          appBar: AppCoastalAppBar(title: 'Mã khuyến mãi'),
+          body: OperatorCouponsView(),
+        ),
+      ),
+      GoRoute(
         path: AppRoutes.createCoupon,
         name: AppRouteNames.createCoupon,
         builder: (_, _) => BlocProvider(
           create: (_) => serviceLocator<CreateCouponCubit>(),
           child: const CreateCouponPage(),
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.editCouponPattern,
+        name: AppRouteNames.editCoupon,
+        builder: (_, state) {
+          final couponId = int.tryParse(state.pathParameters['couponId'] ?? '');
+          if (couponId == null || couponId <= 0) {
+            return const Scaffold(
+              appBar: AppCoastalAppBar(title: 'Cập nhật mã giảm giá'),
+              body: ErrorView(message: 'Không tìm thấy mã ưu đãi này.'),
+            );
+          }
+          return BlocProvider(
+            create: (_) => serviceLocator<UpdateCouponCubit>(),
+            child: UpdateCouponPage(couponId: couponId),
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.operatorChangePassword,

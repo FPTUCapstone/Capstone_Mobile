@@ -25,7 +25,7 @@ void main() {
     dataSource = DioPartialRefundProposalRemoteDataSource(client);
   });
 
-  test('reads the proposal of the complaint', () async {
+  test('reads a legacy proposal payload with safe defaults', () async {
     final adapter = _Adapter(
       jsonEncode({
         'complaintId': 501,
@@ -60,43 +60,135 @@ void main() {
     );
   });
 
-  for (final decision in PartialRefundDecision.values) {
-    test('sends ${decision.wireValue} and reads the recorded status', () async {
+  test('reads full BE round/negotiation proposal metadata', () async {
+    client.dio.httpClientAdapter = _Adapter(
+      jsonEncode({
+        'complaintId': 501,
+        'bookingId': 301,
+        'bookingCode': 'BK-UC75',
+        'proposedAmount': 500000.0,
+        'responseDeadlineUtc': '2026-11-09T03:00:00+00:00',
+        'status': 'AwaitingTravelerResponse',
+        'canRespond': true,
+        'proposalReason': 'Partial service disruption on day 2',
+        'round': 1,
+        'canCounterOffer': true,
+        'canDeclineFinally': false,
+        'refundableAmount': 1200000.0,
+      }),
+    );
+
+    final proposal = await dataSource.getProposal(501);
+
+    expect(proposal.proposalReason, 'Partial service disruption on day 2');
+    expect(proposal.round, 1);
+    expect(proposal.canCounterOffer, isTrue);
+    expect(proposal.canDeclineFinally, isFalse);
+    expect(proposal.refundableAmount, 1200000);
+  });
+
+  for (final status in PartialRefundProposalStatus.values) {
+    test('parses Backend status ${status.wireValue}', () async {
+      client.dio.httpClientAdapter = _Adapter(
+        jsonEncode({
+          'complaintId': 501,
+          'bookingId': 301,
+          'bookingCode': 'BK-UC75',
+          'proposedAmount': 500000,
+          'responseDeadlineUtc': '2026-11-09T03:00:00Z',
+          'status': status.wireValue,
+          'canRespond': false,
+        }),
+      );
+
+      final proposal = await dataSource.getProposal(501);
+      expect(proposal.status, status);
+    });
+  }
+
+  test('sends Accept without optional reason/requestedAmount', () async {
+    final adapter = _Adapter(
+      jsonEncode({
+        'complaintId': 501,
+        'status': 'Approved',
+        'approvedAmount': 500000,
+        'respondedAtUtc': '2026-11-07T03:00:00Z',
+      }),
+    );
+    client.dio.httpClientAdapter = adapter;
+
+    final result = await dataSource.respond(501, PartialRefundDecision.accept);
+
+    final request = adapter.requests.single;
+    expect(request.method, 'POST');
+    expect(
+      request.path,
+      '/api/v1/traveler/complaints/501/partial-refund-proposal/response',
+    );
+    expect(request.data, {'decision': 'Accept'});
+    expect(result.status, PartialRefundProposalStatus.approved);
+    expect(result.approvedAmount, 500000);
+    expect(result.counterOfferAmount, isNull);
+  });
+
+  test('sends CounterOffer with reason and requestedAmount', () async {
+    final adapter = _Adapter(
+      jsonEncode({
+        'complaintId': 501,
+        'status': 'AwaitingOperatorReconsideration',
+        'approvedAmount': null,
+        'respondedAtUtc': '2026-11-07T03:00:00Z',
+        'counterOfferAmount': 750000,
+      }),
+    );
+    client.dio.httpClientAdapter = adapter;
+
+    final result = await dataSource.respond(
+      501,
+      PartialRefundDecision.counterOffer,
+      reason: '  Need higher compensation  ',
+      requestedAmount: 750000,
+    );
+
+    expect(adapter.requests.single.data, {
+      'decision': 'CounterOffer',
+      'reason': 'Need higher compensation',
+      'requestedAmount': 750000,
+    });
+    expect(
+      result.status,
+      PartialRefundProposalStatus.awaitingOperatorReconsideration,
+    );
+    expect(result.approvedAmount, isNull);
+    expect(result.counterOfferAmount, 750000);
+  });
+
+  test(
+    'sends final Decline with reason and parses AwaitingStaffReview',
+    () async {
       final adapter = _Adapter(
         jsonEncode({
           'complaintId': 501,
-          'status': decision == PartialRefundDecision.accept
-              ? 'Approved'
-              : 'Declined',
-          'approvedAmount': decision == PartialRefundDecision.accept
-              ? 500000
-              : null,
+          'status': 'AwaitingStaffReview',
+          'approvedAmount': null,
           'respondedAtUtc': '2026-11-07T03:00:00Z',
         }),
       );
       client.dio.httpClientAdapter = adapter;
 
-      final result = await dataSource.respond(501, decision);
+      final result = await dataSource.respond(
+        501,
+        PartialRefundDecision.decline,
+        reason: 'Still unfair',
+      );
 
-      final request = adapter.requests.single;
-      expect(request.method, 'POST');
-      expect(
-        request.path,
-        '/api/v1/traveler/complaints/501/partial-refund-proposal/response',
-      );
-      expect(request.data, {'decision': decision.wireValue});
-      expect(
-        result.status,
-        decision == PartialRefundDecision.accept
-            ? PartialRefundProposalStatus.approved
-            : PartialRefundProposalStatus.declined,
-      );
-      expect(
-        result.approvedAmount,
-        decision == PartialRefundDecision.accept ? 500000 : null,
-      );
-    });
-  }
+      expect(adapter.requests.single.data, {
+        'decision': 'Decline',
+        'reason': 'Still unfair',
+      });
+      expect(result.status, PartialRefundProposalStatus.awaitingStaffReview);
+    },
+  );
 
   test('rejects an invalid complaint id without calling the API', () async {
     final adapter = _Adapter('{}');
