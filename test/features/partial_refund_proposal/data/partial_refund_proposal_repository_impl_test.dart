@@ -22,6 +22,43 @@ void main() {
     );
   });
 
+  test('missing reason maps to ValidationFailure', () async {
+    final repository = PartialRefundProposalRepositoryImpl(
+      _ThrowingRemote(
+        _problem(400, 'complaint.partial_refund.reason_required'),
+      ),
+    );
+
+    await expectLater(
+      repository.respond(501, PartialRefundDecision.decline),
+      throwsA(
+        const ValidationFailure(PartialRefundProposalStrings.reasonRequired),
+      ),
+    );
+  });
+
+  test('invalid counter amount maps to ValidationFailure', () async {
+    final repository = PartialRefundProposalRepositoryImpl(
+      _ThrowingRemote(
+        _problem(400, 'complaint.partial_refund.counter_amount_invalid'),
+      ),
+    );
+
+    await expectLater(
+      repository.respond(
+        501,
+        PartialRefundDecision.counterOffer,
+        reason: 'Too low',
+        requestedAmount: 9999999,
+      ),
+      throwsA(
+        const ValidationFailure(
+          PartialRefundProposalStrings.counterAmountInvalid,
+        ),
+      ),
+    );
+  });
+
   test('another owner is a permission failure (MSG126)', () async {
     final repository = PartialRefundProposalRepositoryImpl(
       _ThrowingRemote(_problem(403, 'complaint.partial_refund.forbidden')),
@@ -39,7 +76,11 @@ void main() {
     );
 
     await expectLater(
-      repository.respond(501, PartialRefundDecision.decline),
+      repository.respond(
+        501,
+        PartialRefundDecision.decline,
+        reason: 'Not acceptable',
+      ),
       throwsA(isA<ServerFailure>()),
     );
   });
@@ -69,6 +110,8 @@ final class _ThrowingRemote implements PartialRefundProposalRemoteDataSource {
   @override
   Future<PartialRefundResponseResult> respond(
     int complaintId,
-    PartialRefundDecision decision,
-  ) => Future.error(_error);
+    PartialRefundDecision decision, {
+    String? reason,
+    int? requestedAmount,
+  }) => Future.error(_error);
 }

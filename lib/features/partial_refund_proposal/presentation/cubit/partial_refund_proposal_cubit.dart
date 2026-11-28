@@ -48,13 +48,49 @@ final class PartialRefundProposalCubit
     }
   }
 
-  Future<void> respond(PartialRefundDecision decision) async {
+  Future<void> respond(
+    PartialRefundDecision decision, {
+    String? reason,
+    int? requestedAmount,
+  }) async {
     final proposal = state.proposal;
     if (proposal == null ||
         !proposal.canRespond ||
         state.submitStatus == PartialRefundSubmitStatus.submitting) {
       return;
     }
+
+    final trimmedReason = reason?.trim();
+    if (decision == PartialRefundDecision.counterOffer ||
+        decision == PartialRefundDecision.decline) {
+      if (trimmedReason == null ||
+          trimmedReason.isEmpty ||
+          trimmedReason.length > partialRefundReasonMaxLength) {
+        emit(
+          state.copyWith(
+            submitStatus: PartialRefundSubmitStatus.failed,
+            message: PartialRefundProposalStrings.reasonRequired,
+          ),
+        );
+        return;
+      }
+    }
+
+    if (decision == PartialRefundDecision.counterOffer) {
+      final maxAmount = proposal.refundableAmount;
+      if (requestedAmount == null ||
+          requestedAmount <= 0 ||
+          (maxAmount > 0 && requestedAmount > maxAmount)) {
+        emit(
+          state.copyWith(
+            submitStatus: PartialRefundSubmitStatus.failed,
+            message: PartialRefundProposalStrings.counterAmountInvalid,
+          ),
+        );
+        return;
+      }
+    }
+
     emit(
       state.copyWith(
         submitStatus: PartialRefundSubmitStatus.submitting,
@@ -62,7 +98,12 @@ final class PartialRefundProposalCubit
       ),
     );
     try {
-      final result = await _respond(complaintId, decision);
+      final result = await _respond(
+        complaintId,
+        decision,
+        reason: trimmedReason,
+        requestedAmount: requestedAmount,
+      );
       if (isClosed) return;
       emit(
         state.copyWith(
@@ -107,6 +148,7 @@ final class PartialRefundProposalCubit
     PermissionFailure() => (PartialRefundProposalStrings.accessDenied, false),
     NotFoundFailure() => (PartialRefundProposalStrings.notFound, false),
     ConflictFailure() => (PartialRefundProposalStrings.responseClosed, false),
+    ValidationFailure(:final message) => (message, false),
     _ => (PartialRefundProposalStrings.systemError, true),
   };
 }

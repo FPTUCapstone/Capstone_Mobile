@@ -18,6 +18,11 @@ PartialRefundProposal openProposal({
   PartialRefundProposalStatus status =
       PartialRefundProposalStatus.awaitingTravelerResponse,
   bool canRespond = true,
+  String? proposalReason = 'Partial refund for skipped stop',
+  int round = 1,
+  bool? canCounterOffer,
+  bool? canDeclineFinally,
+  int refundableAmount = 1000000,
 }) => PartialRefundProposal(
   complaintId: 501,
   bookingId: 301,
@@ -26,6 +31,11 @@ PartialRefundProposal openProposal({
   responseDeadlineUtc: DateTime.utc(2026, 11, 9, 3),
   status: status,
   canRespond: canRespond,
+  proposalReason: proposalReason,
+  round: round,
+  canCounterOffer: canCounterOffer ?? (canRespond && round == 1),
+  canDeclineFinally: canDeclineFinally ?? (canRespond && round == 2),
+  refundableAmount: refundableAmount,
 );
 
 /// Answers each call with the next queued value; an [Object] that is not a value is thrown.
@@ -34,6 +44,7 @@ final class FakePartialRefundProposalRepository
   final List<Object> reads = [];
   final List<Object> responses = [];
   final List<String> calls = [];
+  final List<({String? reason, int? requestedAmount})> responseInputs = [];
   Completer<void>? holdResponse;
 
   @override
@@ -47,9 +58,12 @@ final class FakePartialRefundProposalRepository
   @override
   Future<PartialRefundResponseResult> respond(
     int complaintId,
-    PartialRefundDecision decision,
-  ) async {
+    PartialRefundDecision decision, {
+    String? reason,
+    int? requestedAmount,
+  }) async {
     calls.add('respond:$complaintId:${decision.wireValue}');
+    responseInputs.add((reason: reason, requestedAmount: requestedAmount));
     await holdResponse?.future;
     final next = responses.removeAt(0);
     if (next is PartialRefundResponseResult) return next;
@@ -57,12 +71,21 @@ final class FakePartialRefundProposalRepository
   }
 }
 
-PartialRefundResponseResult recorded(PartialRefundDecision decision) =>
-    PartialRefundResponseResult(
-      complaintId: 501,
-      status: decision == PartialRefundDecision.accept
-          ? PartialRefundProposalStatus.approved
-          : PartialRefundProposalStatus.declined,
-      approvedAmount: decision == PartialRefundDecision.accept ? 500000 : null,
-      respondedAtUtc: DateTime.utc(2026, 11, 7, 3),
-    );
+PartialRefundResponseResult recorded(
+  PartialRefundDecision decision, {
+  int? counterOfferAmount,
+}) => PartialRefundResponseResult(
+  complaintId: 501,
+  status: switch (decision) {
+    PartialRefundDecision.accept => PartialRefundProposalStatus.approved,
+    PartialRefundDecision.counterOffer =>
+      PartialRefundProposalStatus.awaitingOperatorReconsideration,
+    PartialRefundDecision.decline =>
+      PartialRefundProposalStatus.awaitingStaffReview,
+  },
+  approvedAmount: decision == PartialRefundDecision.accept ? 500000 : null,
+  counterOfferAmount: decision == PartialRefundDecision.counterOffer
+      ? (counterOfferAmount ?? 750000)
+      : null,
+  respondedAtUtc: DateTime.utc(2026, 11, 7, 3),
+);

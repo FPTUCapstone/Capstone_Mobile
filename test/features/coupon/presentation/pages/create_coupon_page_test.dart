@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/coupon/domain/entities/coupon_draft.dart';
 import 'package:trip_mate_mobile/features/coupon/domain/entities/eligible_coupon_tour.dart';
+import 'package:trip_mate_mobile/features/coupon/domain/entities/operator_coupon.dart';
 import 'package:trip_mate_mobile/features/coupon/domain/repositories/coupon_repository.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/create_coupon_cubit.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/create_coupon_state.dart';
@@ -230,4 +231,20 @@ final class _CouponRepository implements CouponRepository {
       ),
     ];
   }
+
+  @override
+  Future<List<OperatorCoupon>> listCoupons() async => const [];
+
+  @override
+  Future<OperatorCoupon> getCoupon(int couponId) => throw UnimplementedError();
+
+  @override
+  Future<OperatorCoupon> updateCoupon(int couponId, UpdateCouponInput input) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OperatorCoupon> setCouponActivation(
+    int couponId, {
+    required bool activate,
+  }) => throw UnimplementedError();
 }
