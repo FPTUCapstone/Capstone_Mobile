@@ -5,6 +5,8 @@ abstract interface class PartialRefundProposalRepository {
 
   Future<PartialRefundResponseResult> respond(
     int complaintId,
-    PartialRefundDecision decision,
-  );
+    PartialRefundDecision decision, {
+    String? reason,
+    int? requestedAmount,
+  });
 }

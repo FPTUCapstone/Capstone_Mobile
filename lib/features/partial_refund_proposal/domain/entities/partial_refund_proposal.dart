@@ -1,13 +1,19 @@
 import 'package:equatable/equatable.dart';
 
+/// Matches Backend `PostTripComplaint.RejectionReasonMaxLength`.
+const int partialRefundReasonMaxLength = 1000;
+
 /// The complaint statuses of SRS entity #34 the Backend can return.
 enum PartialRefundProposalStatus {
   awaitingOperatorResponse('AwaitingOperatorResponse'),
   awaitingTravelerResponse('AwaitingTravelerResponse'),
+  awaitingOperatorReconsideration('AwaitingOperatorReconsideration'),
   approved('Approved'),
   rejected('Rejected'),
+  declined('Declined'),
   expired('Expired'),
-  declined('Declined');
+  awaitingStaffReview('AwaitingStaffReview'),
+  awaitingStaffEvidence('AwaitingStaffEvidence');
 
   const PartialRefundProposalStatus(this.wireValue);
   final String wireValue;
@@ -20,9 +26,12 @@ enum PartialRefundProposalStatus {
   }
 }
 
-/// SRS §3.8.6.3: the Traveler can only accept or decline (no counter-offer).
+/// UC-75 Traveler decisions supported by the Backend:
+/// - Round 1: `accept` or `counterOffer` (requires `reason` + `requestedAmount`).
+/// - Round 2: `accept` or `decline` (requires `reason`; escalates to Staff).
 enum PartialRefundDecision {
   accept('Accept'),
+  counterOffer('CounterOffer'),
   decline('Decline');
 
   const PartialRefundDecision(this.wireValue);
@@ -38,6 +47,11 @@ final class PartialRefundProposal extends Equatable {
     required this.responseDeadlineUtc,
     required this.status,
     required this.canRespond,
+    this.proposalReason,
+    this.round = 1,
+    this.canCounterOffer = false,
+    this.canDeclineFinally = false,
+    this.refundableAmount = 0,
   });
 
   final int complaintId;
@@ -51,6 +65,13 @@ final class PartialRefundProposal extends Equatable {
 
   /// False once answered or past the 72-hour deadline (BR-153), even before the hourly job runs.
   final bool canRespond;
+  final String? proposalReason;
+  final int round;
+  final bool canCounterOffer;
+  final bool canDeclineFinally;
+
+  /// Whole VND cap for Round 1 counter-offers.
+  final int refundableAmount;
 
   PartialRefundProposal closedAs(PartialRefundProposalStatus newStatus) =>
       PartialRefundProposal(
@@ -61,6 +82,11 @@ final class PartialRefundProposal extends Equatable {
         responseDeadlineUtc: responseDeadlineUtc,
         status: newStatus,
         canRespond: false,
+        proposalReason: proposalReason,
+        round: round,
+        canCounterOffer: false,
+        canDeclineFinally: false,
+        refundableAmount: refundableAmount,
       );
 
   @override
@@ -72,6 +98,11 @@ final class PartialRefundProposal extends Equatable {
     responseDeadlineUtc,
     status,
     canRespond,
+    proposalReason,
+    round,
+    canCounterOffer,
+    canDeclineFinally,
+    refundableAmount,
   ];
 }
 
@@ -81,6 +112,7 @@ final class PartialRefundResponseResult extends Equatable {
     required this.status,
     required this.respondedAtUtc,
     this.approvedAmount,
+    this.counterOfferAmount,
   });
 
   final int complaintId;
@@ -88,6 +120,9 @@ final class PartialRefundResponseResult extends Equatable {
 
   /// Set only when the proposal was accepted.
   final int? approvedAmount;
+
+  /// Set only when the traveler submitted a Round 1 counter-offer.
+  final int? counterOfferAmount;
   final DateTime respondedAtUtc;
 
   @override
@@ -95,6 +130,7 @@ final class PartialRefundResponseResult extends Equatable {
     complaintId,
     status,
     approvedAmount,
+    counterOfferAmount,
     respondedAtUtc,
   ];
 }

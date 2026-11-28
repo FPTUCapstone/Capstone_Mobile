@@ -15,6 +15,13 @@ final class RespondToPartialRefundProposalUseCase {
 
   Future<PartialRefundResponseResult> call(
     int complaintId,
-    PartialRefundDecision decision,
-  ) => _repository.respond(complaintId, decision);
+    PartialRefundDecision decision, {
+    String? reason,
+    int? requestedAmount,
+  }) => _repository.respond(
+    complaintId,
+    decision,
+    reason: reason,
+    requestedAmount: requestedAmount,
+  );
 }

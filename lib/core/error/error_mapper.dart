@@ -81,6 +81,9 @@ abstract final class ErrorMapper {
           'Một hoặc nhiều tour đã chọn không còn khả dụng.',
         );
       }
+      if (errorCode == 'coupon.not_found') {
+        return const NotFoundFailure('Không tìm thấy mã ưu đãi này.');
+      }
       if (errorCode == 'tour_booking.schedule_not_found') {
         return const NotFoundFailure(
           'Chuyến khởi hành này không còn khả dụng.',
@@ -97,6 +100,16 @@ abstract final class ErrorMapper {
     if (statusCode == 409) {
       if (extractErrorCode(responseData) == 'coupon.code_conflict') {
         return const ConflictFailure('Mã ưu đãi này đã được sử dụng.');
+      }
+      if (extractErrorCode(responseData) == 'coupon.invalid_state') {
+        return const ConflictFailure(
+          'Mã ưu đãi đã hết hạn không thể kích hoạt lại. Vui lòng gia hạn ngày kết thúc trước.',
+        );
+      }
+      if (extractErrorCode(responseData) == 'coupon.usage_conflict') {
+        return const ConflictFailure(
+          'Số lượt sử dụng đã thay đổi hoặc giới hạn nhỏ hơn số lượt đã dùng. Vui lòng tải lại trước khi lưu.',
+        );
       }
       final operatorTourCode = extractErrorCode(responseData);
       if (operatorTourCode == 'operator_tour.edit_locked' ||

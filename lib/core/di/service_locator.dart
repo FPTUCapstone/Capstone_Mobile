@@ -77,6 +77,8 @@ import 'package:trip_mate_mobile/features/coupon/data/datasources/coupon_remote_
 import 'package:trip_mate_mobile/features/coupon/data/repositories/coupon_repository_impl.dart';
 import 'package:trip_mate_mobile/features/coupon/domain/repositories/coupon_repository.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/create_coupon_cubit.dart';
+import 'package:trip_mate_mobile/features/coupon/presentation/cubit/operator_coupons_cubit.dart';
+import 'package:trip_mate_mobile/features/coupon/presentation/cubit/update_coupon_cubit.dart';
 import 'package:trip_mate_mobile/features/e_ticket/data/repositories/e_ticket_repository_impl.dart';
 import 'package:trip_mate_mobile/features/e_ticket/domain/repositories/e_ticket_repository.dart';
 import 'package:trip_mate_mobile/features/e_ticket/domain/usecases/get_e_ticket_use_case.dart';
@@ -835,6 +837,12 @@ Future<void> configureDependencies({AppConfig? config}) async {
     )
     ..registerFactory<CreateCouponCubit>(
       () => CreateCouponCubit(repository: serviceLocator()),
+    )
+    ..registerFactory<OperatorCouponsCubit>(
+      () => OperatorCouponsCubit(repository: serviceLocator()),
+    )
+    ..registerFactory<UpdateCouponCubit>(
+      () => UpdateCouponCubit(repository: serviceLocator()),
     )
     ..registerLazySingleton<ItineraryRepository>(
       () => ItineraryRepositoryImpl(dioClient: serviceLocator()),
