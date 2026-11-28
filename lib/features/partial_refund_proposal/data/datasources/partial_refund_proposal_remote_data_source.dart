@@ -7,8 +7,10 @@ abstract interface class PartialRefundProposalRemoteDataSource {
 
   Future<PartialRefundResponseResult> respond(
     int complaintId,
-    PartialRefundDecision decision,
-  );
+    PartialRefundDecision decision, {
+    String? reason,
+    int? requestedAmount,
+  });
 }
 
 /// UC-75 Backend contract (`TravelerComplaintsController`).
@@ -31,6 +33,26 @@ final class DioPartialRefundProposalRemoteDataSource
       raw['status']?.toString(),
     );
     final canRespond = raw['canRespond'];
+    final round = raw.containsKey('round') && raw['round'] != null
+        ? _int(raw['round'])
+        : 1;
+    final canCounterOffer =
+        raw.containsKey('canCounterOffer') && raw['canCounterOffer'] != null
+        ? raw['canCounterOffer']
+        : false;
+    final canDeclineFinally =
+        raw.containsKey('canDeclineFinally') && raw['canDeclineFinally'] != null
+        ? raw['canDeclineFinally']
+        : false;
+    final refundableAmount =
+        raw.containsKey('refundableAmount') && raw['refundableAmount'] != null
+        ? _int(raw['refundableAmount'])
+        : 0;
+    final rawReason = raw['proposalReason']?.toString().trim();
+    final proposalReason = rawReason == null || rawReason.isEmpty
+        ? null
+        : rawReason;
+
     if (id == null ||
         bookingId == null ||
         bookingCode == null ||
@@ -39,7 +61,13 @@ final class DioPartialRefundProposalRemoteDataSource
         amount < 0 ||
         deadline == null ||
         status == null ||
-        canRespond is! bool) {
+        canRespond is! bool ||
+        round == null ||
+        round < 1 ||
+        canCounterOffer is! bool ||
+        canDeclineFinally is! bool ||
+        refundableAmount == null ||
+        refundableAmount < 0) {
       throw const FormatException('The partial refund proposal is invalid.');
     }
     return PartialRefundProposal(
@@ -50,17 +78,31 @@ final class DioPartialRefundProposalRemoteDataSource
       responseDeadlineUtc: deadline,
       status: status,
       canRespond: canRespond,
+      proposalReason: proposalReason,
+      round: round,
+      canCounterOffer: canCounterOffer,
+      canDeclineFinally: canDeclineFinally,
+      refundableAmount: refundableAmount,
     );
   }
 
   @override
   Future<PartialRefundResponseResult> respond(
     int complaintId,
-    PartialRefundDecision decision,
-  ) async {
+    PartialRefundDecision decision, {
+    String? reason,
+    int? requestedAmount,
+  }) async {
+    final trimmedReason = reason?.trim();
+    final payload = <String, Object?>{
+      'decision': decision.wireValue,
+      if (trimmedReason != null && trimmedReason.isNotEmpty)
+        'reason': trimmedReason,
+      'requestedAmount': ?requestedAmount,
+    };
     final response = await _dio.post<Map<String, dynamic>>(
       '${_path(complaintId)}/response',
-      data: {'decision': decision.wireValue},
+      data: payload,
     );
     final raw = _body(response.data);
     final id = _int(raw['complaintId']);
@@ -75,6 +117,7 @@ final class DioPartialRefundProposalRemoteDataSource
       complaintId: id,
       status: status,
       approvedAmount: _int(raw['approvedAmount']),
+      counterOfferAmount: _int(raw['counterOfferAmount']),
       respondedAtUtc: respondedAt,
     );
   }

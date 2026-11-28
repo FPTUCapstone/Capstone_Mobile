@@ -96,7 +96,10 @@ abstract final class AppRoutes {
   static String operatorProfileEditPath({bool isDemo = false}) =>
       isDemo ? '$operatorProfileEdit?demo=true' : operatorProfileEdit;
   static const operatorApplicationResubmit = '/operator/application/resubmit';
+  static const operatorCoupons = '/operator/coupons';
   static const createCoupon = '/operator/coupons/create';
+  static const editCouponPattern = '/operator/coupons/:couponId/edit';
+  static String editCoupon(int couponId) => '/operator/coupons/$couponId/edit';
   static const operatorPaymentSettings = '/operator/payment-settings';
   static const operatorChangePassword = '/operator/change-password';
   static const createTourPackage = '/operator/tours/create';
@@ -264,7 +267,9 @@ abstract final class AppRouteNames {
   static const operatorContract = 'operator-contract';
   static const operatorProfileEdit = 'operator-profile-edit';
   static const operatorApplicationResubmit = 'operator-application-resubmit';
+  static const operatorCoupons = 'operator-coupons';
   static const createCoupon = 'create-coupon';
+  static const editCoupon = 'edit-coupon';
   static const operatorChangePassword = 'operator-change-password';
   static const createTourPackage = 'create-tour-package';
   static const operatorTours = 'operator-tours';

@@ -49,27 +49,111 @@ void main() {
     expect(cubit.state.canRetry, isTrue);
   });
 
-  for (final decision in PartialRefundDecision.values) {
-    test('records ${decision.wireValue} and closes the proposal', () async {
+  test('records Accept and closes the proposal as Approved', () async {
+    repository
+      ..reads.add(openProposal())
+      ..responses.add(recorded(PartialRefundDecision.accept));
+    await cubit.load();
+
+    await cubit.respond(PartialRefundDecision.accept);
+
+    expect(repository.calls.last, 'respond:501:Accept');
+    expect(cubit.state.submitStatus, PartialRefundSubmitStatus.recorded);
+    expect(cubit.state.answeredHere, isTrue);
+    expect(cubit.state.proposal!.canRespond, isFalse);
+    expect(cubit.state.proposal!.status, PartialRefundProposalStatus.approved);
+  });
+
+  test('records Round 1 CounterOffer with amount & reason', () async {
+    repository
+      ..reads.add(openProposal(round: 1))
+      ..responses.add(
+        recorded(
+          PartialRefundDecision.counterOffer,
+          counterOfferAmount: 750000,
+        ),
+      );
+    await cubit.load();
+
+    await cubit.respond(
+      PartialRefundDecision.counterOffer,
+      reason: 'Need more refund',
+      requestedAmount: 750000,
+    );
+
+    expect(repository.calls.last, 'respond:501:CounterOffer');
+    expect(repository.responseInputs.last.reason, 'Need more refund');
+    expect(repository.responseInputs.last.requestedAmount, 750000);
+    expect(cubit.state.submitStatus, PartialRefundSubmitStatus.recorded);
+    expect(cubit.state.answeredHere, isTrue);
+    expect(cubit.state.proposal!.canRespond, isFalse);
+    expect(
+      cubit.state.proposal!.status,
+      PartialRefundProposalStatus.awaitingOperatorReconsideration,
+    );
+  });
+
+  test(
+    'records Round 2 Decline with reason and transitions to AwaitingStaffReview',
+    () async {
       repository
-        ..reads.add(openProposal())
-        ..responses.add(recorded(decision));
+        ..reads.add(openProposal(round: 2))
+        ..responses.add(recorded(PartialRefundDecision.decline));
       await cubit.load();
 
-      await cubit.respond(decision);
+      await cubit.respond(
+        PartialRefundDecision.decline,
+        reason: 'Still too low',
+      );
 
-      expect(repository.calls.last, 'respond:501:${decision.wireValue}');
+      expect(repository.calls.last, 'respond:501:Decline');
+      expect(repository.responseInputs.last.reason, 'Still too low');
       expect(cubit.state.submitStatus, PartialRefundSubmitStatus.recorded);
-      expect(cubit.state.answeredHere, isTrue);
-      expect(cubit.state.proposal!.canRespond, isFalse);
       expect(
         cubit.state.proposal!.status,
-        decision == PartialRefundDecision.accept
-            ? PartialRefundProposalStatus.approved
-            : PartialRefundProposalStatus.declined,
+        PartialRefundProposalStatus.awaitingStaffReview,
       );
-    });
-  }
+    },
+  );
+
+  test(
+    'rejects CounterOffer or Decline without reason before calling API',
+    () async {
+      repository.reads.add(openProposal(round: 1));
+      await cubit.load();
+
+      await cubit.respond(
+        PartialRefundDecision.counterOffer,
+        reason: '   ',
+        requestedAmount: 750000,
+      );
+
+      expect(repository.calls, ['get:501']);
+      expect(cubit.state.submitStatus, PartialRefundSubmitStatus.failed);
+      expect(cubit.state.message, PartialRefundProposalStrings.reasonRequired);
+    },
+  );
+
+  test(
+    'rejects CounterOffer exceeding refundableAmount before calling API',
+    () async {
+      repository.reads.add(openProposal(round: 1, refundableAmount: 1000000));
+      await cubit.load();
+
+      await cubit.respond(
+        PartialRefundDecision.counterOffer,
+        reason: 'Too much',
+        requestedAmount: 1500000,
+      );
+
+      expect(repository.calls, ['get:501']);
+      expect(cubit.state.submitStatus, PartialRefundSubmitStatus.failed);
+      expect(
+        cubit.state.message,
+        PartialRefundProposalStrings.counterAmountInvalid,
+      );
+    },
+  );
 
   test('a closed window reloads the proposal and makes no change', () async {
     repository
@@ -98,14 +182,17 @@ void main() {
     'a closed window still hides the buttons when the reload fails',
     () async {
       repository
-        ..reads.add(openProposal())
+        ..reads.add(openProposal(round: 2))
         ..responses.add(
           const ConflictFailure(PartialRefundProposalStrings.responseClosed),
         )
         ..reads.add(const NetworkFailure());
       await cubit.load();
 
-      await cubit.respond(PartialRefundDecision.decline);
+      await cubit.respond(
+        PartialRefundDecision.decline,
+        reason: 'Late decline',
+      );
 
       expect(cubit.state.submitStatus, PartialRefundSubmitStatus.closed);
       expect(
@@ -138,7 +225,11 @@ void main() {
     await cubit.load();
 
     final first = cubit.respond(PartialRefundDecision.accept);
-    await cubit.respond(PartialRefundDecision.decline);
+    await cubit.respond(
+      PartialRefundDecision.counterOffer,
+      reason: 'Second',
+      requestedAmount: 700000,
+    );
     hold.complete();
     await first;
 
