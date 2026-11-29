@@ -110,6 +110,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_tra
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/invite_group_members_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/join_travel_group_cubit.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/cubit/location_sharing_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/poi_search_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_preferences_cubit.dart';
@@ -121,6 +122,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/pages/invite_gro
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/itinerary_detail_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/itinerary_result_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/join_travel_group_page.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/pages/location_sharing_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/offline_itinerary_map_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/offline_itinerary_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/offline_packages_page.dart';
@@ -642,18 +644,10 @@ GoRouter createAppRouter(
           if (groupId == null || groupId <= 0) {
             return const ErrorView(message: 'Không tìm thấy trang.');
           }
-          final isDemo =
-              kDebugMode && state.uri.queryParameters['demo'] == 'true';
-          final groupName = switch (state.extra) {
-            String name when name.trim().isNotEmpty => name.trim(),
-            TravelGroup group when group.name.trim().isNotEmpty =>
-              group.name.trim(),
-            _ => null,
-          };
-          return GroupLocationSharingPage(
-            groupId: groupId,
-            groupName: groupName,
-            isDemoMode: isDemo,
+          return BlocProvider<LocationSharingCubit>(
+            create: (_) =>
+                serviceLocator<LocationSharingCubit>()..load(groupId),
+            child: LocationSharingPage(groupId: groupId),
           );
         },
       ),

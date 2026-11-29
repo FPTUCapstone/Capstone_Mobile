@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
 
 Never _invalid() => throw const FormatException('Invalid messaging contract.');
@@ -183,25 +184,32 @@ final class ChatThreadDto {
   ChatThread toDomain() {
     final d = _data;
     final group = kind == ChatKind.group;
+    final multi = kind != ChatKind.direct;
     final status = group
         ? switch (d['status']) {
             'Active' => ChatThreadStatus.active,
             'Closed' => ChatThreadStatus.closed,
             _ => _invalid(),
           }
+        : kind == ChatKind.chatGroup
+        ? (d['isClosed'] == null
+              ? ChatThreadStatus.active
+              : _bool(d['isClosed'])
+              ? ChatThreadStatus.closed
+              : ChatThreadStatus.active)
         : ChatThreadStatus.active;
     final source = group ? _string(d['itinerarySourceType']) : null;
     return ChatThread(
       ref: ChatThreadRef(
         kind: kind,
-        id: chatInt(d[group ? 'groupId' : 'conversationId'], min: 1),
+        id: chatInt(d[multi ? 'groupId' : 'conversationId'], min: 1),
       ),
-      title: _string(d[group ? 'groupName' : 'displayName']),
+      title: _string(d[multi ? 'groupName' : 'displayName']),
       unreadCount: chatInt(d['unreadCount']),
       status: status,
-      hostUserId: group ? chatInt(d['hostUserId'], min: 1) : null,
-      memberCount: group ? chatInt(d['memberCount'], min: 1) : null,
-      otherUserId: group ? null : chatInt(d['otherUserId'], min: 1),
+      hostUserId: multi ? chatInt(d['hostUserId'], min: 1) : null,
+      memberCount: multi ? chatInt(d['memberCount'], min: 1) : null,
+      otherUserId: multi ? null : chatInt(d['otherUserId'], min: 1),
       avatarUrl: group ? null : _optionalString(d['avatarUrl']),
       lastMessage: _optionalString(d['lastMessage']),
       lastMessageAtUtc: d['lastMessageAtUtc'] == null
@@ -226,7 +234,11 @@ final class ChatMessageDto {
   ChatMessage toDomain() {
     final d = _data;
     final group = thread.kind == ChatKind.group;
-    if (chatInt(d[group ? 'groupId' : 'conversationId'], min: 1) != thread.id) {
+    if (chatInt(
+          d[thread.kind != ChatKind.direct ? 'groupId' : 'conversationId'],
+          min: 1,
+        ) !=
+        thread.id) {
       _invalid();
     }
     final type = group ? _type(d['messageType']) : ChatMessageType.text;
@@ -260,8 +272,14 @@ final class ChatMessageDto {
       content: _string(d['content']),
       createdAtUtc: _date(d['createdAtUtc']),
       clientMessageId: nonce,
+      revision: group && d['revision'] != null ? chatInt(d['revision']) : 0,
+      editedAtUtc: group && d['editedAtUtc'] != null
+          ? _date(d['editedAtUtc'])
+          : null,
       metadata: metadata,
-      isReadByOther: group ? null : _bool(d['isReadByOther']),
+      isReadByOther: thread.kind == ChatKind.direct
+          ? _bool(d['isReadByOther'])
+          : null,
       groupState: group
           ? ChatGroupState(
               readByCount: chatInt(d['readByCount']),
@@ -306,19 +324,63 @@ final class ChatUserDto {
 }
 
 final class ChatMemberDto {
+  factory ChatMemberDto.independent(Object? value) {
+    final dto = ChatMemberDto._(chatObject(value), independent: true);
+    dto.toDomain();
+    return dto;
+  }
   factory ChatMemberDto.fromJson(Object? value) {
     final dto = ChatMemberDto._(chatObject(value));
     dto.toDomain();
     return dto;
   }
-  ChatMemberDto._(this._data);
+  ChatMemberDto._(this._data, {this.independent = false});
   final Map<String, dynamic> _data;
+  final bool independent;
   ChatMember toDomain() => ChatMember(
-    userId: chatInt(_data['memberId'], min: 1),
+    userId: chatInt(_data[independent ? 'userId' : 'memberId'], min: 1),
     displayName: _string(_data['displayName']),
     avatarUrl: _optionalString(_data['avatarUrl']),
     isHost: _bool(_data['isHost']),
-    joinedAtUtc: _date(_data['joinedAtUtc']),
-    locationSharingEnabled: _bool(_data['locationSharingEnabled']),
+    canReceiveHost: independent
+        ? (_data['canReceiveHost'] == null
+              ? false
+              : _bool(_data['canReceiveHost']))
+        : false,
+    joinedAtUtc: independent ? null : _date(_data['joinedAtUtc']),
+    locationSharingEnabled: independent
+        ? null
+        : _bool(_data['locationSharingEnabled']),
+  );
+}
+
+final class ChatGroupLeaveResultDto {
+  factory ChatGroupLeaveResultDto.fromJson(Object? value) {
+    final dto = ChatGroupLeaveResultDto._(chatObject(value));
+    dto.toDomain();
+    return dto;
+  }
+  ChatGroupLeaveResultDto._(this._data);
+  final Map<String, dynamic> _data;
+  ChatGroupLeaveResult toDomain() {
+    final status = _string(_data['membershipStatus']);
+    if (status != 'Left') _invalid();
+    return ChatGroupLeaveResult(
+      groupId: chatInt(_data['groupId'], min: 1),
+      membershipStatus: status,
+      newHostUserId: chatInt(_data['newHostUserId'], min: 1),
+      leftAtUtc: _date(_data['leftAtUtc']),
+    );
+  }
+}
+
+ChatPollVoter chatPollVoter(Object? value) {
+  final data = chatObject(value);
+  return ChatPollVoter(
+    userId: chatInt(data['userId'], min: 1),
+    displayName: _string(data['displayName']),
+    avatarUrl: _optionalString(data['avatarUrl']),
+    optionIndex: chatInt(data['optionIndex']),
+    votedAtUtc: _date(data['votedAtUtc']),
   );
 }

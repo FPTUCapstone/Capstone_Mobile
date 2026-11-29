@@ -104,9 +104,11 @@ class _VietQrSheetState extends State<VietQrSheet> {
                 ),
               ],
             ),
-            const Text(
+            Text(
               'Quét mã trong ứng dụng ngân hàng; TripMate không tự chuyển tiền.',
-              style: TextStyle(fontSize: 12, color: AppColors.muted),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
             ),
             const SizedBox(height: 16),
             Center(
@@ -125,15 +127,15 @@ class _VietQrSheetState extends State<VietQrSheet> {
                   fit: BoxFit.contain,
                   loadingBuilder: (context, child, progress) {
                     if (progress == null) return child;
-                    return const Center(
+                    return Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          CircularProgressIndicator(),
-                          SizedBox(height: 8),
+                          const CircularProgressIndicator(),
+                          const SizedBox(height: 8),
                           Text(
                             'Đang tải mã VietQR…',
-                            style: TextStyle(fontSize: 12),
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
                       ),
@@ -149,10 +151,10 @@ class _VietQrSheetState extends State<VietQrSheet> {
                           color: AppColors.warning,
                         ),
                         const SizedBox(height: 8),
-                        const Text(
+                        Text(
                           'Không tải được ảnh VietQR. Vui lòng thử lại hoặc chuyển khoản thủ công.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12),
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                         const SizedBox(height: 8),
                         OutlinedButton(
@@ -183,16 +185,17 @@ class _VietQrSheetState extends State<VietQrSheet> {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      const Text(
+                      Text(
                         'Số tài khoản',
-                        style: TextStyle(fontSize: 13, color: AppColors.muted),
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
                       ),
                       const Spacer(),
                       Text(
                         accountNumber,
-                        style: const TextStyle(
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           fontWeight: FontWeight.w700,
-                          fontSize: 13,
                         ),
                       ),
                       const SizedBox(width: 4),
@@ -223,7 +226,9 @@ class _VietQrSheetState extends State<VietQrSheet> {
               const SizedBox(height: 12),
               Text(
                 _error!,
-                style: const TextStyle(color: AppColors.error, fontSize: 13),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: AppColors.error),
               ),
             ],
             const SizedBox(height: 16),
@@ -276,14 +281,18 @@ class _DetailRow extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 13, color: AppColors.muted),
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
             value,
             textAlign: TextAlign.end,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
       ],

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
+import 'package:trip_mate_mobile/core/di/service_locator.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/itinerary_share.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/itinerary_share_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/itinerary_share_sheet.dart';
 
 class MessagingMessageTile extends StatelessWidget {
   const MessagingMessageTile({
@@ -11,6 +15,8 @@ class MessagingMessageTile extends StatelessWidget {
     required this.busy,
     required this.onInteract,
     this.onOpenQr,
+    this.onEdit,
+    this.onVoters,
   });
 
   final ChatMessage message;
@@ -20,6 +26,8 @@ class MessagingMessageTile extends StatelessWidget {
   final Future<String?> Function(ChatInteraction action, int? optionIndex)
   onInteract;
   final void Function(ChatMessage message)? onOpenQr;
+  final void Function(ChatMessage message)? onEdit;
+  final void Function(ChatMessage message)? onVoters;
 
   bool get _isMine => message.senderUserId == userId;
 
@@ -35,12 +43,12 @@ class MessagingMessageTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: align,
         children: [
-          if (!_isMine || isStructured)
+          if (!_isMine || isStructured || thread.kind != ChatKind.direct)
             Padding(
               padding: const EdgeInsets.only(bottom: 4, left: 4, right: 4),
               child: Text(
                 _senderHeader(),
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: AppColors.muted,
@@ -62,13 +70,37 @@ class MessagingMessageTile extends StatelessWidget {
               ChatMessageType.splitBill => _buildSplitBillCard(context),
             },
           ),
+          if (isStructured)
+            Wrap(
+              spacing: 8,
+              children: [
+                if (message.type == ChatMessageType.poll && onVoters != null)
+                  TextButton(
+                    onPressed: () => onVoters!(message),
+                    child: const Text('Xem người bình chọn'),
+                  ),
+                if (_isMine &&
+                    message.metadata != null &&
+                    !thread.isReadOnly &&
+                    onEdit != null &&
+                    [
+                      ChatMessageType.poll,
+                      ChatMessageType.broadcast,
+                      ChatMessageType.splitBill,
+                    ].contains(message.type))
+                  TextButton(
+                    onPressed: busy ? null : () => onEdit!(message),
+                    child: const Text('Chỉnh sửa'),
+                  ),
+              ],
+            ),
         ],
       ),
     );
   }
 
   String _senderHeader() {
-    if (thread.kind == ChatKind.group &&
+    if (thread.kind != ChatKind.direct &&
         thread.hostUserId != null &&
         message.senderUserId == thread.hostUserId) {
       return '${message.senderName} · Trưởng nhóm';
@@ -77,6 +109,29 @@ class MessagingMessageTile extends StatelessWidget {
   }
 
   Widget _buildTextCard(BuildContext context) {
+    final shareId = itineraryShareId(message.content);
+    if (shareId != null) {
+      return Card(
+        child: ListTile(
+          key: Key('itinerary_share_${message.id}'),
+          leading: const Icon(Icons.route_outlined),
+          title: const Text('Lịch trình được chia sẻ'),
+          subtitle: Text(
+            'Xem bản chỉ đọc · ${_formatTime(message.createdAtUtc)}',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            builder: (_) => ItinerarySnapshotSheet(
+              shareId: shareId,
+              repository: serviceLocator<ItineraryShareRepository>(),
+            ),
+          ),
+        ),
+      );
+    }
     final bg = _isMine ? AppColors.primary : AppColors.cardBackground;
     final fg = _isMine ? Colors.white : AppColors.ink;
     final metaColor = _isMine ? Colors.white70 : AppColors.muted;
@@ -100,7 +155,9 @@ class MessagingMessageTile extends StatelessWidget {
             Text(
               message.content,
               softWrap: true,
-              style: TextStyle(color: fg, fontSize: 14, height: 1.35),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: fg),
             ),
             const SizedBox(height: 4),
             Row(
@@ -108,7 +165,9 @@ class MessagingMessageTile extends StatelessWidget {
               children: [
                 Text(
                   _formatTime(message.createdAtUtc),
-                  style: TextStyle(color: metaColor, fontSize: 11),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.copyWith(color: metaColor),
                 ),
                 if (thread.kind == ChatKind.direct &&
                     _isMine &&
@@ -116,7 +175,9 @@ class MessagingMessageTile extends StatelessWidget {
                   const SizedBox(width: 6),
                   Text(
                     'Đã xem',
-                    style: TextStyle(color: metaColor, fontSize: 11),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.copyWith(color: metaColor),
                   ),
                 ],
               ],
@@ -186,8 +247,7 @@ class MessagingMessageTile extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(
                     '${counts[i] ?? 0} phiếu',
-                    style: const TextStyle(
-                      fontSize: 12,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppColors.muted,
                       fontWeight: FontWeight.w600,
                     ),
@@ -200,7 +260,9 @@ class MessagingMessageTile extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           'Tổng cộng $totalVotes lượt bình chọn',
-          style: const TextStyle(fontSize: 12, color: AppColors.muted),
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
         ),
       ],
     );
@@ -246,7 +308,9 @@ class MessagingMessageTile extends StatelessWidget {
             ),
             Text(
               '$readCount người đã xác nhận',
-              style: const TextStyle(fontSize: 12, color: AppColors.muted),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
             ),
           ],
         ),
@@ -285,7 +349,9 @@ class MessagingMessageTile extends StatelessWidget {
             ),
             Text(
               '$presentCount người đã có mặt',
-              style: const TextStyle(fontSize: 12, color: AppColors.muted),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
             ),
           ],
         ),
@@ -321,9 +387,11 @@ class MessagingMessageTile extends StatelessWidget {
       children: [
         const SizedBox(height: 8),
         if (!hasValidSplit)
-          const Text(
+          Text(
             'Không có phần chia hợp lệ cho khoản chi này.',
-            style: TextStyle(color: AppColors.error, fontSize: 13),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppColors.error),
           )
         else ...[
           Text(
@@ -346,7 +414,9 @@ class MessagingMessageTile extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             'Đã thanh toán: ${paidIds.length}/${shares.length}',
-            style: const TextStyle(fontSize: 12, color: AppColors.muted),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -406,7 +476,10 @@ class _StructuredCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 DecoratedBox(
                   decoration: BoxDecoration(
@@ -420,18 +493,18 @@ class _StructuredCard extends StatelessWidget {
                     ),
                     child: Text(
                       badgeText,
-                      style: TextStyle(
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: badgeFg,
-                        fontSize: 11,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
                 ),
-                const Spacer(),
                 Text(
                   timeLabel,
-                  style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.copyWith(color: AppColors.muted),
                 ),
               ],
             ),
@@ -439,9 +512,8 @@ class _StructuredCard extends StatelessWidget {
             Text(
               title,
               softWrap: true,
-              style: const TextStyle(
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
-                fontSize: 15,
                 color: AppColors.ink,
               ),
             ),
