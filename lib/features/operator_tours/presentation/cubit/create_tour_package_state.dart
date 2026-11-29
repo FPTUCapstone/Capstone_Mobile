@@ -23,6 +23,7 @@ final class CreateTourPackageState extends Equatable {
     this.optionsFailure,
     this.detailStatus = TourPackageDetailStatus.idle,
     this.detail,
+    this.pendingChangeId,
     this.detailFailure,
     this.media = const [],
     this.mediaBusy = false,
@@ -46,6 +47,7 @@ final class CreateTourPackageState extends Equatable {
   /// Set when an existing package is being edited or viewed.
   final TourPackageDetailStatus detailStatus;
   final TourPackageDetail? detail;
+  final int? pendingChangeId;
   final Failure? detailFailure;
   final List<TourMediaItem> media;
   final bool mediaBusy;
@@ -84,6 +86,7 @@ final class CreateTourPackageState extends Equatable {
     Object? optionsFailure = _keep,
     TourPackageDetailStatus? detailStatus,
     TourPackageDetail? detail,
+    Object? pendingChangeId = _keep,
     Object? detailFailure = _keep,
     List<TourMediaItem>? media,
     bool? mediaBusy,
@@ -107,6 +110,9 @@ final class CreateTourPackageState extends Equatable {
         : optionsFailure as Failure?,
     detailStatus: detailStatus ?? this.detailStatus,
     detail: detail ?? this.detail,
+    pendingChangeId: identical(pendingChangeId, _keep)
+        ? this.pendingChangeId
+        : pendingChangeId as int?,
     detailFailure: identical(detailFailure, _keep)
         ? this.detailFailure
         : detailFailure as Failure?,
@@ -141,6 +147,7 @@ final class CreateTourPackageState extends Equatable {
     optionsFailure,
     detailStatus,
     detail,
+    pendingChangeId,
     detailFailure,
     media,
     mediaBusy,

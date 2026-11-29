@@ -91,6 +91,50 @@ void main() {
     expect((await submit(42, submissionNote: '  ')).submittedAtUtc, isNull);
     expect(adapter.requests.single.data, isNull);
   });
+  test(
+    'pending changes keep the live tour ID and original schedule IDs',
+    () async {
+      adapter.body = '{"id":19,"tourId":42,"status":"Draft","isNew":true}';
+      expect(await repository.createPendingChange(42), 19);
+      adapter.body = '''
+      {"id":19,"tourId":42,"status":"Draft","categoryId":2,
+       "title":"Proposed title","description":"Proposed details","basePrice":150000,"durationDays":1,
+       "destinationIds":[3],"cancellationPolicyTemplateId":7,"itineraryItems":[],
+       "schedules":[{"scheduleId":61,"startAtUtc":"2026-11-15T08:00:00Z",
+       "endAtUtc":"2026-11-15T12:00:00Z","minimumCapacity":1,"totalCapacity":8}]}
+      ''';
+      final (changeId, detail) = await repository.getPendingChange(42);
+      expect(changeId, 19);
+      expect(detail.id, 42);
+      expect(detail.departures.single.id, 61);
+      const draft = TourPackageDraft(
+        title: 'Proposed title',
+        description: 'Proposed details',
+        basePrice: 150000,
+        durationDays: 1,
+        destinationIds: [3],
+        cancellationPolicyTemplateId: 7,
+        itineraryItems: [],
+        schedules: [],
+      );
+      adapter.body = '{"id":19,"tourId":42,"status":"Draft"}';
+      await repository.savePendingChange(42, 19, draft);
+      expect(adapter.requests.last.data, isNot(contains('allowDeposit')));
+      adapter.body = '{"id":19,"tourId":42,"status":"PendingReview"}';
+      await repository.submitPendingChange(42, 19);
+      await repository.discardPendingChange(42, 19);
+      expect(
+        adapter.requests.map((request) => (request.method, request.path)),
+        [
+          ('POST', '/api/v1/operator/tours/42/pending-changes'),
+          ('GET', '/api/v1/operator/tours/42/pending-changes/current'),
+          ('PUT', '/api/v1/operator/tours/42/pending-changes/19'),
+          ('POST', '/api/v1/operator/tours/42/pending-changes/19/submit'),
+          ('DELETE', '/api/v1/operator/tours/42/pending-changes/19'),
+        ],
+      );
+    },
+  );
   test('UTF16 boundary accepts 4000 and rejects 4002 before HTTP', () async {
     await submit(42, submissionNote: '\u{1F600}' * 2000);
     await expectLater(
