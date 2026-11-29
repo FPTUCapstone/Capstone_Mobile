@@ -14,6 +14,15 @@ abstract interface class OperatorTourRepository {
   });
   Future<TourPackageDetail> getTour(int tourId);
   Future<void> updateDraft(int tourId, TourPackageDraft draft);
+  Future<int> createPendingChange(int tourId);
+  Future<TourPendingChange> getPendingChange(int tourId);
+  Future<void> savePendingChange(
+    int tourId,
+    int changeId,
+    TourPackageDraft draft,
+  );
+  Future<void> submitPendingChange(int tourId, int changeId);
+  Future<void> discardPendingChange(int tourId, int changeId);
   Future<void> deleteTour(int tourId);
   Future<TourDepartureDetail> addDeparture(
     int tourId,
