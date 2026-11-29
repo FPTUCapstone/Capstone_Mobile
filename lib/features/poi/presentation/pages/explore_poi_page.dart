@@ -65,6 +65,7 @@ class _ExplorePoiPageState extends State<ExplorePoiPage> {
                   state: state,
                   cubit: cubit,
                   onOpenTours: widget.onOpenTours,
+                  showStays: widget.isTraveler,
                   showCategoryPreview:
                       widget.showCategoryPreview ?? _categoryPreviewEnabled(),
                 ),
@@ -243,12 +244,14 @@ class _ExploreControls extends StatelessWidget {
     required this.state,
     required this.cubit,
     required this.showCategoryPreview,
+    required this.showStays,
     this.onOpenTours,
   });
 
   final PoiListState state;
   final PoiListCubit cubit;
   final bool showCategoryPreview;
+  final bool showStays;
   final VoidCallback? onOpenTours;
 
   @override
@@ -333,6 +336,19 @@ class _ExploreControls extends StatelessWidget {
                   visualDensity: VisualDensity.compact,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
+                if (showStays) ...[
+                  const SizedBox(width: 6),
+                  ActionChip(
+                    avatar: const Icon(
+                      Icons.storefront_outlined,
+                      size: 15,
+                      color: PoiPalette.teal,
+                    ),
+                    label: const Text('Dịch vụ'),
+                    onPressed: () =>
+                        context.push(AppRoutes.commercialServicesHub),
+                  ),
+                ],
                 const SizedBox(width: 6),
                 FilterChip(
                   label: const Text('Đang mở cửa'),

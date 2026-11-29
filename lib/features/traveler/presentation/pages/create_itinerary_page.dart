@@ -13,6 +13,7 @@ import 'package:trip_mate_mobile/app/theme/app_typography.dart';
 import 'package:trip_mate_mobile/app/theme/coastal_palette.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/location/device_location_service.dart';
+import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/address_suggestion.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
@@ -28,7 +29,9 @@ import 'package:trip_mate_mobile/features/traveler/presentation/widgets/trip_map
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 
 final class CreateItineraryPage extends StatefulWidget {
-  const CreateItineraryPage({this.useMapbox, super.key});
+  const CreateItineraryPage({this.initialStay, this.useMapbox, super.key});
+
+  final StayFacility? initialStay;
 
   /// Defaults to whether a Mapbox token is configured; false renders the
   /// lightweight drawn radius preview (used in widget tests).
@@ -83,6 +86,16 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
   void initState() {
     super.initState();
     _startAt = planningWallClockNow().add(const Duration(minutes: 30));
+    final stay = widget.initialStay;
+    final start = stay?.startPoint;
+    if (stay != null && start != null) {
+      _startLocation = DeviceLocation(
+        latitude: start.latitude,
+        longitude: start.longitude,
+      );
+      final address = stay.address?.trim() ?? '';
+      _startLabel = address.isEmpty ? stay.name : '${stay.name} · $address';
+    }
   }
 
   @override
@@ -530,6 +543,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
               ? _searchRadiusKm.round()
               : null,
           isExploration: target == _PoiTarget.exploration,
+          excludeAccommodation: target != _PoiTarget.end,
           initialQuery: initialQuery,
         ),
       ),
@@ -2298,12 +2312,14 @@ final class _PoiPickerSheet extends StatefulWidget {
     this.near,
     this.radiusKm,
     this.isExploration = false,
+    this.excludeAccommodation = false,
     this.initialQuery,
   });
 
   final DeviceLocation? near;
   final int? radiusKm;
   final bool isExploration;
+  final bool excludeAccommodation;
   final String? initialQuery;
 
   @override
@@ -2334,6 +2350,7 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
     context.read<PoiSearchCubit>().prepareScope(
       near: widget.near,
       radiusKm: widget.radiusKm,
+      excludeAccommodation: widget.excludeAccommodation,
     );
     if (widget.isExploration || (seed != null && seed.isNotEmpty)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2418,6 +2435,7 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
                   final activeScope = PoiSearchScope.fromLocation(
                     near: widget.near,
                     radiusKm: widget.radiusKm,
+                    excludeAccommodation: widget.excludeAccommodation,
                   );
                   if (state.scope != activeScope &&
                       state.status != PoiSearchStatus.searching) {
@@ -2474,6 +2492,7 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
     query: _queryController.text,
     near: widget.near,
     radiusKm: widget.radiusKm,
+    excludeAccommodation: widget.excludeAccommodation,
   );
 
   void _loadMoreWhenNearEnd() {
