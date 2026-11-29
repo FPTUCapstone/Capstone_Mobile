@@ -15,10 +15,14 @@ import 'package:trip_mate_mobile/core/network/session_coordinator.dart';
 import 'package:trip_mate_mobile/core/push/emergency_push_hint.dart';
 import 'package:trip_mate_mobile/core/push/push_device_coordinator.dart';
 import 'package:trip_mate_mobile/core/push/trip_push_messaging.dart';
+import 'package:trip_mate_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
+import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_state.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/pages/splash_page.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/cubit/itinerary_share_retry_store.dart';
 import 'package:trip_mate_mobile/features/operator_weather_safety/presentation/cubit/operator_safety_reviews_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/navigation_session_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/services/group_location_publisher.dart';
 import 'package:trip_mate_mobile/features/traveler_emergency/presentation/cubit/traveler_emergency_notices_cubit.dart';
 
 class TripMateApp extends StatefulWidget {
@@ -28,7 +32,31 @@ class TripMateApp extends StatefulWidget {
   State<TripMateApp> createState() => _TripMateAppState();
 }
 
-class _TripMateAppState extends State<TripMateApp> {
+class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
+  GroupLocationPublisher? get _groupLocations =>
+      serviceLocator.isRegistered<GroupLocationPublisher>()
+      ? serviceLocator<GroupLocationPublisher>()
+      : null;
+  bool _foregroundForGps = true;
+
+  void _syncGroupLocations() {
+    final publisher = _groupLocations;
+    if (publisher == null) return;
+    final session = _sessionCubit.state;
+    final action = !session.isAuthenticated || session.role != UserRole.traveler
+        ? publisher.stopAll()
+        : _foregroundForGps
+        ? publisher.resume()
+        : publisher.suspend();
+    unawaited(action.catchError((Object _) {}));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foregroundForGps = state == AppLifecycleState.resumed;
+    _syncGroupLocations();
+  }
+
   late final AuthSessionCubit _sessionCubit = serviceLocator();
   late final SessionCoordinator _sessionCoordinator = serviceLocator();
   late final GoRouter _router = createAppRouter(_sessionCubit);
@@ -54,6 +82,7 @@ class _TripMateAppState extends State<TripMateApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _sessionCoordinator.register(
       _sessionCubit.handleSessionExpired,
       guarded: (isCurrent) =>
@@ -93,6 +122,11 @@ class _TripMateAppState extends State<TripMateApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    final publisher = _groupLocations;
+    if (publisher != null) {
+      unawaited(publisher.stopAll().catchError((Object _) {}));
+    }
     unawaited(_pushSubscription?.cancel());
     unawaited(_emergencyPushSubscription?.cancel());
     _lifecycle?.dispose();
@@ -107,7 +141,16 @@ class _TripMateAppState extends State<TripMateApp> {
     return MultiBlocProvider(
       providers: [BlocProvider<AuthSessionCubit>.value(value: _sessionCubit)],
       child: BlocListener<AuthSessionCubit, Object?>(
-        listener: (_, _) => _router.refresh(),
+        listener: (_, _) {
+          final session = _sessionCubit.state;
+          if ((!session.isAuthenticated ||
+                  session.operation == AuthSessionOperation.signOut) &&
+              serviceLocator.isRegistered<ItineraryShareRetryStore>()) {
+            serviceLocator<ItineraryShareRetryStore>().clear();
+          }
+          _router.refresh();
+          _syncGroupLocations();
+        },
         child: MaterialApp.router(
           title: AppConstants.appName,
           debugShowCheckedModeBanner: false,

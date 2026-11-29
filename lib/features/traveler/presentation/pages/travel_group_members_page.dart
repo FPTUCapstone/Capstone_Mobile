@@ -6,8 +6,11 @@ import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
 import 'package:trip_mate_mobile/core/utils/calendar_date_format.dart';
+import 'package:trip_mate_mobile/features/auth/domain/entities/user_role.dart';
+import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_member.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_members.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/usecases/rename_travel_group_use_case.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_state.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/session_identity_helper.dart';
@@ -93,8 +96,31 @@ final class _TravelGroupMembersPageState extends State<TravelGroupMembersPage> {
     }
   }
 
+  Future<void> _openRenameDialog(TravelGroupMembers members) async {
+    final cubit = context.read<TravelGroupMembersCubit>();
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _RenameTravelGroupDialog(
+        initialName: members.groupName,
+        onSubmit: (name) =>
+            cubit.renameGroup(groupId: widget.groupId, name: name),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    UserRole? sessionRole;
+    try {
+      sessionRole = context.select<AuthSessionCubit, UserRole?>(
+        (cubit) => cubit.state.role,
+      );
+    } on ProviderNotFoundException {
+      sessionRole = null;
+    }
+    final isTravelerRole = sessionRole != UserRole.tourOperator;
+
     return BlocListener<TravelGroupMembersCubit, TravelGroupMembersState>(
       listenWhen: (previous, current) =>
           (current is TravelGroupMembersPermissionDenied &&
@@ -156,17 +182,24 @@ final class _TravelGroupMembersPageState extends State<TravelGroupMembersPage> {
               TravelGroupMembersSuccess(:final members) => _MembersContent(
                 members: members,
                 currentUserId: _resolvedUserId,
+                allowHostRename: isTravelerRole,
+                onRename: () => _openRenameDialog(members),
                 onRemove: _confirmRemoval,
                 onOpenItinerary: () =>
                     _openItinerary(context, members.itineraryId),
-                banner: state.removedMemberName == null
-                    ? null
-                    : _RemovalBannerData(
+                banner: state.removedMemberName != null
+                    ? _RemovalBannerData(
                         tone: _BannerTone.success,
                         message: TravelGroupStringsVi.msg60(
                           state.removedMemberName!,
                         ),
-                      ),
+                      )
+                    : state.renamedNotice != null
+                    ? _RemovalBannerData(
+                        tone: _BannerTone.success,
+                        message: state.renamedNotice!,
+                      )
+                    : null,
               ),
               TravelGroupMembersRemoving(:final members) => _MembersContent(
                 members: members,
@@ -252,6 +285,8 @@ final class _MembersContent extends StatelessWidget {
   const _MembersContent({
     required this.members,
     this.currentUserId,
+    this.allowHostRename = false,
+    this.onRename,
     this.onRemove,
     this.onOpenItinerary,
     this.pendingRemovalMemberId,
@@ -260,6 +295,8 @@ final class _MembersContent extends StatelessWidget {
 
   final TravelGroupMembers members;
   final int? currentUserId;
+  final bool allowHostRename;
+  final VoidCallback? onRename;
   final void Function(TravelGroupMember)? onRemove;
   final VoidCallback? onOpenItinerary;
   final int? pendingRemovalMemberId;
@@ -294,7 +331,11 @@ final class _MembersContent extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.md),
       children: [
-        _MembersHeader(members: members, onOpenItinerary: onOpenItinerary),
+        _MembersHeader(
+          members: members,
+          onOpenItinerary: onOpenItinerary,
+          onRename: effectiveViewerIsHost && allowHostRename ? onRename : null,
+        ),
         if (banner != null) ...[
           const SizedBox(height: 12),
           _StatusBanner(data: banner!),
@@ -307,7 +348,6 @@ final class _MembersContent extends StatelessWidget {
             padding: EdgeInsets.zero,
             borderRadius: 16,
             child: Column(
-              children: [
                 for (var i = 0; i < hosts.length; i++) ...[
                   if (i > 0)
                     const Divider(
@@ -386,10 +426,15 @@ final class _SectionCaption extends StatelessWidget {
 }
 
 final class _MembersHeader extends StatelessWidget {
-  const _MembersHeader({required this.members, this.onOpenItinerary});
+  const _MembersHeader({
+    required this.members,
+    this.onOpenItinerary,
+    this.onRename,
+  });
 
   final TravelGroupMembers members;
   final VoidCallback? onOpenItinerary;
+  final VoidCallback? onRename;
 
   @override
   Widget build(BuildContext context) {
@@ -424,6 +469,13 @@ final class _MembersHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (onRename != null)
+            IconButton(
+              key: const Key('rename_travel_group_button'),
+              tooltip: 'Đổi tên nhóm',
+              icon: const Icon(Icons.edit_outlined, color: Colors.white),
+              onPressed: onRename,
+            ),
           const SizedBox(width: 10),
           InkWell(
             onTap: onOpenItinerary,
@@ -815,6 +867,110 @@ final class _PermissionDeniedView extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+final class _RenameTravelGroupDialog extends StatefulWidget {
+  const _RenameTravelGroupDialog({
+    required this.initialName,
+    required this.onSubmit,
+  });
+
+  final String initialName;
+  final Future<String?> Function(String name) onSubmit;
+
+  @override
+  State<_RenameTravelGroupDialog> createState() =>
+      _RenameTravelGroupDialogState();
+}
+
+final class _RenameTravelGroupDialogState
+    extends State<_RenameTravelGroupDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialName,
+  );
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final trimmed = _controller.text.trim();
+    if (trimmed.isEmpty ||
+        trimmed.length > RenameTravelGroupUseCase.maxNameLength) {
+      setState(() {
+        _error = 'Group name must be between 1 and 150 characters.';
+      });
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    final error = await widget.onSubmit(trimmed);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _submitting = false;
+      _error = error;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_submitting,
+      child: AlertDialog(
+        key: const Key('rename_travel_group_dialog'),
+        title: const Text('Rename travel group'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const Key('rename_travel_group_input'),
+                controller: _controller,
+                enabled: !_submitting,
+                maxLength: RenameTravelGroupUseCase.maxNameLength,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Group name',
+                  border: const OutlineInputBorder(),
+                  errorText: _error,
+                ),
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+              ),
+              if (_submitting) ...[
+                const SizedBox(height: 8),
+                const LinearProgressIndicator(),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('rename_travel_group_cancel'),
+            onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('rename_travel_group_save'),
+            onPressed: _submitting ? null : _save,
+            child: const Text('Save'),
+          ),
+        ],
       ),
     );
   }

@@ -86,8 +86,15 @@ import 'package:trip_mate_mobile/features/e_ticket/domain/usecases/refresh_e_tic
 import 'package:trip_mate_mobile/features/e_ticket/presentation/cubit/e_ticket_cubit.dart';
 import 'package:trip_mate_mobile/features/messaging/data/datasources/messaging_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/messaging/data/realtime/signalr_chat_realtime.dart';
+import 'package:trip_mate_mobile/features/messaging/data/repositories/friendship_repository_impl.dart';
+import 'package:trip_mate_mobile/features/messaging/data/repositories/itinerary_share_repository_impl.dart';
 import 'package:trip_mate_mobile/features/messaging/data/repositories/messaging_repository_impl.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/friendship_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/itinerary_share_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/usecases/friendship_use_cases.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/cubit/friends_cubit.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/cubit/itinerary_share_retry_store.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/messenger_cubit.dart';
 import 'package:trip_mate_mobile/features/notifications/data/realtime/signalr_in_app_notification_realtime.dart';
 import 'package:trip_mate_mobile/features/notifications/data/repositories/in_app_notification_repository_impl.dart';
@@ -210,6 +217,7 @@ import 'package:trip_mate_mobile/features/traveler/data/datasources/offline_trip
 import 'package:trip_mate_mobile/features/traveler/data/datasources/offline_trip_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/traveler/data/datasources/travel_preferences_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/traveler/data/repositories/external_review_repository_impl.dart';
+import 'package:trip_mate_mobile/features/traveler/data/repositories/group_location_repository_impl.dart';
 import 'package:trip_mate_mobile/features/traveler/data/repositories/itinerary_repository_impl.dart';
 import 'package:trip_mate_mobile/features/traveler/data/repositories/mapbox_directions_repository_impl.dart';
 import 'package:trip_mate_mobile/features/traveler/data/repositories/mapbox_search_box_repository_impl.dart';
@@ -219,9 +227,11 @@ import 'package:trip_mate_mobile/features/traveler/data/repositories/point_of_in
 import 'package:trip_mate_mobile/features/traveler/data/repositories/travel_group_repository_impl.dart';
 import 'package:trip_mate_mobile/features/traveler/data/repositories/travel_preferences_repository_impl.dart';
 import 'package:trip_mate_mobile/features/traveler/data/repositories/traveler_profile_repository_impl.dart';
+import 'package:trip_mate_mobile/features/traveler/data/services/foreground_group_location_publisher.dart';
 import 'package:trip_mate_mobile/features/traveler/data/services/geolocator_navigation_location_tracker.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/address_search_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/external_review_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/group_location_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_list_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_suggestion_repository.dart';
@@ -231,15 +241,19 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/navigatio
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/offline_trip_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/point_of_interest_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/recommendation_feedback_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/rename_travel_group_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/rerouting_proposal_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/route_directions_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_group_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_preferences_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/traveler_profile_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_alert_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/services/group_location_publisher.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/navigation_location_tracker.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/weather_advisory_session_store.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/usecases/rename_travel_group_use_case.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/address_search_cubit.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/cubit/location_sharing_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/my_trips_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_preferences_cubit.dart';
@@ -802,11 +816,36 @@ Future<void> configureDependencies({AppConfig? config}) async {
     ..registerLazySingleton<TravelGroupRepositoryImpl>(
       () => TravelGroupRepositoryImpl(dioClient: serviceLocator()),
     )
+    ..registerLazySingleton<GroupLocationRepository>(
+      () => GroupLocationRepositoryImpl(dioClient: serviceLocator()),
+    )
+    ..registerLazySingleton<GroupLocationDevice>(
+      GeolocatorGroupLocationDevice.new,
+    )
+    ..registerLazySingleton<GroupLocationPublisher>(
+      () => ForegroundGroupLocationPublisher(
+        repository: serviceLocator(),
+        device: serviceLocator(),
+      ),
+    )
+    ..registerFactory<LocationSharingCubit>(
+      () => LocationSharingCubit(
+        repository: serviceLocator(),
+        publisher: serviceLocator(),
+        membersRepository: serviceLocator(),
+      ),
+    )
     ..registerLazySingleton<TravelGroupRepository>(
       () => serviceLocator<TravelGroupRepositoryImpl>(),
     )
     ..registerLazySingleton<LeaveTravelGroupRepository>(
       () => serviceLocator<TravelGroupRepositoryImpl>(),
+    )
+    ..registerLazySingleton<RenameTravelGroupRepository>(
+      () => serviceLocator<TravelGroupRepositoryImpl>(),
+    )
+    ..registerLazySingleton<RenameTravelGroupUseCase>(
+      () => RenameTravelGroupUseCase(serviceLocator()),
     )
     ..registerLazySingleton<InAppNotificationRepository>(
       () => InAppNotificationRepositoryImpl(dioClient: serviceLocator()),
@@ -899,7 +938,10 @@ Future<void> configureDependencies({AppConfig? config}) async {
       WeatherAdvisorySessionStore.new,
     )
     ..registerFactory<TravelGroupMembersCubit>(
-      () => TravelGroupMembersCubit(repository: serviceLocator()),
+      () => TravelGroupMembersCubit(
+        repository: serviceLocator(),
+        renameUseCase: serviceLocator(),
+      ),
     )
     ..registerLazySingleton<MessagingRemoteDataSource>(
       () => MessagingRemoteDataSource(serviceLocator()),
@@ -907,8 +949,23 @@ Future<void> configureDependencies({AppConfig? config}) async {
     ..registerLazySingleton<MessagingRepository>(
       () => MessagingRepositoryImpl(serviceLocator()),
     )
+    ..registerLazySingleton<ItineraryShareRepository>(
+      () => ItineraryShareRepositoryImpl(serviceLocator()),
+    )
+    ..registerLazySingleton<ItineraryShareRetryStore>(
+      ItineraryShareRetryStore.new,
+    )
     ..registerLazySingleton<MessagingUseCases>(
       () => MessagingUseCases(serviceLocator()),
+    )
+    ..registerLazySingleton<FriendshipRepository>(
+      () => FriendshipRepositoryImpl(serviceLocator()),
+    )
+    ..registerLazySingleton<FriendshipUseCases>(
+      () => FriendshipUseCases(serviceLocator()),
+    )
+    ..registerFactoryParam<FriendsCubit, int, void>(
+      (userId, _) => FriendsCubit(serviceLocator(), serviceLocator(), userId),
     )
     ..registerFactory<ChatRealtime>(
       () => SignalRChatRealtime(

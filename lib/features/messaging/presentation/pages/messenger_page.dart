@@ -9,15 +9,39 @@ import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
 import 'package:trip_mate_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/itinerary_share.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/itinerary_share_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/cubit/friends_cubit.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/cubit/itinerary_share_cubit.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/cubit/itinerary_share_retry_store.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/messenger_cubit.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/pages/friends_panel.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/chat_composer_sheet.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/chat_group_info_sheet.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_card_editor.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/itinerary_share_sheet.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/messaging_message_tile.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/new_chat_group_sheet.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/viet_qr_sheet.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_list_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/session_identity_helper.dart';
 import 'package:trip_mate_mobile/shared/widgets/error_view.dart';
 
-enum _ThreadFilter { all, group, direct }
+enum _ThreadFilter { all, unread, group, direct }
+
+void _leaveMessagingRoute(BuildContext context, UserRole? role) {
+  final router = GoRouter.maybeOf(context);
+  if (router == null) {
+    unawaited(Navigator.maybePop(context));
+  } else if (router.canPop()) {
+    router.pop();
+  } else {
+    router.go(
+      role == UserRole.tourOperator ? AppRoutes.operator : AppRoutes.traveler,
+    );
+  }
+}
 
 /// Resolves the authoritative signed-in user ID before creating a route-scoped [MessengerCubit].
 class MessengerRoutePage extends StatefulWidget {
@@ -51,7 +75,14 @@ class _MessengerRoutePageState extends State<MessengerRoutePage> {
         final userId = snapshot.data;
         if (userId == null || userId <= 0) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Tin nhắn')),
+            appBar: AppBar(
+              leading: IconButton(
+                tooltip: 'Quay lại',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => _leaveMessagingRoute(context, role),
+              ),
+              title: const Text('Tin nhắn'),
+            ),
             body: ErrorView(
               message:
                   'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.',
@@ -107,6 +138,7 @@ class _MessengerPageState extends State<MessengerPage>
   final _draftController = TextEditingController();
   final _scrollController = ScrollController();
   String? _scrolledThreadKey;
+  ItineraryShareCubit? _shareCubit;
 
   _ThreadFilter _filter = _ThreadFilter.all;
   String _threadQuery = '';
@@ -129,6 +161,7 @@ class _MessengerPageState extends State<MessengerPage>
     _messageSearchController.dispose();
     _draftController.dispose();
     _scrollController.dispose();
+    unawaited(_shareCubit?.close());
     super.dispose();
   }
 
@@ -143,7 +176,8 @@ class _MessengerPageState extends State<MessengerPage>
     return all.where((t) {
       final matchesFilter = switch (_filter) {
         _ThreadFilter.all => true,
-        _ThreadFilter.group => t.kind == ChatKind.group,
+        _ThreadFilter.unread => t.unreadCount > 0,
+        _ThreadFilter.group => t.kind != ChatKind.direct,
         _ThreadFilter.direct => t.kind == ChatKind.direct,
       };
       if (!matchesFilter) return false;
@@ -175,7 +209,8 @@ class _MessengerPageState extends State<MessengerPage>
   }
 
   Future<void> _openNewDirectDialog() async {
-    _cubit.cancelContactSearch();
+    final cubit = _cubit;
+    cubit.cancelContactSearch();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -184,7 +219,7 @@ class _MessengerPageState extends State<MessengerPage>
         child: _NewDirectSheet(
           onSelectUser: (user) async {
             final thread = await _cubit.openDirect(user.userId);
-            if (!mounted || thread == null) return;
+            if (!mounted || !sheetContext.mounted || thread == null) return;
             await _cubit.select(thread);
             if (!mounted) return;
             if (sheetContext.mounted && Navigator.canPop(sheetContext)) {
@@ -199,71 +234,479 @@ class _MessengerPageState extends State<MessengerPage>
         ),
       ),
     );
+    cubit.cancelContactSearch();
+  }
+
+  void _leaveMessaging() {
+    _leaveMessagingRoute(context, widget.userRole);
+  }
+
+  Future<void> _openNewGroup() async {
+    final cubit = _cubit;
+    cubit.cancelContactSearch();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => BlocProvider.value(
+        value: cubit,
+        child: NewChatGroupSheet(
+          onCreated: (thread) async {
+            if (!mounted || !sheetContext.mounted) return;
+            await cubit.select(thread);
+            if (!mounted || !sheetContext.mounted) return;
+            Navigator.pop(sheetContext);
+            setState(() {
+              _showThreadOnlyOnMobile = true;
+              _messageQuery = '';
+              _messageSearchController.clear();
+              _showMessageSearch = false;
+            });
+          },
+        ),
+      ),
+    );
+    cubit.cancelContactSearch();
+  }
+
+  Future<void> _openMembers(ChatThread thread) async {
+    if (thread.kind == ChatKind.group) {
+      if (widget.userRole == UserRole.tourOperator) return;
+      await context.pushNamed(
+        AppRouteNames.travelGroupMembers,
+        pathParameters: {'groupId': '${thread.id}'},
+      );
+      if (mounted) {
+        await _cubit.refresh();
+        await _cubit.reloadMembers();
+      }
+      return;
+    }
+    if (thread.kind != ChatKind.chatGroup) return;
+    final cubit = _cubit;
+    cubit.clearGroupActionError();
+    unawaited(cubit.reloadMembers());
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => BlocProvider.value(
+        value: cubit,
+        child: ChatGroupInfoSheet(
+          userId: widget.userId,
+          onLeftGroup: () {
+            if (sheetContext.mounted && Navigator.canPop(sheetContext)) {
+              Navigator.pop(sheetContext);
+            }
+            if (mounted) {
+              setState(() => _showThreadOnlyOnMobile = false);
+            }
+          },
+        ),
+      ),
+    );
+    cubit.clearGroupActionError();
+  }
+
+  void _openImportant() {
+    final cubit = _cubit;
+    unawaited(cubit.loadImportant());
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.85,
+        child: BlocProvider.value(
+          value: cubit,
+          child: BlocBuilder<MessengerCubit, MessengerState>(
+            builder: (context, state) {
+              final thread = state.selected;
+              return Column(
+                children: [
+                  ListTile(
+                    title: const Text('Quan trọng'),
+                    subtitle: const Text('Bình chọn, thông báo và điểm danh'),
+                    trailing: IconButton(
+                      tooltip: 'Tải lại',
+                      icon: const Icon(Icons.refresh),
+                      onPressed: state.loadingImportant
+                          ? null
+                          : () => cubit.loadImportant(),
+                    ),
+                  ),
+                  if (state.loadingImportant) const LinearProgressIndicator(),
+                  if (state.importantError != null)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(state.importantError!),
+                    ),
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: cubit.loadImportant,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          if (!state.loadingImportant &&
+                              state.importantMessages.isEmpty &&
+                              state.importantError == null)
+                            const Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Text('Chưa có nội dung quan trọng.'),
+                            ),
+                          if (thread != null)
+                            for (final message in state.importantMessages)
+                              MessagingMessageTile(
+                                message: message,
+                                onEdit: _openCardEditor,
+                                onVoters: _openVoters,
+                                thread: thread,
+                                userId: widget.userId,
+                                busy: state.busy || state.blocked,
+                                onInteract: (action, option) async {
+                                  final ok = await cubit.interact(
+                                    message,
+                                    action,
+                                    optionIndex: option,
+                                  );
+                                  return ok
+                                      ? null
+                                      : cubit.state.error ??
+                                            'Không thể hoàn tất thao tác.';
+                                },
+                              ),
+                          if (state.hasMoreImportant)
+                            TextButton(
+                              onPressed: state.loadingImportant
+                                  ? null
+                                  : () => cubit.loadImportant(more: true),
+                              child: const Text('Tải thêm nội dung quan trọng'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openTravelControl(String action, ChatThread thread) async {
+    if (thread.kind != ChatKind.group ||
+        thread.itineraryId == null ||
+        thread.itineraryId! <= 0 ||
+        _cubit.state.selected?.ref != thread.ref ||
+        _cubit.state.selected!.isReadOnly ||
+        _cubit.state.blocked ||
+        (action == 'invite' && thread.hostUserId != widget.userId) ||
+        widget.userRole != UserRole.traveler) {
+      return;
+    }
+    switch (action) {
+      case 'location':
+        await context.push(
+          AppRoutes.groupLocationSharingPath(thread.id),
+          extra: thread.title,
+        );
+      case 'live':
+        final itineraryId = thread.itineraryId;
+        if (itineraryId != null) {
+          await context.push(
+            AppRoutes.activeTripLive(itineraryId),
+            extra: thread.itineraryTitle,
+          );
+        }
+      case 'invite':
+        await context.pushNamed(
+          AppRouteNames.inviteGroupMembers,
+          pathParameters: {'groupId': '${thread.id}'},
+        );
+    }
+  }
+
+  Future<void> _openCardEditor(ChatMessage message) async {
+    final cubit = _cubit;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => BlocBuilder<MessengerCubit, MessengerState>(
+        bloc: cubit,
+        builder: (_, state) => GroupCardEditor(
+          message: message,
+          busy: state.busy,
+          error: state.error,
+          onSave: (content, metadata) =>
+              cubit.editCard(message, content, metadata),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openVoters(ChatMessage message) async {
+    final cubit = _cubit;
+    unawaited(cubit.loadVoters(message));
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => BlocBuilder<MessengerCubit, MessengerState>(
+        bloc: cubit,
+        builder: (_, state) => SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * 0.7,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Người bình chọn',
+                        style: Theme.of(sheetContext).textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Làm mới người bình chọn',
+                      onPressed: state.loadingVoters
+                          ? null
+                          : () => cubit.loadVoters(message),
+                      icon: const Icon(Icons.refresh),
+                    ),
+                    IconButton(
+                      tooltip: 'Đóng người bình chọn',
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                if (state.loadingVoters) const LinearProgressIndicator(),
+                if (state.votersError != null)
+                  Text(
+                    state.votersError!,
+                    style: TextStyle(
+                      color: Theme.of(sheetContext).colorScheme.error,
+                    ),
+                  ),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      if (!state.loadingVoters &&
+                          state.votersError == null &&
+                          state.pollVoters.isEmpty)
+                        const ListTile(title: Text('Chưa có ai bình chọn.')),
+                      for (final voter in state.pollVoters)
+                        ListTile(
+                          title: Text(voter.displayName),
+                          subtitle: Text(
+                            voter.optionIndex <
+                                    (message.metadata?.pollOptions.length ?? 0)
+                                ? message.metadata!.pollOptions[voter
+                                      .optionIndex]
+                                : 'Lựa chọn ${voter.optionIndex + 1}',
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _backToThreads() {
+    setState(() => _showThreadOnlyOnMobile = false);
+  }
+
+  Future<void> _openFriends() async {
+    final cubit = _cubit;
+    cubit.cancelContactSearch();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => FractionallySizedBox(
+        heightFactor: 0.95,
+        child: BlocProvider(
+          create: (_) =>
+              serviceLocator<FriendsCubit>(param1: widget.userId)..load(),
+          child: FriendsPanel(
+            onMessage: (user) async {
+              final thread = await cubit.openDirect(user.userId);
+              if (!mounted || !sheetContext.mounted) return null;
+              if (thread == null) {
+                return cubit.state.searchError ??
+                    'Không thể mở hội thoại. Chọn Nhắn tin để thử lại.';
+              }
+              await cubit.select(thread);
+              if (!mounted || !sheetContext.mounted) return null;
+              Navigator.pop(sheetContext);
+              setState(() {
+                _showThreadOnlyOnMobile = true;
+                _messageQuery = '';
+                _messageSearchController.clear();
+                _showMessageSearch = false;
+              });
+              return null;
+            },
+          ),
+        ),
+      ),
+    );
+    cubit.cancelContactSearch();
+  }
+
+  Future<void> _openItineraryShare(ChatThreadRef conversation) async {
+    final messenger = _cubit;
+    bool canShare(ChatThreadRef ref) =>
+        !messenger.isClosed &&
+        messenger.state.selected?.ref == ref &&
+        messenger.state.selected?.isReadOnly == false &&
+        !messenger.state.needsSignIn &&
+        !messenger.state.blocked &&
+        !messenger.state.busy;
+    if (!canShare(conversation)) return;
+    final shareCubit = _shareCubit ??= ItineraryShareCubit(
+      serviceLocator<ItineraryShareRepository>(),
+      serviceLocator<ItineraryListRepository>(),
+      retryStore: serviceLocator<ItineraryShareRetryStore>(),
+      userId: widget.userId,
+      canShare: canShare,
+    );
+    unawaited(shareCubit.open(conversation));
+    final sent = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
+      useSafeArea: true,
+      builder: (_) => ItinerarySharePicker(cubit: shareCubit),
+    );
+    if (sent == true && !messenger.isClosed) await messenger.refresh();
   }
 
   void _openToolsMenu(MessengerState state) {
     final selected = state.selected;
     if (selected == null ||
-        selected.kind != ChatKind.group ||
+        selected.isReadOnly ||
         state.blocked ||
         state.busy) {
       return;
     }
-    final canManage = _canManageNotices(selected);
+    final isTravelGroup = selected.kind == ChatKind.group;
+    final canManage = isTravelGroup && _canManageNotices(selected);
+    final hasLocation =
+        isTravelGroup &&
+        (selected.itineraryId ?? 0) > 0 &&
+        widget.userRole == UserRole.traveler;
+    FocusScope.of(context).unfocus();
 
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                key: const Key('tool_create_poll'),
-                leading: const Icon(Icons.poll_outlined),
-                title: const Text('Tạo bình chọn'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _openComposerSheet(state, GroupComposerKind.poll);
-                },
-              ),
-              ListTile(
-                key: const Key('tool_create_expense'),
-                leading: const Icon(Icons.receipt_long_outlined),
-                title: const Text('Chia tiền (VietQR)'),
-                enabled: state.members.isNotEmpty,
-                subtitle: state.members.isEmpty
-                    ? const Text('Đang tải danh sách thành viên…')
-                    : null,
-                onTap: state.members.isEmpty
-                    ? null
-                    : () {
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  key: const Key('tool_share_itinerary'),
+                  leading: const Icon(Icons.route_outlined),
+                  title: const Text('Chia sẻ lịch trình'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    unawaited(_openItineraryShare(selected.ref));
+                  },
+                ),
+                if (isTravelGroup) ...[
+                  ListTile(
+                    key: const Key('tool_create_poll'),
+                    leading: const Icon(Icons.poll_outlined),
+                    title: const Text('Tạo bình chọn'),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _openComposerSheet(state, GroupComposerKind.poll);
+                    },
+                  ),
+                  ListTile(
+                    key: const Key('tool_create_expense'),
+                    leading: const Icon(Icons.receipt_long_outlined),
+                    title: const Text('Chia tiền (VietQR)'),
+                    enabled: state.members.isNotEmpty,
+                    subtitle: state.members.isEmpty
+                        ? const Text('Đang tải danh sách thành viên…')
+                        : null,
+                    onTap: state.members.isEmpty
+                        ? null
+                        : () {
+                            Navigator.pop(sheetContext);
+                            _openComposerSheet(
+                              state,
+                              GroupComposerKind.splitBill,
+                            );
+                          },
+                  ),
+                  if (canManage) ...[
+                    ListTile(
+                      key: const Key('tool_create_broadcast'),
+                      leading: const Icon(Icons.campaign_outlined),
+                      title: const Text('Phát thông báo nhóm'),
+                      onTap: () {
                         Navigator.pop(sheetContext);
-                        _openComposerSheet(state, GroupComposerKind.splitBill);
+                        _openComposerSheet(state, GroupComposerKind.broadcast);
                       },
-              ),
-              if (canManage) ...[
-                ListTile(
-                  key: const Key('tool_create_broadcast'),
-                  leading: const Icon(Icons.campaign_outlined),
-                  title: const Text('Phát thông báo nhóm'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _openComposerSheet(state, GroupComposerKind.broadcast);
-                  },
-                ),
-                ListTile(
-                  key: const Key('tool_create_roll_call'),
-                  leading: const Icon(Icons.how_to_reg_outlined),
-                  title: const Text('Tạo điểm danh'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _openComposerSheet(state, GroupComposerKind.rollCall);
-                  },
-                ),
+                    ),
+                    ListTile(
+                      key: const Key('tool_create_roll_call'),
+                      leading: const Icon(Icons.how_to_reg_outlined),
+                      title: const Text('Tạo điểm danh'),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _openComposerSheet(state, GroupComposerKind.rollCall);
+                      },
+                    ),
+                  ],
+                ],
+                if (hasLocation) ...[
+                  const Divider(),
+                  for (final entry in [
+                    (
+                      action: 'location',
+                      label: 'Thiết lập chia sẻ vị trí',
+                      icon: Icons.location_on_outlined,
+                    ),
+                    (
+                      action: 'live',
+                      label: 'GPS trực tiếp chuyến đi',
+                      icon: Icons.my_location,
+                    ),
+                    if (selected.hostUserId == widget.userId)
+                      (
+                        action: 'invite',
+                        label: 'Mời thành viên',
+                        icon: Icons.person_add_outlined,
+                      ),
+                  ])
+                    ListTile(
+                      key: Key('tool_${entry.action}'),
+                      leading: Icon(entry.icon),
+                      title: Text(entry.label),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        unawaited(_openTravelControl(entry.action, selected));
+                      },
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -286,6 +729,13 @@ class _MessengerPageState extends State<MessengerPage>
   }
 
   void _openComposerSheet(MessengerState state, GroupComposerKind kind) {
+    final selected = state.selected;
+    if (selected == null ||
+        selected.isReadOnly ||
+        state.blocked ||
+        state.busy) {
+      return;
+    }
     final participants = state.members
         .map<ChatParticipant>(
           (m) => (userId: m.userId, displayName: m.displayName),
@@ -300,6 +750,11 @@ class _MessengerPageState extends State<MessengerPage>
         participants: participants,
         senderName: _currentSenderName(state),
         onSubmit: (typeName, content, rawMeta) async {
+          if (_cubit.state.selected?.ref != selected.ref ||
+              _cubit.state.selected?.isReadOnly != false ||
+              _cubit.state.blocked) {
+            return 'Bạn không thể gửi vào cuộc trò chuyện này.';
+          }
           final msgType = switch (typeName) {
             'poll' => ChatMessageType.poll,
             'broadcast' => ChatMessageType.broadcast,
@@ -394,69 +849,91 @@ class _MessengerPageState extends State<MessengerPage>
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<MessengerCubit, MessengerState>(
-      listenWhen: (prev, curr) =>
-          prev.selected?.key != curr.selected?.key ||
-          prev.draft != curr.draft ||
-          (prev.loadingMessages && !curr.loadingMessages),
-      listener: (context, state) {
-        if (_draftController.text != state.draft) {
-          _draftController.value = TextEditingValue(
-            text: state.draft,
-            selection: TextSelection.collapsed(offset: state.draft.length),
-          );
-        }
-        if (!state.loadingMessages &&
-            state.selected != null &&
-            state.messages.isNotEmpty &&
-            _scrolledThreadKey != state.selected!.key) {
-          _scrolledThreadKey = state.selected!.key;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && _scrollController.hasClients) {
-              _scrollController.jumpTo(0);
-            }
-          });
+    final mobileThread =
+        MediaQuery.sizeOf(context).width < 760 && _showThreadOnlyOnMobile;
+    return PopScope(
+      canPop: !mobileThread && (GoRouter.maybeOf(context)?.canPop() ?? true),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (mobileThread) {
+          _backToThreads();
+        } else {
+          _leaveMessaging();
         }
       },
-      builder: (context, state) {
-        if (state.needsSignIn) {
-          return Scaffold(
-            appBar: AppBar(title: const Text('Tin nhắn')),
-            body: ErrorView(
-              message:
-                  state.error ??
-                  'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
-              retryLabel: 'Đăng nhập lại',
-              onRetry: () {
-                final router = GoRouter.maybeOf(context);
-                if (router != null) {
-                  router.go(AppRoutes.login);
-                }
-              },
-            ),
-          );
-        }
-
-        final isWide = MediaQuery.sizeOf(context).width >= 760;
-        if (isWide) {
-          return Scaffold(
-            body: Row(
-              children: [
-                SizedBox(
-                  width: 340,
-                  child: _buildListPane(state, isSplitView: true),
+      child: BlocConsumer<MessengerCubit, MessengerState>(
+        listenWhen: (prev, curr) =>
+            prev.needsSignIn != curr.needsSignIn ||
+            prev.selected?.key != curr.selected?.key ||
+            prev.draft != curr.draft ||
+            (prev.loadingMessages && !curr.loadingMessages),
+        listener: (context, state) {
+          if (state.needsSignIn) _shareCubit?.clearPendingRequests();
+          if (_draftController.text != state.draft) {
+            _draftController.value = TextEditingValue(
+              text: state.draft,
+              selection: TextSelection.collapsed(offset: state.draft.length),
+            );
+          }
+          if (!state.loadingMessages &&
+              state.selected != null &&
+              state.messages.isNotEmpty &&
+              _scrolledThreadKey != state.selected!.key) {
+            _scrolledThreadKey = state.selected!.key;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _scrollController.hasClients) {
+                _scrollController.jumpTo(0);
+              }
+            });
+          }
+        },
+        builder: (context, state) {
+          if (state.needsSignIn) {
+            return Scaffold(
+              appBar: AppBar(
+                leading: IconButton(
+                  tooltip: 'Quay lại',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: _leaveMessaging,
                 ),
-                const VerticalDivider(width: 1),
-                Expanded(child: _buildThreadPane(state, isSplitView: true)),
-              ],
-            ),
-          );
-        }
+                title: const Text('Tin nhắn'),
+              ),
+              body: ErrorView(
+                message:
+                    state.error ??
+                    'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+                retryLabel: 'Đăng nhập lại',
+                onRetry: () {
+                  final router = GoRouter.maybeOf(context);
+                  if (router != null) {
+                    router.go(AppRoutes.login);
+                  }
+                },
+              ),
+            );
+          }
 
-        return _showThreadOnlyOnMobile
-            ? _buildThreadPane(state, isSplitView: false)
-            : _buildListPane(state, isSplitView: false);
-      },
+          final isWide = MediaQuery.sizeOf(context).width >= 760;
+          if (isWide) {
+            return Scaffold(
+              body: Row(
+                children: [
+                  SizedBox(
+                    width: 340,
+                    child: _buildListPane(state, isSplitView: true),
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: _buildThreadPane(state, isSplitView: true)),
+                ],
+              ),
+            );
+          }
+
+          return _showThreadOnlyOnMobile
+              ? _buildThreadPane(state, isSplitView: false)
+              : _buildListPane(state, isSplitView: false);
+        },
+      ),
     );
   }
 
@@ -466,7 +943,12 @@ class _MessengerPageState extends State<MessengerPage>
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(
-        automaticallyImplyLeading: !isSplitView,
+        leading: IconButton(
+          key: const Key('messenger_back'),
+          tooltip: 'Quay lại',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: _leaveMessaging,
+        ),
         title: const Text('Tin nhắn'),
         backgroundColor: AppColors.cardBackground,
         surfaceTintColor: Colors.transparent,
@@ -475,6 +957,12 @@ class _MessengerPageState extends State<MessengerPage>
           child: Divider(height: 1, thickness: 1, color: AppColors.line),
         ),
         actions: [
+          IconButton(
+            key: const Key('friends_button'),
+            tooltip: 'Bạn bè',
+            icon: const Icon(Icons.people_outline),
+            onPressed: _openFriends,
+          ),
           IconButton(
             key: const Key('new_dm_button'),
             tooltip: 'Cuộc trò chuyện mới',
@@ -520,6 +1008,7 @@ class _MessengerPageState extends State<MessengerPage>
                       children: [
                         for (final item in const [
                           (_ThreadFilter.all, 'Tất cả'),
+                          (_ThreadFilter.unread, 'Chưa đọc'),
                           (_ThreadFilter.group, 'Nhóm'),
                           (_ThreadFilter.direct, 'Riêng tư'),
                         ]) ...[
@@ -536,6 +1025,33 @@ class _MessengerPageState extends State<MessengerPage>
                     ),
                   ),
                 ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextButton.icon(
+                    key: const Key('new_chat_group_button'),
+                    onPressed: _openNewGroup,
+                    icon: const Icon(Icons.group_add_outlined, size: 20),
+                    label: const Text('Tạo nhóm'),
+                  ),
+                ),
+                if (widget.userRole != UserRole.tourOperator)
+                  Expanded(
+                    child: TextButton.icon(
+                      key: const Key('join_group_code_button'),
+                      onPressed: () async {
+                        await context.pushNamed(AppRouteNames.joinTravelGroup);
+                        if (mounted) await _cubit.refresh();
+                      },
+                      icon: const Icon(Icons.key_outlined, size: 20),
+                      label: const Text('Nhập mã mời'),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -560,7 +1076,9 @@ class _MessengerPageState extends State<MessengerPage>
                               Padding(
                                 padding: const EdgeInsets.all(24),
                                 child: Text(
-                                  _threadQuery.trim().isNotEmpty
+                                  _filter == _ThreadFilter.unread
+                                      ? 'Không có hội thoại chưa đọc phù hợp.'
+                                      : _threadQuery.trim().isNotEmpty
                                       ? 'Không tìm thấy hội thoại phù hợp.'
                                       : 'Chưa có cuộc trò chuyện. Tham gia nhóm hoặc bắt đầu tin nhắn riêng.',
                                   textAlign: TextAlign.center,
@@ -621,7 +1139,7 @@ class _MessengerPageState extends State<MessengerPage>
                                   ),
                                 ),
                                 subtitle: Text(
-                                  '${t.lastMessage ?? 'Chưa có tin nhắn'}${t.isReadOnly ? ' · Đã đóng' : ''}',
+                                  '${itineraryShareId(t.lastMessage ?? '') != null ? 'Đã chia sẻ lịch trình' : t.lastMessage ?? 'Chưa có tin nhắn'}${t.isReadOnly ? ' · Đã đóng' : ''}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -652,11 +1170,63 @@ class _MessengerPageState extends State<MessengerPage>
     );
   }
 
+  String _importantPreview(MessengerState state) {
+    final byId = <int, ChatMessage>{};
+    // At equal content revisions, history has the most recent live vote state.
+    for (final message in [...state.importantMessages, ...state.messages]) {
+      final previous = byId[message.id];
+      if (previous == null || message.revision >= previous.revision) {
+        byId[message.id] = message;
+      }
+    }
+    final candidates =
+        byId.values
+            .where(
+              (message) => const [
+                ChatMessageType.poll,
+                ChatMessageType.broadcast,
+                ChatMessageType.rollCall,
+              ].contains(message.type),
+            )
+            .toList()
+          ..sort((a, b) {
+            final byTime = b.createdAtUtc.compareTo(a.createdAtUtc);
+            return byTime != 0 ? byTime : b.id.compareTo(a.id);
+          });
+    if (candidates.isEmpty) return 'Quan trọng';
+    final latest = candidates.first;
+    final title = latest.metadata?.title;
+    final content = title?.trim().isNotEmpty == true ? title! : latest.content;
+    if (latest.type == ChatMessageType.poll) {
+      final options = latest.metadata?.pollOptions ?? const <String>[];
+      final votes = latest.groupState?.pollVoteCounts ?? const <int, int>{};
+      final counts = [
+        for (var i = 0; i < options.length; i++)
+          '${options[i]} (${votes[i] ?? 0})',
+      ].join(' · ');
+      return counts.isEmpty ? content : '$content\n$counts';
+    }
+    final snippet = latest.metadata?.content?.trim();
+    return snippet == null || snippet.isEmpty || snippet == content
+        ? content
+        : '$content\n$snippet';
+  }
+
   Widget _buildThreadPane(MessengerState state, {required bool isSplitView}) {
     final selected = state.selected;
     if (selected == null) {
-      return const Scaffold(
-        body: Center(
+      return Scaffold(
+        appBar: isSplitView
+            ? null
+            : AppBar(
+                leading: IconButton(
+                  tooltip: 'Quay lại danh sách',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: _backToThreads,
+                ),
+                title: const Text('Tin nhắn'),
+              ),
+        body: const Center(
           child: Text(
             'Chọn một cuộc trò chuyện để xem tin nhắn.',
             style: TextStyle(color: AppColors.muted),
@@ -688,31 +1258,31 @@ class _MessengerPageState extends State<MessengerPage>
                 key: const Key('back_to_threads_button'),
                 tooltip: 'Quay lại danh sách',
                 icon: const Icon(Icons.arrow_back),
-                onPressed: () {
-                  if (widget.initialGroupId != null &&
-                      Navigator.canPop(context)) {
-                    Navigator.pop(context);
-                  } else {
-                    setState(() => _showThreadOnlyOnMobile = false);
-                  }
-                },
+                onPressed: _backToThreads,
               ),
         title: canOpenGroupDetails
-            ? InkWell(
-                key: const Key('group_chat_header_button'),
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => unawaited(_openGroupDetails(selected)),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkWell(
+                      key: const Key('group_chat_header_button'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => unawaited(_openGroupDetails(selected)),
+                      child: Text(
                         selected.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      Row(
+                    ),
+                    InkWell(
+                      key: const Key('conversation_members_title'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: state.accessRevoked || state.blocked
+                          ? null
+                          : () => _openMembers(selected),
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Flexible(
@@ -735,28 +1305,40 @@ class _MessengerPageState extends State<MessengerPage>
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    selected.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    selected.kind == ChatKind.group
-                        ? '$memberCount thành viên'
-                        : 'Tin nhắn riêng 1–1',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.muted,
+            : InkWell(
+                key: const Key('conversation_members_title'),
+                borderRadius: BorderRadius.circular(8),
+                onTap:
+                    selected.kind == ChatKind.direct ||
+                        state.accessRevoked ||
+                        (selected.kind == ChatKind.group && state.blocked)
+                    ? null
+                    : () => _openMembers(selected),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      selected.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                ],
+                    Text(
+                      selected.kind != ChatKind.direct
+                          ? '$memberCount thành viên · ${selected.kind == ChatKind.group ? 'Nhóm chuyến đi' : 'Nhóm trò chuyện'}'
+                          : 'Tin nhắn riêng 1–1',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
               ),
         actions: [
           if (canOpenGroupDetails)
@@ -788,6 +1370,23 @@ class _MessengerPageState extends State<MessengerPage>
       ),
       body: Column(
         children: [
+          if (selected.kind == ChatKind.group)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: TextButton.icon(
+                key: const Key('important_messages_button'),
+                onPressed: cannotSend ? null : _openImportant,
+                icon: const Icon(Icons.push_pin_outlined, size: 18),
+                label: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _importantPreview(state),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ),
           if (_showMessageSearch)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -805,12 +1404,15 @@ class _MessengerPageState extends State<MessengerPage>
             ),
           if (selected.isReadOnly)
             Container(
+              key: const Key('thread_readonly_banner'),
               width: double.infinity,
               color: AppColors.primarySoft,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: const Text(
-                'Nhóm đã đóng. Bạn chỉ có thể xem lịch sử.',
-                style: TextStyle(fontSize: 13),
+              child: Text(
+                selected.kind == ChatKind.chatGroup
+                    ? 'Nhóm đã giải tán / chỉ đọc. Bạn chỉ có thể xem lịch sử và danh sách thành viên.'
+                    : 'Nhóm đã đóng. Bạn chỉ có thể xem lịch sử.',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
           if (state.error != null)
@@ -823,9 +1425,8 @@ class _MessengerPageState extends State<MessengerPage>
                   Expanded(
                     child: Text(
                       state.error!,
-                      style: const TextStyle(
-                        color: AppColors.error,
-                        fontSize: 13,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.error,
                       ),
                     ),
                   ),
@@ -874,9 +1475,11 @@ class _MessengerPageState extends State<MessengerPage>
                       final msg = messages[messages.length - 1 - index];
                       return MessagingMessageTile(
                         message: msg,
+                        onEdit: _openCardEditor,
+                        onVoters: _openVoters,
                         thread: selected,
                         userId: widget.userId,
-                        busy: state.busy,
+                        busy: state.busy || state.blocked,
                         onOpenQr: (m) =>
                             _openVietQrSheet(m, selected.isReadOnly),
                         onInteract: (action, optionIndex) async {
@@ -907,15 +1510,16 @@ class _MessengerPageState extends State<MessengerPage>
                 padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
                 child: Row(
                   children: [
-                    if (selected.kind == ChatKind.group)
-                      IconButton(
-                        key: const Key('chat_tools_button'),
-                        tooltip: 'Thêm tiện ích',
-                        onPressed: state.busy || cannotSend
-                            ? null
-                            : () => _openToolsMenu(state),
-                        icon: const Icon(Icons.add_circle_outline),
-                      ),
+                    IconButton(
+                      key: const Key('fixed_chat_tools_button'),
+                      tooltip: 'Thêm tiện ích',
+                      onPressed:
+                          cannotSend || state.busy || state.loadingMessages
+                          ? null
+                          : () => _openToolsMenu(state),
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: TextField(
                         key: const Key('chat_draft_input'),
@@ -980,6 +1584,8 @@ class _NewDirectSheetState extends State<_NewDirectSheet> {
 
   void _onQueryChanged(String value) {
     _debounce?.cancel();
+    context.read<MessengerCubit>().cancelContactSearch();
+    setState(() {});
     _debounce = Timer(const Duration(milliseconds: 300), () {
       if (mounted) {
         unawaited(context.read<MessengerCubit>().searchUsers(value));
@@ -990,7 +1596,7 @@ class _NewDirectSheetState extends State<_NewDirectSheet> {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
           16,
@@ -1028,12 +1634,16 @@ class _NewDirectSheetState extends State<_NewDirectSheet> {
                     child: Center(child: CircularProgressIndicator()),
                   )
                 else if (state.searchError != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      state.searchError!,
-                      style: const TextStyle(color: AppColors.error),
-                    ),
+                  MaterialBanner(
+                    content: Text(state.searchError!),
+                    actions: [
+                      TextButton(
+                        onPressed: () => context
+                            .read<MessengerCubit>()
+                            .searchUsers(_controller.text),
+                        child: const Text('Thử lại'),
+                      ),
+                    ],
                   )
                 else if (_controller.text.trim().length >= 2 &&
                     state.searchResults.isEmpty)
