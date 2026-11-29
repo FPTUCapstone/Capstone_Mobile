@@ -15,6 +15,15 @@ abstract interface class OperatorTourRemoteDataSource {
   });
   Future<TourPackageDetail> getTour(int tourId);
   Future<void> updateDraft(int tourId, TourPackageDraft draft);
+  Future<int> createPendingChange(int tourId);
+  Future<TourPendingChange> getPendingChange(int tourId);
+  Future<void> savePendingChange(
+    int tourId,
+    int changeId,
+    TourPackageDraft draft,
+  );
+  Future<void> submitPendingChange(int tourId, int changeId);
+  Future<void> discardPendingChange(int tourId, int changeId);
   Future<void> deleteTour(int tourId);
   Future<TourDepartureDetail> addDeparture(
     int tourId,
@@ -109,6 +118,58 @@ final class DioOperatorTourRemoteDataSource
   @override
   Future<void> updateDraft(int tourId, TourPackageDraft draft) async {
     await _dio.put<Object?>('$_toursPath/$tourId', data: draft.toJson());
+  }
+
+  String _pendingChangesPath(int tourId) =>
+      '$_toursPath/$tourId/pending-changes';
+
+  @override
+  Future<int> createPendingChange(int tourId) async {
+    final response = await _dio.post<Object?>(_pendingChangesPath(tourId));
+    return parsePendingChangeAcknowledgement(response.data, tourId);
+  }
+
+  @override
+  Future<TourPendingChange> getPendingChange(int tourId) async {
+    final response = await _dio.get<Object?>(
+      '${_pendingChangesPath(tourId)}/current',
+    );
+    return parsePendingChange(response.data, tourId);
+  }
+
+  @override
+  Future<void> savePendingChange(
+    int tourId,
+    int changeId,
+    TourPackageDraft draft,
+  ) async {
+    final response = await _dio.put<Object?>(
+      '${_pendingChangesPath(tourId)}/$changeId',
+      data: draft.toPendingChangeJson(),
+    );
+    parsePendingChangeAcknowledgement(
+      response.data,
+      tourId,
+      changeId: changeId,
+    );
+  }
+
+  @override
+  Future<void> submitPendingChange(int tourId, int changeId) async {
+    final response = await _dio.post<Object?>(
+      '${_pendingChangesPath(tourId)}/$changeId/submit',
+    );
+    parsePendingChangeAcknowledgement(
+      response.data,
+      tourId,
+      changeId: changeId,
+      submitted: true,
+    );
+  }
+
+  @override
+  Future<void> discardPendingChange(int tourId, int changeId) async {
+    await _dio.delete<Object?>('${_pendingChangesPath(tourId)}/$changeId');
   }
 
   @override
