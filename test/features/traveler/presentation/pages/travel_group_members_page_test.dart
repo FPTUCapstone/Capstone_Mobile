@@ -10,7 +10,9 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/group_member_
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_member.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_members.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/rename_travel_group_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_group_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/usecases/rename_travel_group_use_case.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_state.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/travel_group_members_page.dart';
@@ -529,6 +531,98 @@ void main() {
     expect(find.text('Bob Member đã được xóa khỏi nhóm.'), findsOneWidget);
     expect(find.text('Bob Member'), findsNothing);
   });
+
+  testWidgets(
+    'Active Host can rename travel group with validation and no Dissolve button exists',
+    (tester) async {
+      final renameRepo = _FakeRenameRepository();
+      final cubit = TravelGroupMembersCubit(
+        repository: _NeverCalledRepository(),
+        renameUseCase: RenameTravelGroupUseCase(renameRepo),
+      );
+      addTearDown(cubit.close);
+      cubit.emitForTest(
+        TravelGroupMembersSuccess(
+          TravelGroupMembers(
+            groupId: 42,
+            groupName: 'Da Nang Weekend',
+            itineraryId: 10,
+            members: [
+              TravelGroupMember(
+                memberId: 101,
+                displayName: 'Alice Host',
+                isHost: true,
+                joinedAtUtc: DateTime.utc(2026, 9, 21, 9),
+                locationSharingEnabled: false,
+              ),
+              TravelGroupMember(
+                memberId: 102,
+                displayName: 'Bob Member',
+                isHost: false,
+                joinedAtUtc: DateTime.utc(2026, 9, 21, 10),
+                locationSharingEnabled: false,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider.value(
+            value: cubit,
+            child: const TravelGroupMembersPage(
+              groupId: 42,
+              currentUserId: 101,
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        find.byKey(const Key('rename_travel_group_button')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Dissolve'), findsNothing);
+      expect(find.textContaining('Giải tán'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('rename_travel_group_button')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('rename_travel_group_input')),
+        '   ',
+      );
+      await tester.tap(find.byKey(const Key('rename_travel_group_save')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Group name must be between 1 and 150 characters.'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('rename_travel_group_input')),
+        'Da Nang Autumn 2026',
+      );
+      await tester.tap(find.byKey(const Key('rename_travel_group_save')));
+      await tester.pumpAndSettle();
+
+      expect(renameRepo.lastName, 'Da Nang Autumn 2026');
+      expect(find.text('Da Nang Autumn 2026'), findsOneWidget);
+    },
+  );
+}
+
+final class _FakeRenameRepository implements RenameTravelGroupRepository {
+  String? lastName;
+
+  @override
+  Future<({int groupId, String name})> renameTravelGroup({
+    required int groupId,
+    required String name,
+  }) async {
+    lastName = name;
+    return (groupId: groupId, name: name);
+  }
 }
 
 String _base64UrlEncodeJson(Map<String, dynamic> data) =>
