@@ -16,11 +16,13 @@ import 'package:trip_mate_mobile/shared/widgets/app_section_card.dart';
 final class CommercialBookingPage extends StatefulWidget {
   const CommercialBookingPage({
     required this.poiId,
+    this.serviceId,
     this.itineraryId,
     super.key,
   });
 
   final int poiId;
+  final int? serviceId;
   final int? itineraryId;
 
   @override
@@ -33,14 +35,71 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
   final _phone = TextEditingController();
   final _email = TextEditingController();
   final _notes = TextEditingController();
-  late Future<List<CommercialOption>> _options = context
-      .read<CommercialBookingCubit>()
-      .options(widget.poiId);
+  late Future<List<CommercialOption>> _options = _loadOptions();
   Future<List<CommercialSlot>>? _slots;
   CommercialOption? _option;
   CommercialSlot? _slot;
   var _quantity = 1;
+  var _rentalHours = 12;
   var _busy = false;
+
+  static const _vehicleDurationPresets = <(int, String)>[
+    (12, '12 giờ (trong ngày)'),
+    (24, '1 ngày (24h)'),
+    (48, '2 ngày'),
+    (72, '3 ngày'),
+  ];
+
+  static const _restaurantQuickNotes = <String>[
+    'Ăn chay',
+    'Dị ứng hải sản',
+    'Ghế trẻ em',
+    'Phòng riêng',
+  ];
+
+  bool get _isVehicle => _option?.category == 'Vehicle';
+  bool get _isRestaurant => _option?.category == 'Restaurant';
+
+  Future<List<CommercialOption>> _loadOptions() async {
+    final options = await context.read<CommercialBookingCubit>().options(
+      widget.poiId,
+    );
+    final serviceId = widget.serviceId;
+    return serviceId == null
+        ? options
+        : options.where((option) => option.id == serviceId).toList();
+  }
+
+  DateTime? get _computedEndsAt {
+    final slot = _slot;
+    if (slot == null || !_isVehicle) return null;
+    return slot.startsAt.add(Duration(hours: _rentalHours));
+  }
+
+  int get _billingDays {
+    if (!_isVehicle || _option?.priceUnit != 'PerDay') return 1;
+    return (_rentalHours / 24).ceil().clamp(1, 30);
+  }
+
+  static final _phonePattern = RegExp(r'^\+?[0-9\s\-\(\)\.]+$');
+  static final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
+  String? _validatePhone(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Thông tin bắt buộc';
+    final digits = trimmed.replaceAll(RegExp(r'\D'), '').length;
+    if (!_phonePattern.hasMatch(trimmed) || digits < 8 || digits > 15) {
+      return 'Số điện thoại không hợp lệ (8–15 chữ số)';
+    }
+    return null;
+  }
+
+  String? _validateEmail(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Thông tin bắt buộc';
+    if (!_emailPattern.hasMatch(trimmed)) return 'Email không hợp lệ';
+    return null;
+  }
 
   @override
   void dispose() {
@@ -63,6 +122,7 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
     final request = (
       serviceId: option.id,
       startsAt: slot.startsAt,
+      endsAt: _computedEndsAt,
       quantity: _quantity,
       contactName: _name.text.trim(),
       contactPhone: _phone.text.trim(),
@@ -75,9 +135,19 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Gửi yêu cầu đặt dịch vụ?'),
-          content: const Text(
-            'Nhà cung cấp sẽ xem xét yêu cầu. Bạn thanh toán trực tiếp khi sử dụng dịch vụ.',
+          title: Text(
+            _isVehicle
+                ? 'Gửi yêu cầu thuê xe?'
+                : _isRestaurant
+                ? 'Gửi yêu cầu đặt bàn?'
+                : 'Gửi yêu cầu đặt dịch vụ?',
+          ),
+          content: Text(
+            _isVehicle
+                ? 'Nhà cung cấp sẽ xác nhận trong 24 giờ. Bạn thanh toán tiền thuê và đặt cọc (nếu có) trực tiếp khi nhận xe.'
+                : _isRestaurant
+                ? 'Nhà hàng sẽ xác nhận giữ bàn trong 24 giờ. Bạn thanh toán theo hóa đơn thực tế tại nhà hàng.'
+                : 'Nhà cung cấp sẽ xem xét yêu cầu. Bạn thanh toán trực tiếp khi sử dụng dịch vụ.',
           ),
           actions: [
             TextButton(
@@ -122,6 +192,7 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
     TextEditingController controller,
     int length, {
     TextInputType? keyboard,
+    String? Function(String?)? validator,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: AppSpacing.sm),
     child: TextFormField(
@@ -129,8 +200,11 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
       maxLength: length,
       keyboardType: keyboard,
       decoration: InputDecoration(labelText: label, counterText: ''),
-      validator: (value) =>
-          value == null || value.trim().isEmpty ? 'Thông tin bắt buộc' : null,
+      validator:
+          validator ??
+          (value) => value == null || value.trim().isEmpty
+              ? 'Thông tin bắt buộc'
+              : null,
     ),
   );
 
@@ -261,11 +335,8 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                       Icon(Icons.cloud_off_outlined, size: 42, color: c.error),
                       const SizedBox(height: AppSpacing.sm),
                       TextButton(
-                        onPressed: () => setState(
-                          () => _options = context
-                              .read<CommercialBookingCubit>()
-                              .options(widget.poiId),
-                        ),
+                        onPressed: () =>
+                            setState(() => _options = _loadOptions()),
                         child: const Text('Không tải được dịch vụ · Thử lại'),
                       ),
                     ],
@@ -397,12 +468,55 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                             ),
                           ],
                           if (slot != null) ...[
+                            if (_isVehicle) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              Text(
+                                'Thời lượng thuê xe',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: c.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  for (final (hours, label)
+                                      in _vehicleDurationPresets)
+                                    ChoiceChip(
+                                      label: Text(label),
+                                      selected: _rentalHours == hours,
+                                      onSelected: _busy
+                                          ? null
+                                          : (_) => setState(
+                                              () => _rentalHours = hours,
+                                            ),
+                                    ),
+                                ],
+                              ),
+                              if (_computedEndsAt != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    'Trả xe dự kiến: ${_vietnamTime(_computedEndsAt!)}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: c.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                            ],
                             const SizedBox(height: AppSpacing.md),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  'Số lượng · còn ${slot.remainingQuantity}',
+                                  '${_isVehicle
+                                      ? 'Số lượng xe'
+                                      : _isRestaurant
+                                      ? 'Số lượng khách'
+                                      : 'Số lượng'} · còn ${slot.remainingQuantity}',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w600,
                                     color: c.textPrimary,
@@ -458,13 +572,42 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                                 color: c.tealSoftContainer,
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: Text(
-                                'Giá ước tính: ${_option!.priceAmount * _quantity} ₫',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14.5,
-                                  color: c.brandTeal,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${_isRestaurant ? 'Ngân sách ước tính' : 'Giá ước tính'}: ${_option!.priceAmount * _quantity * _billingDays} ₫',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14.5,
+                                      color: c.brandTeal,
+                                    ),
+                                  ),
+                                  if (_isVehicle &&
+                                      _option?.refundableDepositAmount != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        'Tiền cọc hoàn lại khi trả xe: ${_option!.refundableDepositAmount! * _quantity} ₫',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: c.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  if (_isRestaurant)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        'Thanh toán theo hóa đơn thực tế tại nhà hàng.',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: c.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ],
@@ -492,13 +635,40 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                               _phone,
                               20,
                               keyboard: TextInputType.phone,
+                              validator: _validatePhone,
                             ),
                             _field(
                               'Email',
                               _email,
                               256,
                               keyboard: TextInputType.emailAddress,
+                              validator: _validateEmail,
                             ),
+                            if (_isRestaurant) ...[
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  for (final tag in _restaurantQuickNotes)
+                                    ActionChip(
+                                      label: Text('+ $tag'),
+                                      onPressed: _busy
+                                          ? null
+                                          : () {
+                                              if (_notes.text.contains(tag)) {
+                                                return;
+                                              }
+                                              final next =
+                                                  _notes.text.trim().isEmpty
+                                                  ? tag
+                                                  : '${_notes.text.trim()}; $tag';
+                                              _notes.text = next;
+                                            },
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                            ],
                             TextFormField(
                               controller: _notes,
                               maxLength: 1000,

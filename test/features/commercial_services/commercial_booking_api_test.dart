@@ -34,6 +34,7 @@ void main() {
       final request = (
         serviceId: 9,
         startsAt: DateTime.utc(2026, 12, 1),
+        endsAt: null as DateTime?,
         quantity: 1,
         contactName: 'Traveler',
         contactPhone: '0901234567',

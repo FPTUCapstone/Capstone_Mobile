@@ -23,12 +23,19 @@ final class CommercialBookingCubit extends Cubit<CommercialBookingState> {
   CommercialBookingRequest? _previousRequest;
   String? _requestKey;
 
+  Future<List<CommercialServiceCatalogItem>> explore({
+    required String category,
+    String? search,
+    int page = 1,
+  }) => _repository.explore(category: category, search: search, page: page);
   Future<List<CommercialOption>> options(int poiId) =>
       _repository.options(poiId);
   Future<List<CommercialSlot>> availability(int serviceId) =>
       _repository.availability(serviceId);
-  Future<List<TravelerServiceRequest>> requests({int? beforeId}) =>
-      _repository.requests(beforeId: beforeId);
+  Future<List<TravelerServiceRequest>> requests({
+    int? beforeId,
+    int? itineraryId,
+  }) => _repository.requests(beforeId: beforeId, itineraryId: itineraryId);
   Future<void> cancel(int id) => _repository.cancel(id);
 
   void clearError() {
