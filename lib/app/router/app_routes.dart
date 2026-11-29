@@ -148,8 +148,10 @@ abstract final class AppRoutes {
       '/traveler/trips/$itineraryId/offline';
   static String offlineItinerary(int itineraryId) =>
       '/traveler/trips/$itineraryId/offline/view';
-  static String offlineMap(int itineraryId) =>
-      '/traveler/trips/$itineraryId/offline/map';
+
+  /// [guidance] starts UC-13 offline guidance as soon as the map opens.
+  static String offlineMap(int itineraryId, {bool guidance = false}) =>
+      '/traveler/trips/$itineraryId/offline/map${guidance ? '?guidance=1' : ''}';
 
   /// UC-29: the e-ticket linked from Trip History (`actions.ticketId`).
   static String eTicket(int ticketId) => '/traveler/tickets/$ticketId';

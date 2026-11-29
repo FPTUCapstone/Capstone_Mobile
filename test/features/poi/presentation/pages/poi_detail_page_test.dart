@@ -18,10 +18,57 @@ import 'package:trip_mate_mobile/features/poi/domain/usecases/set_poi_favorite_u
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/pages/poi_detail_page.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_stop.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_summary.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_list_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/usecases/add_poi_to_itinerary_use_case.dart';
 
 import '../cubit/poi_favorite_cubit_test.dart';
 
 void main() {
+  testWidgets(
+    'Traveler adds the displayed POI and opens the new itinerary version',
+    (tester) async {
+      final trips = _EditableItineraries();
+      serviceLocator.registerSingleton(AddPoiToItineraryUseCase(trips, trips));
+      addTearDown(() => serviceLocator.unregister<AddPoiToItineraryUseCase>());
+      final cubit = PoiDetailCubit(GetPoiDetailUseCase(_DetailRepository()));
+      addTearDown(cubit.close);
+      await cubit.load('1');
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => BlocProvider.value(
+              value: cubit,
+              child: const PoiDetailPage(isTraveler: true),
+            ),
+          ),
+          GoRoute(
+            path: '/traveler/itineraries/:itineraryId',
+            builder: (_, state) => Scaffold(
+              body: Text('Version ${state.pathParameters['itineraryId']}'),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      final button = find.text('Thêm vào lịch trình');
+      await tester.scrollUntilVisible(button, 250);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Đà Lạt cuối tuần'));
+      await tester.pumpAndSettle();
+      expect(trips.savedStops, [const ItineraryStop(poiId: 1)]);
+      expect(trips.requireCurrent, isTrue);
+      expect(find.text('Version 72'), findsOneWidget);
+    },
+  );
+
   for (final (category, label, route) in [
     ('Khách sạn', 'Xem chi tiết lưu trú', AppRoutes.stayDetailPattern),
     (
@@ -255,6 +302,68 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+}
+
+class _EditableItineraries
+    implements ItineraryListRepository, ItineraryRepository {
+  List<ItineraryStop> savedStops = [];
+  bool requireCurrent = false;
+
+  @override
+  Future<ItinerarySummaryPage> listMine({
+    int page = 1,
+    int pageSize = 20,
+  }) async => ItinerarySummaryPage(
+    items: const [
+      ItinerarySummary(
+        itineraryId: 71,
+        schedulingRequestId: 1,
+        title: 'Đà Lạt cuối tuần',
+        version: 1,
+        status: 'Draft',
+        validFrom: null,
+        validTo: null,
+        canManage: true,
+        stopCount: 0,
+        openNavigationSessionId: null,
+      ),
+    ],
+    page: page,
+    pageSize: pageSize,
+    totalCount: 1,
+  );
+
+  @override
+  Future<ItineraryDetail> getById(int itineraryId) async => ItineraryDetail(
+    itineraryId: itineraryId,
+    schedulingRequestId: 1,
+    title: 'Đà Lạt cuối tuần',
+    version: 1,
+    status: 'Draft',
+    validFrom: null,
+    validTo: null,
+    canManage: true,
+    totalEstimatedCost: 0,
+    totalDurationMinutes: 0,
+    items: const [],
+  );
+
+  @override
+  Future<ItineraryDetail> updateStops({
+    required int itineraryId,
+    required List<ItineraryStop> stops,
+    required String idempotencyKey,
+    Map<int, StopRemovalReason> removalReasons = const {},
+    bool requireCurrentVersion = false,
+  }) {
+    expect(itineraryId, 71);
+    savedStops = stops;
+    requireCurrent = requireCurrentVersion;
+    return getById(72);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _DetailRepository implements PoiRepository {
