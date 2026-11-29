@@ -11,5 +11,8 @@ abstract interface class PointOfInterestRepository {
 
     /// Leaves `Food & Drink` places out (must-see places cannot be restaurants).
     bool excludeFoodAndDrink = false,
+
+    /// Omits accommodation from exploration and sightseeing choices.
+    bool excludeAccommodation = false,
   });
 }
