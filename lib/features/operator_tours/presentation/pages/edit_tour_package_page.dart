@@ -47,7 +47,8 @@ final class _EditTourPackagePageState extends State<EditTourPackagePage> {
     return BlocBuilder<CreateTourPackageCubit, CreateTourPackageState>(
       buildWhen: (previous, current) =>
           previous.detailStatus != current.detailStatus ||
-          previous.optionsStatus != current.optionsStatus,
+          previous.optionsStatus != current.optionsStatus ||
+          previous.pendingChangeId != current.pendingChangeId,
       builder: (context, state) {
         final loadingDetail =
             state.detailStatus == TourPackageDetailStatus.loading ||
@@ -75,7 +76,7 @@ final class _EditTourPackagePageState extends State<EditTourPackagePage> {
         }
         return CreateTourPackagePage(
           // The form is initialised once from the loaded package.
-          key: ValueKey('tour-${state.detail!.id}'),
+          key: ValueKey('tour-${state.detail!.id}-${state.pendingChangeId}'),
           initial: state.detail,
         );
       },

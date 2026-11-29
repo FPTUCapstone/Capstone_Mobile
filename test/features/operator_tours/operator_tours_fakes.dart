@@ -37,6 +37,7 @@ TourPackageDetail sampleDetail({
   TourPackageStatus status = TourPackageStatus.draft,
   List<String> blockers = const ['primary_image_missing'],
   String? rejectionReason,
+  List<TourDepartureDetail>? departures,
 }) => TourPackageDetail(
   id: id,
   title: 'Da Nang day tour',
@@ -60,16 +61,18 @@ TourPackageDetail sampleDetail({
       plannedTime: '08:00:00',
     ),
   ],
-  departures: [
-    TourDepartureDetail(
-      startAtUtc: DateTime.utc(2027, 3, 1, 1),
-      endAtUtc: DateTime.utc(2027, 3, 1, 9),
-      minimumCapacity: 4,
-      totalCapacity: 20,
-      reservedCapacity: 0,
-      adultPrice: 1200000,
-    ),
-  ],
+  departures:
+      departures ??
+      [
+        TourDepartureDetail(
+          startAtUtc: DateTime.utc(2027, 3, 1, 1),
+          endAtUtc: DateTime.utc(2027, 3, 1, 9),
+          minimumCapacity: 4,
+          totalCapacity: 20,
+          reservedCapacity: 0,
+          adultPrice: 1200000,
+        ),
+      ],
   reviewBlockers: blockers,
   warnings: const [
     TourWarning(code: 'duplicate_poi', dayNo: 1, sequenceNo: 2, poiId: 11),
@@ -99,6 +102,9 @@ final class FakeOperatorTourRepository implements OperatorTourRepository {
   TourPackageDetail detail;
   final createKeys = <String>[];
   final updates = <(int, TourPackageDraft)>[];
+  TourPendingChange? pendingChange;
+  final pendingSaves = <(int, int, TourPackageDraft)>[];
+  final pendingSubmissions = <(int, int)>[];
   final addedDepartures = <(int, TourScheduleDraft, String)>[];
   final deletedTourIds = <int>[];
   final submitted = <int>[];
@@ -168,6 +174,29 @@ final class FakeOperatorTourRepository implements OperatorTourRepository {
     updates.add((tourId, draft));
     await updateGate?.future;
   }
+
+  @override
+  Future<int> createPendingChange(int tourId) async =>
+      (await getPendingChange(tourId)).$1;
+
+  @override
+  Future<TourPendingChange> getPendingChange(int tourId) async =>
+      pendingChange ?? (throw const NotFoundFailure());
+
+  @override
+  Future<void> savePendingChange(
+    int tourId,
+    int changeId,
+    TourPackageDraft draft,
+  ) async => pendingSaves.add((tourId, changeId, draft));
+
+  @override
+  Future<void> submitPendingChange(int tourId, int changeId) async =>
+      pendingSubmissions.add((tourId, changeId));
+
+  @override
+  Future<void> discardPendingChange(int tourId, int changeId) async =>
+      throw UnimplementedError();
 
   @override
   Future<void> deleteTour(int tourId) async {

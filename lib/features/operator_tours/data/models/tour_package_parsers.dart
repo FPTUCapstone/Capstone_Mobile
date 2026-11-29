@@ -297,6 +297,55 @@ List<TourMediaItem> parseTourMediaList(Object? payload) {
   return [for (final item in items) item.media];
 }
 
+int parsePendingChangeAcknowledgement(
+  Object? payload,
+  int tourId, {
+  int? changeId,
+  bool submitted = false,
+}) {
+  final json = _object(payload, 'Pending change response');
+  final id = _int(json, 'id');
+  final status = _string(json, 'status');
+  final allowed = submitted
+      ? const ['PendingReview']
+      : changeId != null
+      ? const ['Draft', 'Rejected']
+      : const ['Draft', 'Rejected', 'PendingReview'];
+  if (id <= 0 ||
+      _int(json, 'tourId') != tourId ||
+      (changeId != null && changeId != id) ||
+      !allowed.contains(status)) {
+    throw const FormatException('Unexpected pending change response.');
+  }
+  return id;
+}
+
+TourPendingChange parsePendingChange(Object? payload, int tourId) {
+  final id = parsePendingChangeAcknowledgement(payload, tourId);
+  final json = _object(payload, 'Pending change');
+  final destinationIds = json['destinationIds'];
+  if (destinationIds is! List ||
+      destinationIds.any((id) => id is! int || id <= 0)) {
+    throw const FormatException('Invalid pending change destinations.');
+  }
+  return (
+    id,
+    parseTourPackageDetail({
+      ...json,
+      'id': tourId,
+      'status': json['status'] == 'PendingReview' ? 'Pending' : json['status'],
+      'destinations': [
+        for (final id in destinationIds) {'destinationId': id, 'name': ''},
+      ],
+      'cancellationPolicyRules': const [],
+      'departures': [
+        for (final schedule in _objects(json['schedules'], 'Pending schedules'))
+          {...schedule, 'id': schedule['scheduleId'], 'reservedCapacity': 0},
+      ],
+    }),
+  );
+}
+
 TourReviewSubmission parseTourReviewSubmission(Object? payload, int tourId) {
   final json = _object(payload, 'Submission response');
   if (_int(json, 'tourId') != tourId || _string(json, 'status') != 'Pending') {
