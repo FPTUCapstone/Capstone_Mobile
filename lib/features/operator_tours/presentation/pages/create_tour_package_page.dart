@@ -923,7 +923,8 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                               icon: const Icon(Icons.edit_outlined),
                               label: const Text('Mở bản nháp chỉnh sửa'),
                             ),
-                          if (activeDetail.status == TourPackageStatus.inactive)
+                          if (!_hasPendingChange &&
+                              activeDetail.canCreateNewVersion)
                             OutlinedButton.icon(
                               onPressed: state.mutationBusy
                                   ? null
