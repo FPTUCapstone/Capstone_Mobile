@@ -514,6 +514,7 @@ final class _Repository implements ItineraryRepository {
     required List<ItineraryStop> stops,
     required String idempotencyKey,
     Map<int, StopRemovalReason> removalReasons = const {},
+    bool requireCurrentVersion = false,
   }) async {
     sentStops.add(stops);
     if (updateFailure != null) throw updateFailure!;

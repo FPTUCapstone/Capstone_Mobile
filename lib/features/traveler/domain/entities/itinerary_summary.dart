@@ -15,10 +15,12 @@ final class ItinerarySummary extends Equatable {
     required this.stopCount,
     required this.openNavigationSessionId,
     this.transportMode,
+    this.schedulingRequestId,
     this.previewStopNames = const [],
   });
 
   final int itineraryId;
+  final int? schedulingRequestId;
   final String? title;
   final int version;
   final String status;
@@ -41,6 +43,7 @@ final class ItinerarySummary extends Equatable {
   @override
   List<Object?> get props => [
     itineraryId,
+    schedulingRequestId,
     title,
     version,
     status,
