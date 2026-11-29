@@ -71,8 +71,12 @@ final class _StayDetailView extends StatelessWidget {
                     StayInquiryCard(inquiry: receipt, showDetails: true),
                     const SizedBox(height: AppSpacing.xs),
                     OutlinedButton(
-                      onPressed: () =>
-                          context.push(AppRoutes.stayInquiry(receipt.id)),
+                      onPressed: () => context.push(
+                        AppRoutes.stayInquiry(
+                          receipt.id,
+                          itineraryId: itineraryId,
+                        ),
+                      ),
                       child: const Text('Xem chi tiết yêu cầu'),
                     ),
                   ] else if (facility.acceptingRequests) ...[

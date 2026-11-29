@@ -34,6 +34,10 @@ void main() {
       '/traveler/stays/requests?itineraryId=12',
     );
     expect(
+      AppRoutes.stayInquiry(42, itineraryId: 12),
+      '/traveler/stays/requests/42?itineraryId=12',
+    );
+    expect(
       AppRoutes.planFromStay(21),
       '/traveler/itineraries/create?stayPoiId=21',
     );

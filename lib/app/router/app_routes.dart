@@ -195,7 +195,8 @@ abstract final class AppRoutes {
       _withItinerary(stayRequestsPath, itineraryId);
   static String serviceRequests({int? itineraryId}) =>
       _withItinerary(commercialBookingRequests, itineraryId);
-  static String stayInquiry(int inquiryId) => '$stayRequestsPath/$inquiryId';
+  static String stayInquiry(int inquiryId, {int? itineraryId}) =>
+      _withItinerary('$stayRequestsPath/$inquiryId', itineraryId);
   static String serviceCatalog({String? tab, int? itineraryId}) => Uri(
     path: commercialServicesHub,
     queryParameters: tab == null && itineraryId == null

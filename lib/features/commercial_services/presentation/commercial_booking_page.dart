@@ -226,7 +226,9 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
             tooltip: 'Yêu cầu của tôi',
             onPressed: _busy
                 ? null
-                : () => context.push(AppRoutes.commercialBookingRequests),
+                : () => context.push(
+                    AppRoutes.serviceRequests(itineraryId: widget.itineraryId),
+                  ),
             icon: const Icon(Icons.receipt_long_outlined),
           ),
         ],
@@ -308,8 +310,9 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 OutlinedButton.icon(
-                  onPressed: () =>
-                      context.push(AppRoutes.commercialBookingRequests),
+                  onPressed: () => context.push(
+                    AppRoutes.serviceRequests(itineraryId: widget.itineraryId),
+                  ),
                   icon: const Icon(Icons.receipt_long_outlined),
                   label: const Text('Xem yêu cầu của tôi'),
                 ),

@@ -23,7 +23,7 @@ final class CommercialBookingCubit extends Cubit<CommercialBookingState> {
   CommercialBookingRequest? _previousRequest;
   String? _requestKey;
 
-  Future<List<CommercialServiceCatalogItem>> explore({
+  Future<CommercialServiceCatalogPage> explore({
     required String category,
     String? search,
     int page = 1,

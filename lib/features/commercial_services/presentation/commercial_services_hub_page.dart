@@ -110,7 +110,12 @@ final class _CategoryCatalogTab extends StatefulWidget {
 final class _CategoryCatalogTabState extends State<_CategoryCatalogTab>
     with AutomaticKeepAliveClientMixin {
   final _searchController = TextEditingController();
-  late Future<List<CommercialServiceCatalogItem>> _future;
+  final _items = <int, CommercialServiceCatalogItem>{};
+  String _query = '';
+  int _revision = 0;
+  int? _nextPage = 1;
+  bool _loading = false;
+  bool _failed = false;
 
   @override
   bool get wantKeepAlive => true;
@@ -118,7 +123,7 @@ final class _CategoryCatalogTabState extends State<_CategoryCatalogTab>
   @override
   void initState() {
     super.initState();
-    _future = _fetch();
+    _loadNextPage();
   }
 
   @override
@@ -127,19 +132,50 @@ final class _CategoryCatalogTabState extends State<_CategoryCatalogTab>
     super.dispose();
   }
 
-  Future<List<CommercialServiceCatalogItem>> _fetch() =>
-      context.read<CommercialBookingCubit>().explore(
+  Future<void> _loadNextPage() async {
+    final page = _nextPage;
+    if (page == null || _loading) return;
+    final revision = _revision;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final result = await context.read<CommercialBookingCubit>().explore(
         category: widget.category,
-        search: _searchController.text.trim(),
+        search: _query,
+        page: page,
       );
+      if (!mounted || revision != _revision) return;
+      setState(() {
+        _items.addEntries(result.items.map((item) => MapEntry(item.id, item)));
+        _nextPage = page < result.totalPages ? page + 1 : null;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted || revision != _revision) return;
+      setState(() {
+        _failed = true;
+        _loading = false;
+      });
+    }
+  }
 
-  void _reload() => setState(() => _future = _fetch());
+  Future<void> _reload() {
+    _revision++;
+    _query = _searchController.text.trim();
+    _items.clear();
+    _nextPage = 1;
+    _loading = false;
+    return _loadNextPage();
+  }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final c = context.tmColors;
     final isVehicle = widget.category == 'Vehicle';
+    final items = _items.values.toList(growable: false);
     return Column(
       children: [
         Padding(
@@ -174,128 +210,143 @@ final class _CategoryCatalogTabState extends State<_CategoryCatalogTab>
         Expanded(
           child: RefreshIndicator(
             color: c.brandTeal,
-            onRefresh: () async => _reload(),
-            child: FutureBuilder<List<CommercialServiceCatalogItem>>(
-              future: _future,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return Center(
-                    child: CircularProgressIndicator(color: c.brandTeal),
-                  );
-                }
-                if (snapshot.hasError) {
-                  return Center(
-                    child: TextButton(
-                      onPressed: _reload,
-                      child: const Text('Không tải được danh sách · Thử lại'),
-                    ),
-                  );
-                }
-                final items = snapshot.data ?? const [];
-                if (items.isEmpty) {
-                  return AppEmptyState(
-                    icon: isVehicle
-                        ? Icons.two_wheeler_outlined
-                        : Icons.restaurant_outlined,
-                    title: isVehicle
-                        ? 'Chưa có phương tiện thuê phù hợp.'
-                        : 'Chưa có nhà hàng mở đặt bàn phù hợp.',
-                  );
-                }
-                return ListView.separated(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: AppSpacing.sm),
-                  itemBuilder: (context, index) {
-                    final item = items[index];
-                    return AppCard(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.providerName,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: c.textMuted,
+            onRefresh: _reload,
+            child: items.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    children: [
+                      if (_loading)
+                        Center(
+                          child: CircularProgressIndicator(color: c.brandTeal),
+                        )
+                      else if (_failed)
+                        TextButton(
+                          onPressed: _loadNextPage,
+                          child: const Text(
+                            'Không tải được danh sách · Thử lại',
+                          ),
+                        )
+                      else
+                        AppEmptyState(
+                          icon: isVehicle
+                              ? Icons.two_wheeler_outlined
+                              : Icons.restaurant_outlined,
+                          title: isVehicle
+                              ? 'Chưa có phương tiện thuê phù hợp.'
+                              : 'Chưa có nhà hàng mở đặt bàn phù hợp.',
+                        ),
+                    ],
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    itemCount: items.length + (_nextPage == null ? 0 : 1),
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpacing.sm),
+                    itemBuilder: (context, index) {
+                      if (index == items.length) {
+                        return Center(
+                          child: TextButton(
+                            onPressed: _loading ? null : _loadNextPage,
+                            child: Text(
+                              _loading
+                                  ? 'Đang tải…'
+                                  : _failed
+                                  ? 'Không tải được trang tiếp theo · Thử lại'
+                                  : 'Xem thêm dịch vụ',
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            item.name,
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                              color: c.textPrimary,
-                            ),
-                          ),
-                          if (item.fulfilmentLocationLabel != null) ...[
-                            const SizedBox(height: 4),
+                        );
+                      }
+                      final item = items[index];
+                      return AppCard(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              item.fulfilmentLocationLabel!,
+                              item.providerName,
                               style: TextStyle(
-                                fontSize: 12.5,
-                                color: c.textSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: c.textMuted,
                               ),
                             ),
-                          ],
-                          const SizedBox(height: AppSpacing.sm),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${item.priceAmount} ₫',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w800,
-                                      color: c.brandTeal,
-                                    ),
-                                  ),
-                                  if (isVehicle &&
-                                      item.refundableDepositAmount != null)
-                                    Text(
-                                      'Cọc hoàn lại: ${item.refundableDepositAmount} ₫',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: c.textSecondary,
-                                      ),
-                                    ),
-                                  if (!isVehicle)
-                                    Text(
-                                      'Ước tính · Thanh toán tại nhà hàng',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: c.textSecondary,
-                                      ),
-                                    ),
-                                ],
+                            const SizedBox(height: 2),
+                            Text(
+                              item.name,
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: c.textPrimary,
                               ),
-                              FilledButton(
-                                onPressed: item.poiId == null
-                                    ? null
-                                    : () => context.push(
-                                        AppRoutes.commercialBooking(
-                                          item.poiId!,
-                                          serviceId: item.id,
-                                          itineraryId: widget.itineraryId,
-                                        ),
-                                      ),
-                                child: Text(isVehicle ? 'Thuê xe' : 'Đặt bàn'),
+                            ),
+                            if (item.fulfilmentLocationLabel != null) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                item.fulfilmentLocationLabel!,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: c.textSecondary,
+                                ),
                               ),
                             ],
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${item.priceAmount} ₫',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: c.brandTeal,
+                                      ),
+                                    ),
+                                    if (isVehicle &&
+                                        item.refundableDepositAmount != null)
+                                      Text(
+                                        'Cọc hoàn lại: ${item.refundableDepositAmount} ₫',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: c.textSecondary,
+                                        ),
+                                      ),
+                                    if (!isVehicle)
+                                      Text(
+                                        'Ước tính · Thanh toán tại nhà hàng',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: c.textSecondary,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                FilledButton(
+                                  onPressed: item.poiId == null
+                                      ? null
+                                      : () => context.push(
+                                          AppRoutes.commercialBooking(
+                                            item.poiId!,
+                                            serviceId: item.id,
+                                            itineraryId: widget.itineraryId,
+                                          ),
+                                        ),
+                                  child: Text(
+                                    isVehicle ? 'Thuê xe' : 'Đặt bàn',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
           ),
         ),
       ],
