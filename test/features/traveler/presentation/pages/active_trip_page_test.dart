@@ -665,6 +665,63 @@ void main() {
       await cubit.close();
     });
 
+    testWidgets(
+      'keeps map clear below compact alert banner and collapses bottom panel on toggle',
+      (tester) async {
+        usePhoneSurface(tester);
+        final cubit = ActiveTripCubit(
+          itineraryId: 101,
+          sessionRepository: DemoNavigationSessionRepository(),
+          initialAlerts: TripAlertTestData.sampleAlerts(),
+          isDemoMode: true,
+        );
+        await cubit.start();
+
+        await tester.pumpWidget(buildPage(cubit: cubit, isDemoMode: true));
+        await tester.pumpAndSettle();
+
+        final bannerRect = tester.getRect(find.byType(TripAlertBanner));
+        final expandedPanelRect = tester.getRect(
+          find.byKey(const Key('active_trip_bottom_panel')),
+        );
+        // Compact banner must stay well above the bottom panel with open map space.
+        expect(expandedPanelRect.top - bannerRect.bottom, greaterThan(120));
+
+        // Dismissing the alert works cleanly without being obstructed.
+        await tester.tap(find.byTooltip('Đóng cảnh báo'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TripAlertBanner), findsNothing);
+
+        // Collapsing the bottom panel frees substantial map viewport while
+        // keeping primary controls reachable.
+        await tester.tap(find.byKey(const Key('bottom_panel_toggle')));
+        await tester.pumpAndSettle();
+        final collapsedPanelRect = tester.getRect(
+          find.byKey(const Key('active_trip_bottom_panel')),
+        );
+        expect(
+          collapsedPanelRect.height,
+          lessThan(expandedPanelRect.height - 80),
+        );
+        expect(find.byKey(const Key('manual_arrived_button')), findsOneWidget);
+        expect(find.byKey(const Key('view_all_stops_button')), findsOneWidget);
+        expect(find.byKey(const Key('finish_trip_button')), findsOneWidget);
+
+        // Tapping again expands it back.
+        await tester.tap(find.byKey(const Key('bottom_panel_toggle')));
+        await tester.pumpAndSettle();
+        final reExpandedRect = tester.getRect(
+          find.byKey(const Key('active_trip_bottom_panel')),
+        );
+        expect(
+          reExpandedRect.height,
+          greaterThan(collapsedPanelRect.height + 80),
+        );
+
+        await cubit.close();
+      },
+    );
+
     Future<(ActiveTripCubit, FakeReroutingRepository)> reroutableCubit() async {
       final rerouting = FakeReroutingRepository(
         TripAlertTestData.sampleRerouteProposal(

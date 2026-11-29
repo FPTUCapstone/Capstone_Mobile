@@ -45,6 +45,14 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     }
   });
+  testWidgets('offline identity can open offline guidance (UC-13 BR-40)', (
+    tester,
+  ) async {
+    expect(
+      await resolve(tester, AppRoutes.offlineMap(11, guidance: true)),
+      '/traveler/trips/11/offline/map',
+    );
+  });
   testWidgets(
     'offline identity cannot enter online traveler/operator/booking routes',
     (tester) async {
