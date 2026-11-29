@@ -43,6 +43,7 @@ final class OperatorCoupon extends Equatable {
     this.usageLimitPerUser,
     required this.usedCount,
     required this.validFromUtc,
+    this.validFromUtcRaw,
     required this.validToUtc,
     required this.status,
     required this.createdAtUtc,
@@ -62,6 +63,7 @@ final class OperatorCoupon extends Equatable {
   final int? usageLimitPerUser;
   final int usedCount;
   final DateTime validFromUtc;
+  final String? validFromUtcRaw;
   final DateTime validToUtc;
   final OperatorCouponStatus status;
   final DateTime createdAtUtc;
@@ -105,6 +107,7 @@ final class OperatorCoupon extends Equatable {
     usageLimitPerUser,
     usedCount,
     validFromUtc,
+    validFromUtcRaw,
     validToUtc,
     status,
     createdAtUtc,
@@ -123,6 +126,7 @@ final class UpdateCouponInput extends Equatable {
     this.usageLimit,
     this.usageLimitPerUser,
     required this.validFromUtc,
+    this.validFromUtcRaw,
     required this.validToUtc,
     required this.applicableTourIds,
   });
@@ -135,6 +139,7 @@ final class UpdateCouponInput extends Equatable {
   final int? usageLimit;
   final int? usageLimitPerUser;
   final DateTime validFromUtc;
+  final String? validFromUtcRaw;
   final DateTime validToUtc;
   final List<int> applicableTourIds;
 
@@ -150,7 +155,7 @@ final class UpdateCouponInput extends Equatable {
     'minOrderAmount': minOrderAmount,
     'usageLimit': usageLimit,
     'usageLimitPerUser': usageLimitPerUser,
-    'validFromUtc': validFromUtc.toUtc().toIso8601String(),
+    'validFromUtc': validFromUtcRaw ?? validFromUtc.toUtc().toIso8601String(),
     'validToUtc': validToUtc.toUtc().toIso8601String(),
     'applicableTourIds': applicableTourIds,
   };
@@ -165,6 +170,7 @@ final class UpdateCouponInput extends Equatable {
     usageLimit,
     usageLimitPerUser,
     validFromUtc,
+    validFromUtcRaw,
     validToUtc,
     applicableTourIds,
   ];
