@@ -22,6 +22,7 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
     required LoadTourPackageOptionsUseCase loadOptions,
     GetTourPackageUseCase? getTour,
     UpdateTourPackageUseCase? updateTour,
+    ManagePendingTourChangeUseCase? pendingChanges,
     DeleteTourPackageUseCase? deleteTour,
     AddTourDepartureUseCase? addDeparture,
     SubmitTourForReviewUseCase? submitForReview,
@@ -32,6 +33,7 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
        _loadOptions = loadOptions,
        _getTour = getTour,
        _updateTour = updateTour,
+       _pendingChanges = pendingChanges,
        _deleteTour = deleteTour,
        _addDeparture = addDeparture,
        _submitForReview = submitForReview,
@@ -43,6 +45,7 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
   final LoadTourPackageOptionsUseCase _loadOptions;
   final GetTourPackageUseCase? _getTour;
   final UpdateTourPackageUseCase? _updateTour;
+  final ManagePendingTourChangeUseCase? _pendingChanges;
   final DeleteTourPackageUseCase? _deleteTour;
   final AddTourDepartureUseCase? _addDeparture;
   final SubmitTourForReviewUseCase? _submitForReview;
@@ -90,6 +93,10 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
 
   /// Loads an existing package with its photos and readiness for editing or viewing.
   Future<void> loadDetail(int tourId) async {
+    if (state.pendingChangeId != null) {
+      await reloadPendingChange();
+      return;
+    }
     if (isClosed || state.mutationBusy) return;
     emit(
       state.copyWith(
@@ -177,9 +184,171 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
     return names;
   }
 
+  Future<void> openPendingChange() async {
+    final live = state.detail;
+    final pendingChanges = _pendingChanges;
+    if (isClosed ||
+        state.mutationBusy ||
+        state.pendingChangeId != null ||
+        live == null ||
+        !live.status.supportsPendingChange ||
+        pendingChanges == null) {
+      return;
+    }
+    emit(
+      state.copyWith(status: CreateTourPackageStatus.submitting, failure: null),
+    );
+    try {
+      final (id, proposed) = await pendingChanges.open(live.id);
+      if (isClosed) return;
+      final names = await _resolvePoiNames({
+        for (final item in proposed.itineraryItems) item.poiId,
+      }, state.poiNames);
+      if (isClosed) return;
+      emit(
+        state.copyWith(
+          status: CreateTourPackageStatus.initial,
+          detail: proposed,
+          pendingChangeId: id,
+          poiNames: names,
+        ),
+      );
+    } on Failure catch (failure) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            status: CreateTourPackageStatus.failure,
+            failure: failure,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _savePendingChange(
+    TourPackageDetail detail,
+    int changeId,
+    TourPackageDraft draft, {
+    required bool submit,
+  }) async {
+    final pendingChanges = _pendingChanges!;
+    if (submit) {
+      emit(
+        state.copyWith(
+          reviewStatus: TourReviewStatus.submitting,
+          reviewFailure: null,
+        ),
+      );
+    } else {
+      emit(
+        state.copyWith(
+          status: CreateTourPackageStatus.submitting,
+          failure: null,
+        ),
+      );
+    }
+    var submitStarted = false;
+    try {
+      await pendingChanges.save(detail.id, changeId, draft);
+      if (isClosed) return;
+      if (submit) {
+        submitStarted = true;
+        await pendingChanges.submit(detail.id, changeId);
+        if (!isClosed) {
+          emit(
+            state.copyWith(
+              detail: detail.submitted(),
+              reviewStatus: TourReviewStatus.submitted,
+            ),
+          );
+        }
+      } else {
+        emit(
+          state.copyWith(
+            status: CreateTourPackageStatus.success,
+            tourId: detail.id,
+          ),
+        );
+      }
+    } on Failure catch (failure) {
+      if (isClosed) return;
+      if (!submit) {
+        emit(
+          state.copyWith(
+            status: CreateTourPackageStatus.failure,
+            failure: failure,
+          ),
+        );
+        return;
+      }
+      if (submitStarted &&
+          (failure is NetworkFailure ||
+              failure is ServerFailure ||
+              failure is UnknownFailure ||
+              failure is ConflictFailure)) {
+        emit(
+          state.copyWith(
+            reviewStatus: TourReviewStatus.uncertain,
+            reviewFailure: failure,
+          ),
+        );
+        await reloadPendingChange();
+      } else {
+        emit(
+          state.copyWith(
+            reviewStatus: TourReviewStatus.failure,
+            reviewFailure: failure,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> reloadPendingChange() async {
+    final tourId = state.detail?.id;
+    if (isClosed ||
+        state.mutationBusy ||
+        tourId == null ||
+        state.pendingChangeId == null) {
+      return;
+    }
+    emit(
+      state.copyWith(status: CreateTourPackageStatus.submitting, failure: null),
+    );
+    try {
+      final (id, proposed) = await _pendingChanges!.current(tourId);
+      if (isClosed) return;
+      emit(
+        state.copyWith(
+          status: CreateTourPackageStatus.initial,
+          detail: proposed,
+          pendingChangeId: id,
+          reviewStatus: proposed.status == TourPackageStatus.pending
+              ? TourReviewStatus.submitted
+              : TourReviewStatus.idle,
+          reviewFailure: null,
+        ),
+      );
+    } on Failure catch (failure) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            status: CreateTourPackageStatus.failure,
+            failure: failure,
+          ),
+        );
+      }
+    }
+  }
+
   /// Creates a new draft, or replaces the editable data of the loaded package.
   Future<void> submit(TourPackageDraft draft) async {
     if (isClosed || state.mutationBusy || state.locked) return;
+    final changeId = state.pendingChangeId;
+    if (changeId != null) {
+      await _savePendingChange(state.detail!, changeId, draft, submit: false);
+      return;
+    }
     _detailEpoch++;
     emit(
       state.copyWith(status: CreateTourPackageStatus.submitting, failure: null),
@@ -240,6 +409,12 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
     String? submissionNote,
   }) async {
     final existing = state.detail;
+    final changeId = state.pendingChangeId;
+    if (changeId != null) {
+      if (isClosed || state.mutationBusy || state.locked) return;
+      await _savePendingChange(existing!, changeId, draft, submit: true);
+      return;
+    }
     final submit = _submitForReview;
     if (isClosed ||
         existing == null ||
@@ -339,6 +514,7 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
         detail == null ||
         media == null ||
         picker == null ||
+        state.pendingChangeId != null ||
         state.mutationBusy ||
         state.locked) {
       return;
@@ -403,6 +579,7 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
     if (isClosed ||
         detail == null ||
         media == null ||
+        state.pendingChangeId != null ||
         state.mutationBusy ||
         state.locked) {
       return;
@@ -486,17 +663,35 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
   Future<bool> deleteDraft() async {
     final detail = state.detail;
     final deleteTour = _deleteTour;
+    final changeId = state.pendingChangeId;
     if (isClosed ||
         detail == null ||
-        detail.status != TourPackageStatus.draft ||
-        deleteTour == null ||
+        (changeId == null
+            ? detail.status != TourPackageStatus.draft || deleteTour == null
+            : state.locked) ||
         state.mutationBusy) {
       return false;
     }
     _detailEpoch++;
     emit(state.copyWith(deleting: true, deleteFailure: null));
     try {
-      await deleteTour(detail.id);
+      if (changeId == null) {
+        await deleteTour!(detail.id);
+      } else {
+        await _pendingChanges!.discard(detail.id, changeId);
+        if (isClosed) return true;
+        emit(
+          state.copyWith(
+            status: CreateTourPackageStatus.initial,
+            detailStatus: TourPackageDetailStatus.idle,
+            pendingChangeId: null,
+            reviewStatus: TourReviewStatus.idle,
+            deleting: false,
+          ),
+        );
+        await loadDetail(detail.id);
+        return true;
+      }
       if (!isClosed) {
         emit(state.copyWith(deleting: false, deleted: true));
       }
