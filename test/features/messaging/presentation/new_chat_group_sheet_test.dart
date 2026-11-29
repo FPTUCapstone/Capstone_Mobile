@@ -64,7 +64,7 @@ void main() {
       expect(repo.selected, [8, 9]);
       expect(find.text('Friends'), findsOneWidget);
       expect(find.byType(InputChip), findsNWidgets(2));
-      expect(find.textContaining('Connection lost'), findsOneWidget);
+      expect(find.textContaining('Mất kết nối mạng'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await cubit.close();

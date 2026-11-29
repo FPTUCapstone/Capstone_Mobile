@@ -348,6 +348,7 @@ final class _MembersContent extends StatelessWidget {
             padding: EdgeInsets.zero,
             borderRadius: 16,
             child: Column(
+              children: [
                 for (var i = 0; i < hosts.length; i++) ...[
                   if (i > 0)
                     const Divider(
