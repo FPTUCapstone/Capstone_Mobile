@@ -422,6 +422,7 @@ void main() {
 
         expect(find.text('Mở lịch khởi hành mới'), findsOneWidget);
         expect(find.text('Mở bản nháp chỉnh sửa'), findsOneWidget);
+        expect(find.text('Tạo bản nháp v3'), findsOneWidget);
 
         await tester.tap(find.text('Xem trước & lưu'));
         await tester.pumpAndSettle();
