@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,8 +7,89 @@ import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_page.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_requests_page.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_services_hub_page.dart';
 
 void main() {
+  for (final (tab, category) in [(1, 'Vehicle'), (2, 'Restaurant')]) {
+    testWidgets('loads page two for $category and retries failed pagination', (
+      tester,
+    ) async {
+      final calls = <(String, String?, int)>[];
+      final repository = _Repository(
+        fetchCatalog: (category, query, page) async {
+          calls.add((category, query, page));
+          if (page == 2 && calls.length == 2) throw StateError('offline');
+          return (
+            items: [
+              _catalogItem(category, page == 1 ? 1 : 21),
+              if (page == 2) _catalogItem(category, 1),
+            ],
+            totalPages: 2,
+          );
+        },
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider(
+            create: (_) => CommercialBookingCubit(repository),
+            child: CommercialServicesHubPage(
+              initialTab: tab,
+              staysTabBuilder: (_) => const SizedBox(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xem thêm dịch vụ'));
+      await tester.pumpAndSettle();
+      expect(find.text('$category 1'), findsOneWidget);
+      await tester.tap(find.text('Không tải được trang tiếp theo · Thử lại'));
+      await tester.pumpAndSettle();
+      expect(find.text('$category 1'), findsOneWidget);
+      expect(find.text('$category 21'), findsOneWidget);
+      expect(find.text('Xem thêm dịch vụ'), findsNothing);
+      expect(calls, [(category, '', 1), (category, '', 2), (category, '', 2)]);
+    });
+  }
+
+  testWidgets('ignores a pending catalog page when the traveler searches', (
+    tester,
+  ) async {
+    final pending = Completer<CommercialServiceCatalogPage>();
+    final repository = _Repository(
+      fetchCatalog: (category, query, page) async {
+        if (page == 2) return pending.future;
+        final isSearch = query == 'search term';
+        return (
+          items: [_catalogItem(category, isSearch ? 90 : 1)],
+          totalPages: isSearch ? 1 : 2,
+        );
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider(
+          create: (_) => CommercialBookingCubit(repository),
+          child: CommercialServicesHubPage(
+            staysTabBuilder: (_) => const SizedBox(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xem thêm dịch vụ'));
+    await tester.enterText(find.byType(TextField), 'search term');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('Vehicle 90'), findsOneWidget);
+    pending.complete((items: [_catalogItem('Vehicle', 21)], totalPages: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Vehicle 90'), findsOneWidget);
+    expect(find.text('Vehicle 21'), findsNothing);
+    expect(find.text('Xem thêm dịch vụ'), findsNothing);
+  });
+
   testWidgets('cancels a pending request and refreshes the history', (
     tester,
   ) async {
@@ -77,7 +160,24 @@ void main() {
   });
 }
 
+CommercialServiceCatalogItem _catalogItem(String category, int id) => (
+  id: id,
+  category: category,
+  name: '$category $id',
+  providerName: 'Da Nang Partner',
+  priceAmount: 150000,
+  priceUnit: category == 'Vehicle' ? 'PerDay' : 'PerPerson',
+  refundableDepositAmount: null,
+  fulfilmentLocationLabel: 'Đà Nẵng',
+  poiId: 352,
+  coverImageUrl: null,
+);
+
 final class _Repository implements CommercialBookingRepository {
+  _Repository({this.fetchCatalog});
+
+  final Future<CommercialServiceCatalogPage> Function(String, String?, int)?
+  fetchCatalog;
   CommercialBookingRequest? request;
   String? key;
   int? cancelledId;
@@ -87,24 +187,13 @@ final class _Repository implements CommercialBookingRepository {
   Future<void> cancel(int id) async => cancelledId = id;
 
   @override
-  Future<List<CommercialServiceCatalogItem>> explore({
+  Future<CommercialServiceCatalogPage> explore({
     required String category,
     String? search,
     int page = 1,
-  }) async => [
-    (
-      id: 3,
-      category: category,
-      name: category == 'Vehicle' ? 'Honda Vision' : 'Seafront Bistro',
-      providerName: 'Da Nang Partner',
-      priceAmount: 150000,
-      priceUnit: category == 'Vehicle' ? 'PerDay' : 'PerPerson',
-      refundableDepositAmount: category == 'Vehicle' ? 500000 : null,
-      fulfilmentLocationLabel: 'Đà Nẵng',
-      poiId: 352,
-      coverImageUrl: null,
-    ),
-  ];
+  }) async =>
+      await fetchCatalog?.call(category, search, page) ??
+      (items: <CommercialServiceCatalogItem>[], totalPages: 0);
 
   @override
   Future<List<TravelerServiceRequest>> requests({

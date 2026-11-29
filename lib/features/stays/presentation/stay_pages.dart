@@ -160,7 +160,7 @@ final class StayRequestsPage extends StatelessWidget {
       return BlocProvider(
         key: ValueKey(id),
         create: (_) => StayLoadCubit(() => repository.inquiry(id))..load(),
-        child: const _StayInquiryView(),
+        child: _StayInquiryView(itineraryId: itineraryId),
       );
     }
     return BlocProvider(
@@ -170,13 +170,15 @@ final class StayRequestsPage extends StatelessWidget {
             repository.inquiries(itineraryId: itineraryId, beforeId: beforeId),
         idOf: (inquiry) => inquiry.id,
       )..refresh(),
-      child: const _StayRequestsView(),
+      child: _StayRequestsView(itineraryId: itineraryId),
     );
   }
 }
 
 final class _StayRequestsView extends StatelessWidget {
-  const _StayRequestsView();
+  const _StayRequestsView({this.itineraryId});
+
+  final int? itineraryId;
 
   @override
   Widget build(BuildContext context) {
@@ -205,7 +207,12 @@ final class _StayRequestsView extends StatelessWidget {
                     child: StayInquiryCard(
                       inquiry: inquiry,
                       onTap: () async {
-                        await context.push(AppRoutes.stayInquiry(inquiry.id));
+                        await context.push(
+                          AppRoutes.stayInquiry(
+                            inquiry.id,
+                            itineraryId: itineraryId,
+                          ),
+                        );
                         if (context.mounted) await cubit.refresh();
                       },
                     ),
@@ -227,7 +234,9 @@ final class _StayRequestsView extends StatelessWidget {
 }
 
 final class _StayInquiryView extends StatelessWidget {
-  const _StayInquiryView();
+  const _StayInquiryView({this.itineraryId});
+
+  final int? itineraryId;
 
   @override
   Widget build(BuildContext context) {
@@ -255,7 +264,7 @@ final class _StayInquiryView extends StatelessWidget {
                     onPressed: () => context.push(
                       AppRoutes.stayDetail(
                         inquiry.poiId,
-                        itineraryId: inquiry.itineraryId,
+                        itineraryId: itineraryId ?? inquiry.itineraryId,
                       ),
                     ),
                     child: const Text('Xem cơ sở lưu trú'),
@@ -356,7 +365,7 @@ final class _ItineraryStaysView extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _openAndRefresh(
                     context,
-                    AppRoutes.stayInquiry(inquiry.id),
+                    AppRoutes.stayInquiry(inquiry.id, itineraryId: itineraryId),
                   ),
                 ),
               if (requests.items.length > 3)

@@ -51,9 +51,13 @@ typedef CommercialServiceCatalogItem = ({
   int? poiId,
   String? coverImageUrl,
 });
+typedef CommercialServiceCatalogPage = ({
+  List<CommercialServiceCatalogItem> items,
+  int totalPages,
+});
 
 abstract interface class CommercialBookingRepository {
-  Future<List<CommercialServiceCatalogItem>> explore({
+  Future<CommercialServiceCatalogPage> explore({
     required String category,
     String? search,
     int page = 1,

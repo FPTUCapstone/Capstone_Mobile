@@ -274,6 +274,7 @@ GoRouter createAppRouter(
             key: ValueKey(state.uri),
             repository: serviceLocator<StayRepository>(),
             inquiryId: id,
+            itineraryId: _positiveId(state.uri.queryParameters['itineraryId']),
           );
         },
       ),

@@ -17,7 +17,7 @@ final class CommercialBookingApi implements CommercialBookingRepository {
   static const _requests = '/api/v1/traveler/service-booking-requests';
 
   @override
-  Future<List<CommercialServiceCatalogItem>> explore({
+  Future<CommercialServiceCatalogPage> explore({
     required String category,
     String? search,
     int page = 1,
@@ -36,7 +36,7 @@ final class CommercialBookingApi implements CommercialBookingRepository {
       final items =
           (response.data?['items'] as List<dynamic>? ?? const <dynamic>[])
               .cast<Map<String, dynamic>>();
-      return items
+      final services = items
           .map(
             (item) => (
               id: item['id'] as int,
@@ -53,6 +53,10 @@ final class CommercialBookingApi implements CommercialBookingRepository {
             ),
           )
           .toList(growable: false);
+      return (
+        items: services,
+        totalPages: (response.data?['totalPages'] as int?) ?? page,
+      );
     } catch (error) {
       throw ErrorMapper.toFailure(error);
     }
