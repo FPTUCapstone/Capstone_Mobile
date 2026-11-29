@@ -3,8 +3,13 @@ import 'package:trip_mate_mobile/features/operator_tours/domain/entities/tour_pa
 
 /// Confirmation owns its input so dismissing it cannot save or submit the editor.
 final class SubmitTourDialog extends StatefulWidget {
-  const SubmitTourDialog({required this.title, super.key});
+  const SubmitTourDialog({
+    required this.title,
+    this.pendingChange = false,
+    super.key,
+  });
   final String title;
+  final bool pendingChange;
 
   @override
   State<SubmitTourDialog> createState() => _SubmitTourDialogState();
@@ -32,25 +37,28 @@ final class _SubmitTourDialogState extends State<SubmitTourDialog> {
         children: [
           Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
-          const Text(
-            'Các thay đổi hiện tại sẽ được lưu trước. Gói tour sẽ chuyển sang trạng thái Chờ duyệt và chỉ được xem trong khi nhân viên xét duyệt. Tour sẽ chưa hiển thị công khai hoặc nhận đặt chỗ cho đến khi được nhân viên phê duyệt và đăng bán.',
+          Text(
+            widget.pendingChange
+                ? 'Bản nháp sẽ được lưu và chuyển sang chờ duyệt. Gói tour hiện tại vẫn được giữ nguyên.'
+                : 'Các thay đổi hiện tại sẽ được lưu trước. Gói tour sẽ chuyển sang trạng thái Chờ duyệt và chỉ được xem trong khi nhân viên xét duyệt. Tour sẽ chưa hiển thị công khai hoặc nhận đặt chỗ cho đến khi được nhân viên phê duyệt và đăng bán.',
           ),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _note,
-            minLines: 2,
-            maxLines: 5,
-            decoration: const InputDecoration(
-              labelText: 'Ghi chú gửi duyệt (tùy chọn)',
-              helperText: 'Thêm thông tin cần lưu ý cho nhân viên xét duyệt.',
-              helperMaxLines: 2,
-              errorMaxLines: 3,
+          if (!widget.pendingChange) const SizedBox(height: 16),
+          if (!widget.pendingChange)
+            TextFormField(
+              controller: _note,
+              minLines: 2,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: 'Ghi chú gửi duyệt (tùy chọn)',
+                helperText: 'Thêm thông tin cần lưu ý cho nhân viên xét duyệt.',
+                helperMaxLines: 2,
+                errorMaxLines: 3,
+              ),
+              validator: (value) =>
+                  (normalizeSubmissionNote(value)?.length ?? 0) > 4000
+                  ? 'Vui lòng rút gọn ghi chú gửi duyệt xuống tối đa 4.000 ký tự.'
+                  : null,
             ),
-            validator: (value) =>
-                (normalizeSubmissionNote(value)?.length ?? 0) > 4000
-                ? 'Vui lòng rút gọn ghi chú gửi duyệt xuống tối đa 4.000 ký tự.'
-                : null,
-          ),
         ],
       ),
     ),

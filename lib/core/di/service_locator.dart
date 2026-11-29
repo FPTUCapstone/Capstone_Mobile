@@ -606,6 +606,7 @@ Future<void> configureDependencies({AppConfig? config}) async {
         loadOptions: serviceLocator(),
         getTour: serviceLocator(),
         updateTour: serviceLocator(),
+        pendingChanges: ManagePendingTourChangeUseCase(serviceLocator()),
         deleteTour: serviceLocator(),
         addDeparture: serviceLocator(),
         submitForReview: serviceLocator(),
