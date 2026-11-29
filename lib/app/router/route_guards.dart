@@ -95,6 +95,7 @@ abstract final class RouteGuards {
 
   static bool _isOfflineReadRoute(String location) =>
       location == AppRoutes.offlinePackages ||
+      location == AppRoutes.offlineSync ||
       RegExp(
         r'^/traveler/trips/[1-9]\d*/offline(?:/view|/map)?$',
       ).hasMatch(location);

@@ -9,6 +9,7 @@ import androidx.core.app.NotificationManagerCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var offlineMapChannel: OfflineMapChannel? = null
@@ -30,6 +31,10 @@ class MainActivity : FlutterActivity() {
                     "clearNotifications" -> {
                         NotificationManagerCompat.from(this).cancelAll()
                         result.success(null)
+                    }
+                    "getOfflineSyncPath" -> {
+                        val dir = File(noBackupFilesDir, "offline-sync").apply { mkdirs() }
+                        result.success(dir.absolutePath)
                     }
                     else -> result.notImplemented()
                 }
