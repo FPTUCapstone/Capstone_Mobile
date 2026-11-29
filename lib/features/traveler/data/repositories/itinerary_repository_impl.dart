@@ -140,11 +140,13 @@ final class ItineraryRepositoryImpl
     required List<ItineraryStop> stops,
     required String idempotencyKey,
     Map<int, StopRemovalReason> removalReasons = const {},
+    bool requireCurrentVersion = false,
   }) async {
     try {
       final response = await _dioClient.dio.put<Map<String, dynamic>>(
         '$_itineraryPath/$itineraryId/items',
         data: {
+          if (requireCurrentVersion) 'requireCurrentVersion': true,
           'stops': [
             for (final stop in stops)
               {
