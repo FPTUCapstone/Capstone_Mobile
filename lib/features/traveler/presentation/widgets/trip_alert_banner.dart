@@ -56,107 +56,11 @@ class TripAlertBanner extends StatelessWidget {
       ),
     };
 
-    final actions = <Widget>[
-      if (onOpen != null)
-        OutlinedButton(
-          onPressed: onOpen,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: palette.ink,
-            backgroundColor: palette.surface.withValues(alpha: 0.8),
-            side: BorderSide(color: borderColor),
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            shape: const StadiumBorder(),
-            textStyle: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          child: const Text('Xem cảnh báo'),
-        ),
-      if (alert.type == TripAlertType.delay &&
-          !alert.isOverstay &&
-          onConfirmArrival != null)
-        FilledButton(
-          onPressed: onConfirmArrival,
-          style: FilledButton.styleFrom(
-            backgroundColor: palette.primary,
-            foregroundColor: palette.onPrimary,
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            shape: const StadiumBorder(),
-            textStyle: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          child: const Text('Xác nhận đã đến'),
-        ),
-      if (alert.isOverstay && onDepartStop != null)
-        FilledButton(
-          onPressed: onDepartStop,
-          style: FilledButton.styleFrom(
-            backgroundColor: palette.primary,
-            foregroundColor: palette.onPrimary,
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            shape: const StadiumBorder(),
-            textStyle: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Rời điểm ngay'),
-              SizedBox(width: 4),
-              Icon(Icons.arrow_forward_rounded, size: 14),
-            ],
-          ),
-        ),
-      if (alert.messageCode == 'trip_alert.severe_weather' &&
-          alert.canSkipAffectedStop &&
-          onSkipAffectedStop != null)
-        OutlinedButton(
-          onPressed: onSkipAffectedStop,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: accentColor,
-            side: BorderSide(color: accentColor.withValues(alpha: 0.5)),
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            shape: const StadiumBorder(),
-            textStyle: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          child: const Text('Bỏ qua điểm này'),
-        ),
-      if (alert.rerouteProposalAvailable && onReviewReroute != null)
-        FilledButton(
-          onPressed: onReviewReroute,
-          style: FilledButton.styleFrom(
-            backgroundColor: palette.primary,
-            foregroundColor: palette.onPrimary,
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            shape: const StadiumBorder(),
-            textStyle: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Xem đề xuất đổi tuyến'),
-              SizedBox(width: 4),
-              Icon(Icons.arrow_forward_rounded, size: 14),
-            ],
-          ),
-        ),
-    ];
+    final Widget? primaryAction = _buildPrimaryAction(
+      palette: palette,
+      accentColor: accentColor,
+      borderColor: borderColor,
+    );
 
     return Semantics(
       container: true,
@@ -168,45 +72,79 @@ class TripAlertBanner extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: bgColor,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: borderColor, width: 1),
           boxShadow: [
             BoxShadow(
               color: palette.ink.withValues(alpha: 0.1),
-              blurRadius: 12,
+              blurRadius: 10,
               offset: const Offset(0, 4),
             ),
           ],
         ),
         clipBehavior: Clip.antiAlias,
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(width: 4, color: accentColor),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onOpen,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(width: 4, color: accentColor),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 7, 4, 7),
+                      child: Row(
                         children: [
-                          Icon(icon, color: accentColor, size: 17),
-                          const SizedBox(width: 6),
+                          Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: accentColor.withValues(alpha: 0.14),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(icon, color: accentColor, size: 16),
+                          ),
+                          const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              severityLabel,
-                              style: TextStyle(
-                                color: accentColor,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.4,
-                              ),
-                              overflow: TextOverflow.ellipsis,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  alert.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: palette.ink,
+                                        height: 1.2,
+                                      ),
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  alert.description,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        fontSize: 11.5,
+                                        color: palette.ink.withValues(
+                                          alpha: 0.82,
+                                        ),
+                                        height: 1.2,
+                                      ),
+                                ),
+                              ],
                             ),
                           ),
+                          if (primaryAction != null) ...[
+                            const SizedBox(width: 6),
+                            primaryAction,
+                          ],
                           IconButton(
                             icon: Icon(
                               Icons.close_rounded,
@@ -223,34 +161,87 @@ class TripAlertBanner extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        alert.title,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: palette.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        alert.description,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: palette.ink.withValues(alpha: 0.85),
-                          height: 1.3,
-                        ),
-                      ),
-                      if (actions.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Wrap(spacing: 8, runSpacing: 6, children: actions),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
+  }
+
+  Widget? _buildPrimaryAction({
+    required CoastalPalette palette,
+    required Color accentColor,
+    required Color borderColor,
+  }) {
+    final filledStyle = FilledButton.styleFrom(
+      backgroundColor: alert.severity == AlertSeverity.critical
+          ? accentColor
+          : palette.primary,
+      foregroundColor: palette.onPrimary,
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: const Size(0, 30),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      shape: const StadiumBorder(),
+      textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+    );
+    final outlinedStyle = OutlinedButton.styleFrom(
+      foregroundColor: accentColor,
+      backgroundColor: palette.surface.withValues(alpha: 0.85),
+      side: BorderSide(color: borderColor),
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: const Size(0, 30),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      shape: const StadiumBorder(),
+      textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+    );
+
+    if (alert.rerouteProposalAvailable && onReviewReroute != null) {
+      return FilledButton(
+        onPressed: onReviewReroute,
+        style: filledStyle,
+        child: const Text('Đổi tuyến'),
+      );
+    }
+    if (alert.isOverstay && onDepartStop != null) {
+      return FilledButton(
+        onPressed: onDepartStop,
+        style: filledStyle,
+        child: const Text('Rời điểm ngay'),
+      );
+    }
+    if (alert.messageCode == 'trip_alert.severe_weather' &&
+        alert.canSkipAffectedStop &&
+        onSkipAffectedStop != null) {
+      return OutlinedButton(
+        onPressed: onSkipAffectedStop,
+        style: outlinedStyle,
+        child: const Text('Bỏ qua điểm này'),
+      );
+    }
+    if (alert.type == TripAlertType.delay &&
+        !alert.isOverstay &&
+        onConfirmArrival != null) {
+      return FilledButton(
+        onPressed: onConfirmArrival,
+        style: filledStyle,
+        child: const Text('Đã đến'),
+      );
+    }
+    if (onOpen != null) {
+      return OutlinedButton(
+        onPressed: onOpen,
+        style: outlinedStyle.copyWith(
+          foregroundColor: WidgetStatePropertyAll(palette.ink),
+        ),
+        child: const Text('Xem'),
+      );
+    }
+    return null;
   }
 }

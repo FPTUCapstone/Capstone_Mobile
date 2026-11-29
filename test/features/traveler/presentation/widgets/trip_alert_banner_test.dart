@@ -204,4 +204,47 @@ void main() {
       expect(departRequests, 1);
     },
   );
+
+  testWidgets('banner stays compact for long copy and opens/dismisses cleanly', (
+    tester,
+  ) async {
+    var openCount = 0;
+    var dismissCount = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 360,
+            child: TripAlertBanner(
+              alert: TripAlert(
+                id: '55',
+                title: 'Cập nhật lịch trình có tiêu đề rất dài cho màn nhỏ',
+                description:
+                    'Cầu Rồng (Dragon Bridge) sắp vượt quá thời gian dự kiến. Bạn có thể xác nhận đã đến hoặc mở chi tiết để điều chỉnh lịch trình.',
+                severity: AlertSeverity.warning,
+                type: TripAlertType.delay,
+                affectedStopName: 'Cầu Rồng',
+                timestamp: DateTime.utc(2026, 11, 29, 10, 43),
+              ),
+              onDismiss: () => dismissCount++,
+              onOpen: () => openCount++,
+              onConfirmArrival: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final bannerSize = tester.getSize(find.byType(TripAlertBanner));
+    expect(bannerSize.height, lessThanOrEqualTo(80));
+    expect(find.text('Đã đến'), findsOneWidget);
+
+    await tester.tap(
+      find.text('Cập nhật lịch trình có tiêu đề rất dài cho màn nhỏ'),
+    );
+    expect(openCount, 1);
+
+    await tester.tap(find.byTooltip('Đóng cảnh báo'));
+    expect(dismissCount, 1);
+  });
 }
