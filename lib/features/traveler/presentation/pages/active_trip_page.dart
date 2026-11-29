@@ -13,6 +13,8 @@ import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/network/network_info.dart';
 import 'package:trip_mate_mobile/core/push/push_device_coordinator.dart';
 import 'package:trip_mate_mobile/core/utils/trip_time_format.dart';
+import 'package:trip_mate_mobile/features/offline_sync/presentation/cubit/offline_sync_cubit.dart';
+import 'package:trip_mate_mobile/features/offline_sync/presentation/widgets/offline_sync_banner.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/active_trip_maneuver.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_session.dart';
@@ -56,6 +58,7 @@ class ActiveTripPage extends StatefulWidget {
     this.isDemoMode = false,
     this.initialIncidentId,
     this.offlineRepository,
+    this.offlineSyncCubit,
     this.networkInfo,
     this.clock,
   });
@@ -80,6 +83,7 @@ class ActiveTripPage extends StatefulWidget {
   /// UC-13 BR-40: where the downloaded UC-16 package is read when the trip
   /// cannot start offline. Default to the registered services.
   final OfflineTripRepository? offlineRepository;
+  final OfflineSyncCubit? offlineSyncCubit;
   final NetworkInfo? networkInfo;
   final DateTime Function()? clock;
 
@@ -244,6 +248,9 @@ class _ActiveTripPageState extends State<ActiveTripPage>
       weatherAdvisoryStore: widget.isDemoMode
           ? null
           : locateOptional<WeatherAdvisorySessionStore>(),
+      offlineSyncCubit: widget.isDemoMode
+          ? null
+          : (widget.offlineSyncCubit ?? locateOptional<OfflineSyncCubit>()),
     )..start();
   }
 
@@ -615,6 +622,15 @@ class _ActiveTripPageState extends State<ActiveTripPage>
                           child: NavigationMapPreviewNotice(),
                         ),
                       _LocationNotice(status: state.status, cubit: cubit),
+                      if (!state.isDemoMode)
+                        if ((widget.offlineSyncCubit ??
+                                locateOptional<OfflineSyncCubit>())
+                            case final offlineSync?)
+                          OfflineSyncBanner(
+                            cubit: offlineSync,
+                            onOpenDetails: () =>
+                                context.push(AppRoutes.offlineSync),
+                          ),
                       if (!state.isExploring) const _ManeuverBannerSelector(),
                       if (state.activeWeatherAdvisory != null)
                         WeatherAdvisoryBanner(

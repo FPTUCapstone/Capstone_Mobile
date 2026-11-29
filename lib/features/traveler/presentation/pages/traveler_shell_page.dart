@@ -12,6 +12,8 @@ import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_c
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_state.dart';
 import 'package:trip_mate_mobile/features/notifications/domain/repositories/in_app_notification_realtime.dart';
 import 'package:trip_mate_mobile/features/notifications/domain/repositories/in_app_notification_repository.dart';
+import 'package:trip_mate_mobile/features/offline_sync/presentation/cubit/offline_sync_cubit.dart';
+import 'package:trip_mate_mobile/features/offline_sync/presentation/widgets/offline_sync_banner.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/pages/explore_poi_page.dart';
 import 'package:trip_mate_mobile/features/tour_search/presentation/cubit/tour_search_cubit.dart';
@@ -82,6 +84,7 @@ class _TravelerShellPageState extends State<TravelerShellPage>
   var _toursOpened = false;
   final TravelerEmergencyNoticesCubit? _notices =
       locateOptional<TravelerEmergencyNoticesCubit>();
+  final OfflineSyncCubit? _offlineSync = locateOptional<OfflineSyncCubit>();
   final InAppNotificationRepository? _inboxRepository =
       locateOptional<InAppNotificationRepository>();
   final InAppNotificationRealtime? _inboxRealtime =
@@ -96,6 +99,7 @@ class _TravelerShellPageState extends State<TravelerShellPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_notices?.refresh());
+      unawaited(_offlineSync?.reload());
       unawaited(_refreshUnreadInbox());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
@@ -143,6 +147,7 @@ class _TravelerShellPageState extends State<TravelerShellPage>
     // Read now: dispose() can no longer look it up.
     _session;
     unawaited(_notices?.refresh());
+    unawaited(_offlineSync?.initialize());
     if (_inboxRealtime case final realtime?) {
       _inboxRealtimeSub = realtime.changes.listen(
         (_) => unawaited(_refreshUnreadInbox()),
@@ -187,7 +192,10 @@ class _TravelerShellPageState extends State<TravelerShellPage>
     // Sign-out and account changes leave the shell: nothing may survive them.
     // A route replacing the shell mid-session must keep the list, which Trip
     // History is reading at that very moment.
-    if (!_session.state.isAuthenticated) _notices?.reset();
+    if (!_session.state.isAuthenticated) {
+      _notices?.reset();
+      _offlineSync?.reset();
+    }
     _exploreCubit.close();
     _myTripsCubit.close();
     super.dispose();
@@ -266,6 +274,11 @@ class _TravelerShellPageState extends State<TravelerShellPage>
                 unread: state.unread,
                 onOpen: _openNotice,
               ),
+            ),
+          if (_offlineSync case final offlineSync?)
+            OfflineSyncBanner(
+              cubit: offlineSync,
+              onOpenDetails: () => context.push(AppRoutes.offlineSync),
             ),
           if (locateOptional<PushDeviceCoordinator>() case final push?)
             NotificationPermissionNotice(

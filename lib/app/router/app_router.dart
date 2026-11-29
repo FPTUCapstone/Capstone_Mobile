@@ -48,6 +48,7 @@ import 'package:trip_mate_mobile/features/guest/presentation/pages/guest_landing
 import 'package:trip_mate_mobile/features/messaging/presentation/pages/messenger_page.dart';
 import 'package:trip_mate_mobile/features/notifications/presentation/cubit/in_app_inbox_cubit.dart';
 import 'package:trip_mate_mobile/features/notifications/presentation/pages/in_app_inbox_page.dart';
+import 'package:trip_mate_mobile/features/offline_sync/presentation/pages/offline_sync_page.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/domain/entities/operator_booking.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/presentation/cubit/operator_booking_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/presentation/pages/operator_booking_detail_page.dart';
@@ -737,6 +738,11 @@ GoRouter createAppRouter(
         path: AppRoutes.offlinePackages,
         name: AppRouteNames.offlinePackages,
         builder: (_, _) => const OfflinePackagesPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.offlineSync,
+        name: AppRouteNames.offlineSync,
+        builder: (_, _) => const OfflineSyncPage(),
       ),
       GoRoute(
         path: AppRoutes.offlineItineraryPattern,
