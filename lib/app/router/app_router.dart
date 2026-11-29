@@ -755,7 +755,10 @@ GoRouter createAppRouter(
           final id = _positiveId(state.pathParameters['itineraryId']);
           return id == null
               ? const ErrorView(message: 'Không tìm thấy trang.')
-              : OfflineItineraryMapPage(itineraryId: id);
+              : OfflineItineraryMapPage(
+                  itineraryId: id,
+                  startGuidance: state.uri.queryParameters['guidance'] == '1',
+                );
         },
       ),
       GoRoute(

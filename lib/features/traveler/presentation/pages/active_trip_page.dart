@@ -19,6 +19,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_se
 import 'package:trip_mate_mobile/features/traveler/domain/entities/trip_alert.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/navigation_session_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/offline_trip_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/recommendation_feedback_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/rerouting_proposal_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/route_directions_repository.dart';
@@ -29,6 +30,8 @@ import 'package:trip_mate_mobile/features/traveler/domain/services/weather_advis
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/active_trip_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/active_trip_state.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/demo/demo_navigation_session_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/navigation_formatters.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/pages/offline_itinerary_map_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/mapbox_navigation_map.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/navigation_map_canvas.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/reroute_proposal_sheet.dart';
@@ -52,6 +55,9 @@ class ActiveTripPage extends StatefulWidget {
     this.useMapbox,
     this.isDemoMode = false,
     this.initialIncidentId,
+    this.offlineRepository,
+    this.networkInfo,
+    this.clock,
   });
 
   final int itineraryId;
@@ -71,6 +77,12 @@ class ActiveTripPage extends StatefulWidget {
   final bool isDemoMode;
   final int? initialIncidentId;
 
+  /// UC-13 BR-40: where the downloaded UC-16 package is read when the trip
+  /// cannot start offline. Default to the registered services.
+  final OfflineTripRepository? offlineRepository;
+  final NetworkInfo? networkInfo;
+  final DateTime Function()? clock;
+
   @override
   State<ActiveTripPage> createState() => _ActiveTripPageState();
 }
@@ -86,6 +98,11 @@ class _ActiveTripPageState extends State<ActiveTripPage>
   late bool _isLoadingMetadata;
   String? _metadataError;
   String? _resolvedTitle;
+
+  /// Offline with a readable UC-16 package: seamlessly renders unified
+  /// read-only offline guidance directly inside ActiveTripPage (BR-40).
+  bool _isOfflineGuidanceActive = false;
+  bool _isOfflineError = false;
 
   /// Created once after metadata is resolved; closed with the page.
   ActiveTripCubit? _ownedCubit;
@@ -133,6 +150,53 @@ class _ActiveTripPageState extends State<ActiveTripPage>
         _isLoadingMetadata = false;
         _metadataError = 'Không thể tải thông tin chuyến đi.';
       });
+      unawaited(_checkOfflineGuidance());
+    }
+  }
+
+  /// Switches directly into unified read-only offline guidance only when the
+  /// device is offline and a readable UC-16 package exists, so an online
+  /// failure (e.g. itinerary not Active) never bypasses server checks.
+  Future<void> _checkOfflineGuidance() async {
+    if (widget.isDemoMode) return;
+    final network = widget.networkInfo ?? locateOptional<NetworkInfo>();
+    final offline =
+        widget.offlineRepository ?? locateOptional<OfflineTripRepository>();
+    var isOffline = false;
+    var available = false;
+    try {
+      if (network != null && !await network.isConnected) {
+        isOffline = true;
+        if (offline != null) {
+          final manifest = await offline.read(widget.itineraryId);
+          available =
+              manifest != null &&
+              !manifest.locked &&
+              manifest.mapResourcesAvailable;
+        }
+      }
+    } catch (_) {
+      available = false;
+    }
+    if (!mounted) return;
+    if (available != _isOfflineGuidanceActive || isOffline != _isOfflineError) {
+      setState(() {
+        _isOfflineError = isOffline;
+        _isOfflineGuidanceActive = available;
+      });
+    }
+  }
+
+  void _retryOnlineFromOffline() {
+    setState(() {
+      _isOfflineGuidanceActive = false;
+      _isOfflineError = false;
+    });
+    if (_metadataError != null) {
+      unawaited(_fetchMetadata());
+    } else {
+      final cubit = widget.cubit ?? _ownedCubit;
+      unawaited(cubit?.start());
     }
   }
 
@@ -161,7 +225,9 @@ class _ActiveTripPageState extends State<ActiveTripPage>
           ? null
           : (widget.repository ?? locateOptional<ItineraryRepository>()),
       isDemoMode: widget.isDemoMode,
-      networkInfo: widget.isDemoMode ? null : locateOptional<NetworkInfo>(),
+      networkInfo: widget.isDemoMode
+          ? null
+          : (widget.networkInfo ?? locateOptional<NetworkInfo>()),
       alertRepository: widget.isDemoMode
           ? null
           : locateOptional<TripAlertRepository>(),
@@ -192,6 +258,23 @@ class _ActiveTripPageState extends State<ActiveTripPage>
   @override
   Widget build(BuildContext context) {
     final palette = CoastalPalette.of(context);
+    if (_isOfflineGuidanceActive) {
+      return OfflineItineraryMapPage(
+        itineraryId: widget.itineraryId,
+        repository:
+            widget.offlineRepository ?? locateOptional<OfflineTripRepository>(),
+        locationTracker:
+            widget.locationTracker ??
+            locateOptional<NavigationLocationTracker>(),
+        startGuidance: true,
+        clock: widget.clock,
+        onRetryOnline: _retryOnlineFromOffline,
+        mapBuilder: widget.useMapbox == false
+            ? (_, _, _) => const SizedBox.shrink()
+            : null,
+      );
+    }
+
     if (_isLoadingMetadata) {
       return _MessageScaffold(
         title: 'Đang tải chuyến đi...',
@@ -213,7 +296,10 @@ class _ActiveTripPageState extends State<ActiveTripPage>
       return _ErrorScaffold(
         title: 'Không thể tải chuyến đi',
         message: _metadataError!,
-        detail: 'Không thể mở lịch trình #${widget.itineraryId}.',
+        detail: _isOfflineError
+            ? 'Lịch trình #${widget.itineraryId} chưa tải gói ngoại tuyến. Vui lòng bật lại mạng để tiếp tục.'
+            : 'Không thể mở lịch trình #${widget.itineraryId}.',
+        isOffline: _isOfflineError,
         onRetry: _fetchMetadata,
       );
     }
@@ -243,6 +329,10 @@ class _ActiveTripPageState extends State<ActiveTripPage>
         ActiveTripLoadStatus.failed => _ErrorScaffold(
           title: 'Không thể bắt đầu dẫn đường',
           message: state.loadErrorMessage ?? 'Không thể khởi chạy dẫn đường.',
+          detail: _isOfflineError
+              ? 'Lịch trình này chưa có gói ngoại tuyến sẵn sàng. Bật lại Wi-Fi hoặc 4G rồi thử lại.'
+              : null,
+          isOffline: _isOfflineError,
           onRetry: state.canRetryLoad
               ? () => context.read<ActiveTripCubit>().start()
               : null,
@@ -283,6 +373,12 @@ class _ActiveTripPageState extends State<ActiveTripPage>
   Widget _withListeners(Widget child) {
     return MultiBlocListener(
       listeners: [
+        BlocListener<ActiveTripCubit, ActiveTripState>(
+          listenWhen: (prev, curr) =>
+              prev.loadStatus != curr.loadStatus &&
+              curr.loadStatus == ActiveTripLoadStatus.failed,
+          listener: (_, _) => unawaited(_checkOfflineGuidance()),
+        ),
         BlocListener<ActiveTripCubit, ActiveTripState>(
           listenWhen: (prev, curr) =>
               prev.isRerouteSheetVisible != curr.isRerouteSheetVisible,
@@ -1012,7 +1108,7 @@ class _ActiveTripPageState extends State<ActiveTripPage>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  _friendlyTripTitle(state.itineraryTitle),
+                  friendlyTripTitle(state.itineraryTitle),
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -1190,26 +1286,8 @@ class _ActiveTripPageState extends State<ActiveTripPage>
 /// hint on the target card.
 const _nearbyStraightLineMeters = 150.0;
 
-String _friendlyTripTitle(String raw) {
-  const prefix = 'Generated itinerary - ';
-  if (raw.startsWith(prefix)) {
-    return 'Lịch trình · ${raw.substring(prefix.length)}';
-  }
-  return raw;
-}
-
 String _formatTime(DateTime time) =>
     tripTimeLabel(time, tripStart: DateTime.now());
-
-String _formatDistance(double meters) => meters < 1000
-    ? '${meters.round()} m'
-    : '${(meters / 1000).toStringAsFixed(1)} km';
-
-String _formatDuration(double seconds) {
-  final minutes = (seconds / 60).ceil();
-  if (minutes < 60) return '$minutes phút';
-  return '${minutes ~/ 60} giờ ${minutes % 60} phút';
-}
 
 class _CompletionStatTile extends StatelessWidget {
   const _CompletionStatTile({
@@ -1430,79 +1508,118 @@ class _ErrorScaffold extends StatelessWidget {
     required this.title,
     required this.message,
     this.detail,
+    this.isOffline = false,
     this.onRetry,
   });
 
   final String title;
   final String message;
   final String? detail;
+  final bool isOffline;
   final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
     final palette = CoastalPalette.of(context);
     final theme = Theme.of(context);
+    final iconBg = isOffline ? palette.warningBg : palette.errorBg;
+    final iconColor = isOffline ? palette.warningText : palette.error;
+    final iconData = isOffline
+        ? Icons.wifi_off_rounded
+        : Icons.error_outline_rounded;
+
     return _MessageScaffold(
       title: title,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: palette.errorBg,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(Icons.error_outline, size: 34, color: palette.error),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            message,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: palette.ink,
-              fontWeight: FontWeight.w700,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          if (detail != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              detail!,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: palette.secondary,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(color: palette.border),
+            boxShadow: [
+              BoxShadow(
+                color: palette.ink.withValues(alpha: 0.06),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
               ),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.lg),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.xs,
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Center(
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(iconData, size: 32, color: iconColor),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                message,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontFamily: AppTypography.displayFont,
+                  fontSize: 17,
+                  color: palette.ink,
+                  fontWeight: FontWeight.w700,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              if (detail != null) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  detail!,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: palette.secondary,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              if (onRetry != null) ...[
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: palette.primary,
+                    foregroundColor: palette.onPrimary,
+                    minimumSize: const Size.fromHeight(46),
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Thử lại'),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+              ],
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: palette.ink,
+                  backgroundColor: palette.canvas,
                   side: BorderSide(color: palette.border),
+                  minimumSize: const Size.fromHeight(44),
                   shape: const StadiumBorder(),
+                  textStyle: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 onPressed: () => Navigator.of(context).maybePop(),
                 child: const Text('Quay lại'),
               ),
-              if (onRetry != null)
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: palette.primary,
-                    foregroundColor: palette.onPrimary,
-                    shape: const StadiumBorder(),
-                  ),
-                  onPressed: onRetry,
-                  child: const Text('Thử lại'),
-                ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1669,7 +1786,7 @@ class _TopHeaderBar extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  _friendlyTripTitle(title),
+                  friendlyTripTitle(title),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontFamily: AppTypography.displayFont,
                     fontWeight: FontWeight.w700,
@@ -1902,13 +2019,7 @@ class _ManeuverBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = CoastalPalette.of(context);
-    final icon = switch (maneuver.direction) {
-      ManeuverDirection.straight => Icons.straight_rounded,
-      ManeuverDirection.turnLeft => Icons.turn_left_rounded,
-      ManeuverDirection.turnRight => Icons.turn_right_rounded,
-      ManeuverDirection.uTurn => Icons.u_turn_left_rounded,
-      ManeuverDirection.arrive => Icons.place_rounded,
-    };
+    final icon = maneuverIcon(maneuver.direction);
 
     return Semantics(
       container: true,
@@ -1950,7 +2061,9 @@ class _ManeuverBanner extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _formatDistance(maneuver.distanceMeters.toDouble()),
+                    formatNavigationDistance(
+                      maneuver.distanceMeters.toDouble(),
+                    ),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 18,
@@ -2291,8 +2404,8 @@ class _TargetCard extends StatelessWidget {
             final (distance, duration, latitude, longitude) = metrics;
             final parts = [
               if (distance != null)
-                '${_formatDistance(distance)}${isGuidanceAvailable ? '' : ' (đường chim bay)'}',
-              if (duration != null) _formatDuration(duration),
+                '${formatNavigationDistance(distance)}${isGuidanceAvailable ? '' : ' (đường chim bay)'}',
+              if (duration != null) formatNavigationDuration(duration),
               'Dự kiến ${_formatTime(item.plannedArrival)}',
             ];
             final straight = latitude == null || longitude == null
