@@ -37,6 +37,7 @@ TourPackageDetail sampleDetail({
   TourPackageStatus status = TourPackageStatus.draft,
   List<String> blockers = const ['primary_image_missing'],
   String? rejectionReason,
+  List<TourDepartureDetail>? departures,
 }) => TourPackageDetail(
   id: id,
   title: 'Da Nang day tour',
@@ -60,16 +61,18 @@ TourPackageDetail sampleDetail({
       plannedTime: '08:00:00',
     ),
   ],
-  departures: [
-    TourDepartureDetail(
-      startAtUtc: DateTime.utc(2027, 3, 1, 1),
-      endAtUtc: DateTime.utc(2027, 3, 1, 9),
-      minimumCapacity: 4,
-      totalCapacity: 20,
-      reservedCapacity: 0,
-      adultPrice: 1200000,
-    ),
-  ],
+  departures:
+      departures ??
+      [
+        TourDepartureDetail(
+          startAtUtc: DateTime.utc(2027, 3, 1, 1),
+          endAtUtc: DateTime.utc(2027, 3, 1, 9),
+          minimumCapacity: 4,
+          totalCapacity: 20,
+          reservedCapacity: 0,
+          adultPrice: 1200000,
+        ),
+      ],
   reviewBlockers: blockers,
   warnings: const [
     TourWarning(code: 'duplicate_poi', dayNo: 1, sequenceNo: 2, poiId: 11),

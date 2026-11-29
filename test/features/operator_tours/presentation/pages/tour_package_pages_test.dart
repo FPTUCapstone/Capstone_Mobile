@@ -438,9 +438,35 @@ void main() {
         tester.view.physicalSize = const Size(900, 3200);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
-        final repository = FakeOperatorTourRepository(
-          detail: sampleDetail(status: TourPackageStatus.approved),
-        )..pendingChange = (19, sampleDetail());
+        final now = DateTime.now().toUtc();
+        final repository =
+            FakeOperatorTourRepository(
+                detail: sampleDetail(status: TourPackageStatus.approved),
+              )
+              ..pendingChange = (
+                19,
+                sampleDetail(
+                  departures: [
+                    TourDepartureDetail(
+                      id: 51,
+                      startAtUtc: now.add(const Duration(days: 30)),
+                      endAtUtc: now.add(const Duration(days: 31)),
+                      minimumCapacity: 4,
+                      totalCapacity: 20,
+                      reservedCapacity: 0,
+                    ),
+                    TourDepartureDetail(
+                      id: 52,
+                      startAtUtc: now.add(const Duration(days: 35)),
+                      endAtUtc: now.add(const Duration(days: 36)),
+                      minimumCapacity: 4,
+                      totalCapacity: 20,
+                      reservedCapacity: 0,
+                      adultPrice: 1200000,
+                    ),
+                  ],
+                ),
+              );
         final cubit = await _loadedCubit(repository);
         addTearDown(cubit.close);
         await tester.pumpWidget(
@@ -455,6 +481,27 @@ void main() {
         await tester.tap(find.text('Mở bản nháp chỉnh sửa'));
         await tester.pumpAndSettle();
         expect(find.text('Bản nháp chỉnh sửa'), findsOneWidget);
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Mô tả'),
+          'Mô tả mới',
+        );
+        await tester.tap(find.text('Lịch khởi hành (2)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('20 chỗ · Người lớn 1000000 VND'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        final adultPriceField = find.widgetWithText(
+          TextField,
+          'Giá người lớn (VND nguyên)',
+        );
+        expect(tester.widget<TextField>(adultPriceField).controller!.text, '');
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Điểm đón'),
+          'Ga Đà Nẵng',
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Lưu'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Xem trước & lưu'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Gửi phê duyệt'));
@@ -462,6 +509,18 @@ void main() {
         await tester.tap(find.text('Gửi duyệt'));
         await tester.pumpAndSettle();
         expect(repository.pendingSaves.single.$2, 19);
+        final schedules = repository.pendingSaves.single.$3.schedules;
+        expect(schedules.first.meetingPoint, 'Ga Đà Nẵng');
+        expect(
+          schedules.first.startAtUtc.toUtc(),
+          now.add(const Duration(days: 30)),
+        );
+        expect(
+          schedules.map(
+            (schedule) => (schedule.scheduleId, schedule.adultPrice),
+          ),
+          [(51, null), (52, 1200000)],
+        );
         expect(repository.pendingSubmissions, [(42, 19)]);
         expect(repository.updates, isEmpty);
         expect(find.textContaining('Bản nháp đang chờ duyệt'), findsOneWidget);

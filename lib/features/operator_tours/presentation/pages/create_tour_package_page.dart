@@ -375,8 +375,10 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     final minimumCapacity = TextEditingController(
       text: '${old.minimumCapacity}',
     );
+    final usesOptionalPrice = _usesOptionalDeparturePrice(old);
     final adultPrice = TextEditingController(
-      text: old.adultPrice?.toString() ?? _price.text,
+      text:
+          old.adultPrice?.toString() ?? (usesOptionalPrice ? '' : _price.text),
     );
     final childPrice = TextEditingController(
       text: old.childPrice?.toString() ?? '',
@@ -385,8 +387,10 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       text: old.infantPrice?.toString() ?? '',
     );
     DateTime? deadline = old.registrationDeadline;
-    final result = await showDialog<_Departure>(
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<_Departure>(
       context: context,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
           title: const Text('Lịch khởi hành'),
@@ -410,8 +414,11 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                 TextField(
                   controller: adultPrice,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Giá người lớn (VND nguyên)',
+                    hintText: usesOptionalPrice
+                        ? 'Để trống để dùng giá tour'
+                        : null,
                   ),
                 ),
                 TextField(
@@ -502,13 +509,14 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
             ),
             FilledButton(
               onPressed: () {
-                final start = DateTime(
-                  date.year,
-                  date.month,
-                  date.day,
-                  old.start.hour,
-                  old.start.minute,
-                );
+                final adultPriceText = adultPrice.text.trim();
+                final start = DateUtils.isSameDay(old.start, date)
+                    ? old.start
+                    : old.start.copyWith(
+                        year: date.year,
+                        month: date.month,
+                        day: date.day,
+                      );
                 Navigator.pop(
                   dialogContext,
                   _Departure(
@@ -519,8 +527,9 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                     minimumCapacity:
                         _positiveInt(minimumCapacity.text) ??
                         old.minimumCapacity,
-                    adultPrice:
-                        num.tryParse(adultPrice.text.trim()) ?? old.adultPrice,
+                    adultPrice: usesOptionalPrice && adultPriceText.isEmpty
+                        ? null
+                        : num.tryParse(adultPriceText) ?? old.adultPrice,
                     childPrice: childPrice.text.trim().isEmpty
                         ? null
                         : num.tryParse(childPrice.text.trim()),
@@ -544,6 +553,8 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
         ),
       ),
     );
+    final result = await navigator.push(route);
+    await route.completed;
     capacity.dispose();
     meeting.dispose();
     meetingLat.dispose();
@@ -677,7 +688,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
             totalCapacity: item.capacity,
             minimumCapacity: item.minimumCapacity,
             registrationDeadlineAtUtc: item.registrationDeadline,
-            adultPrice: _lockedDeparture(item)
+            adultPrice: _usesOptionalDeparturePrice(item)
                 ? item.adultPrice
                 : item.adultPrice ?? price,
             childPrice: item.childPrice,
@@ -1431,9 +1442,11 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     );
   }
 
+  bool _usesOptionalDeparturePrice(_Departure departure) =>
+      _hasPendingChange && departure.scheduleId != null;
+
   bool _lockedDeparture(_Departure departure) =>
-      _hasPendingChange &&
-      departure.scheduleId != null &&
+      _usesOptionalDeparturePrice(departure) &&
       !departure.start.isAfter(DateTime.now());
 }
 
