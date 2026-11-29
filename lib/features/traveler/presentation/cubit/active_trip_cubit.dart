@@ -853,6 +853,9 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
 
   @override
   Future<void> close() async {
+    _trackingGeneration++;
+    _arrivalTimer?.cancel();
+    _arrivalTimer = null;
     _overstayTimer?.cancel();
     _overstayTimer = null;
     _cancelRerouteExpiry();
