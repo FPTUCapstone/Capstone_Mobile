@@ -11,6 +11,7 @@ import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/pages/explore_poi_page.dart';
+import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
 import 'package:trip_mate_mobile/features/tour_search/presentation/pages/tour_search_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/traveler_shell_page.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_sliding_bottom_nav.dart';
@@ -40,6 +41,49 @@ void main() {
     );
   });
   tearDown(serviceLocator.reset);
+
+  testWidgets(
+    'the start-point deep link falls back when the stay has no location',
+    (tester) async {
+      await serviceLocator.unregister<StayRepository>();
+      serviceLocator.registerSingleton<StayRepository>(
+        _StayMissingCoordinates(),
+      );
+      final session = AuthSessionCubit(
+        null,
+        _MemoryStorage({
+          AppConstants.accessTokenKey: 'access',
+          AppConstants.refreshTokenKey: 'refresh',
+          AppConstants.sessionRoleKey: 'traveler',
+          AppConstants.keepSignedInKey: 'true',
+        }),
+      );
+      await session.restoreSession();
+      final router = createAppRouter(session);
+      addTearDown(router.dispose);
+      addTearDown(session.close);
+      router.go(AppRoutes.planFromStay(9));
+      await tester.pumpWidget(
+        BlocProvider<AuthSessionCubit>.value(
+          value: session,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Cơ sở chưa có tọa độ dùng để lập lịch.'),
+        findsOneWidget,
+      );
+      expect(find.text('Chọn điểm xuất phát khác'), findsOneWidget);
+      await tester.tap(find.text('Chọn điểm xuất phát khác'));
+      await tester.pumpAndSettle();
+      expect(
+        router.routeInformationProvider.value.uri.toString(),
+        AppRoutes.createItinerary,
+      );
+    },
+  );
 
   for (final path in [AppRoutes.explore, AppRoutes.tourSearch]) {
     for (final traveler in [true, false]) {
@@ -98,4 +142,19 @@ void main() {
       );
     }
   }
+}
+
+final class _StayMissingCoordinates implements StayRepository {
+  @override
+  Future<StayFacility> facility(int poiId) async => StayFacility(
+    poiId: poiId,
+    name: 'Cơ sở chưa có vị trí',
+    latitude: 0,
+    longitude: 0,
+    acceptingRequests: true,
+  );
+
+  @override
+  Never noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('Unexpected call to ${invocation.memberName}');
 }

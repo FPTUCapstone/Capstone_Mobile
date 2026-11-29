@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/core/location/device_location_service.dart';
+import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/address_suggestion.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
@@ -24,19 +25,25 @@ import 'package:trip_mate_mobile/features/traveler/presentation/pages/create_iti
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 
 void main() {
-  Widget buildPage() => MultiBlocProvider(
+  Widget buildPage({
+    ItineraryRepository? itineraryRepository,
+    PointOfInterestRepository? poiRepository,
+    StayFacility? initialStay,
+  }) => MultiBlocProvider(
     providers: [
       BlocProvider(
-        create: (_) => CreateItineraryCubit(repository: _ItineraryRepository()),
+        create: (_) => CreateItineraryCubit(
+          repository: itineraryRepository ?? _ItineraryRepository(),
+        ),
       ),
       BlocProvider(
         create: (_) => PoiSearchCubit(
           locationService: _LocationService(),
-          repository: _PoiRepository(),
+          repository: poiRepository ?? _PoiRepository(),
         ),
       ),
     ],
-    child: const MaterialApp(home: CreateItineraryPage()),
+    child: MaterialApp(home: CreateItineraryPage(initialStay: initialStay)),
   );
 
   testWidgets('offers GPS and POI selection instead of coordinate entry', (
@@ -168,7 +175,57 @@ void main() {
     expect(find.byKey(const Key('wide_radius_warning')), findsOneWidget);
   });
 
-  testWidgets('must-see picker allows restaurants (Food Tour support)', (
+  testWidgets(
+    'uses the stay coordinates only after the traveler starts planning',
+    (tester) async {
+      final pending = Completer<GeneratedItinerary>();
+      final repository = _DeferredItineraryRepository(pending);
+      await tester.pumpWidget(
+        buildPage(
+          itineraryRepository: repository,
+          poiRepository: _SinglePoiRepository(),
+          initialStay: StayFacility(
+            poiId: 12,
+            name: 'Khách sạn Sông Hàn',
+            address: '12 Bạch Đằng',
+            latitude: 16.07,
+            longitude: 108.22,
+            acceptingRequests: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final field = find.byKey(const Key('choose_start_place_field'));
+      expect(
+        find.descendant(of: field, matching: find.textContaining('Sông Hàn')),
+        findsOneWidget,
+      );
+      expect(find.text('Vị trí hiện tại'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('explore_around_field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Da Nang Beach'));
+      await tester.pumpAndSettle();
+      expect(repository.lastRequest, isNull);
+
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Tạo lịch trình tối ưu'),
+      );
+      await tester.pump();
+
+      final request = repository.lastRequest!;
+      expect(request.startLatitude, 16.07);
+      expect(request.startLongitude, 108.22);
+      expect(request.returnToStart, isTrue);
+      expect(request.mandatoryPoiIds, [1]);
+
+      pending.completeError(Exception('Failed to generate'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('must-see picker excludes stays and still allows restaurants', (
     tester,
   ) async {
     final repository = _RecordingPoiRepository();
@@ -208,6 +265,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.excludeFoodAndDrink, [false]);
+    expect(repository.excludeAccommodation, [true]);
   });
 
   testWidgets('generate button is always visible in the sticky footer', (
@@ -1016,12 +1074,16 @@ final class _DeferredItineraryRepository implements ItineraryRepository {
   _DeferredItineraryRepository(this._completer);
 
   final Completer<GeneratedItinerary> _completer;
+  ItineraryGenerationRequest? lastRequest;
 
   @override
   Future<GeneratedItinerary> generate({
     required ItineraryGenerationRequest request,
     required String idempotencyKey,
-  }) => _completer.future;
+  }) {
+    lastRequest = request;
+    return _completer.future;
+  }
 
   @override
   Future<ItineraryDetail> getById(int itineraryId) =>
@@ -1083,11 +1145,13 @@ final class _PoiRepository implements PointOfInterestRepository {
     int page = 1,
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
   }) async => const SelectablePoiSearchResult(items: [], totalCount: 0);
 }
 
 final class _RecordingPoiRepository implements PointOfInterestRepository {
   final excludeFoodAndDrink = <bool>[];
+  final excludeAccommodation = <bool>[];
 
   @override
   Future<SelectablePoiSearchResult> search({
@@ -1098,8 +1162,10 @@ final class _RecordingPoiRepository implements PointOfInterestRepository {
     int page = 1,
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
   }) async {
     this.excludeFoodAndDrink.add(excludeFoodAndDrink);
+    this.excludeAccommodation.add(excludeAccommodation);
     return const SelectablePoiSearchResult(items: [], totalCount: 0);
   }
 }
@@ -1114,6 +1180,7 @@ final class _SinglePoiRepository implements PointOfInterestRepository {
     int page = 1,
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
   }) async => const SelectablePoiSearchResult(
     items: [
       SelectablePoi(
@@ -1140,6 +1207,7 @@ final class _ScopedPoiRepository implements PointOfInterestRepository {
     int page = 1,
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
   }) async {
     if (latitude == null && longitude == null) {
       return const SelectablePoiSearchResult(

@@ -15,7 +15,7 @@ void main() {
       MaterialApp(
         home: BlocProvider(
           create: (_) => CommercialBookingCubit(repository),
-          child: const CommercialBookingRequestsPage(),
+          child: const CommercialBookingRequestsPage(itineraryId: 11),
         ),
       ),
     );
@@ -25,11 +25,12 @@ void main() {
     await tester.tap(find.text('Xác nhận hủy'));
     await tester.pumpAndSettle();
     expect(repository.cancelledId, 42);
+    expect(repository.historyTripIds, [11, 11]);
     expect(find.textContaining('Đã hủy'), findsWidgets);
     expect(find.text('Hủy yêu cầu'), findsNothing);
   });
 
-  testWidgets('submits a selected service and shows its pending receipt', (
+  testWidgets('submits only the selected service at a shared POI', (
     tester,
   ) async {
     final repository = _Repository();
@@ -37,13 +38,18 @@ void main() {
       MaterialApp(
         home: BlocProvider(
           create: (_) => CommercialBookingCubit(repository),
-          child: const CommercialBookingPage(poiId: 352, itineraryId: 11),
+          child: const CommercialBookingPage(
+            poiId: 352,
+            itineraryId: 11,
+            serviceId: 3,
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButton<CommercialOption>));
     await tester.pumpAndSettle();
+    expect(find.text('Private dining'), findsNothing);
     await tester.tap(find.text('Double room').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButton<CommercialSlot>));
@@ -75,25 +81,78 @@ final class _Repository implements CommercialBookingRepository {
   CommercialBookingRequest? request;
   String? key;
   int? cancelledId;
+  final historyTripIds = <int?>[];
 
   @override
   Future<void> cancel(int id) async => cancelledId = id;
 
   @override
-  Future<List<TravelerServiceRequest>> requests({int? beforeId}) async => [
+  Future<List<CommercialServiceCatalogItem>> explore({
+    required String category,
+    String? search,
+    int page = 1,
+  }) async => [
     (
-      id: 42,
-      requestCode: 'SR-42',
-      serviceName: 'Double room',
-      status: cancelledId == null ? 'PendingConfirmation' : 'Cancelled',
-      startsAt: DateTime.utc(2026, 11, 27, 7),
-      quantity: 1,
+      id: 3,
+      category: category,
+      name: category == 'Vehicle' ? 'Honda Vision' : 'Seafront Bistro',
+      providerName: 'Da Nang Partner',
+      priceAmount: 150000,
+      priceUnit: category == 'Vehicle' ? 'PerDay' : 'PerPerson',
+      refundableDepositAmount: category == 'Vehicle' ? 500000 : null,
+      fulfilmentLocationLabel: 'Đà Nẵng',
+      poiId: 352,
+      coverImageUrl: null,
     ),
   ];
 
   @override
+  Future<List<TravelerServiceRequest>> requests({
+    int? beforeId,
+    int? itineraryId,
+  }) async {
+    historyTripIds.add(itineraryId);
+    return [
+      (
+        id: 42,
+        requestCode: 'SR-42',
+        serviceName: 'Double room',
+        serviceCategory: 'Restaurant',
+        status: cancelledId == null ? 'PendingConfirmation' : 'Cancelled',
+        startsAt: DateTime.utc(2026, 11, 27, 7),
+        endsAt: null,
+        quantity: 1,
+        estimatedAmount: 120000,
+        rejectionReason: null,
+        responseDeadlineUtc: DateTime.utc(2026, 11, 28, 7),
+      ),
+    ];
+  }
+
+  @override
   Future<List<CommercialOption>> options(int poiId) async => [
-    (id: 3, name: 'Double room', priceAmount: 120000),
+    (
+      id: 3,
+      name: 'Double room',
+      category: 'Restaurant',
+      priceAmount: 120000,
+      priceUnit: 'PerPerson',
+      refundableDepositAmount: null,
+      fulfilmentLocationLabel: 'Đà Nẵng',
+      pickupOrArrivalInstructions: null,
+      cancellationPolicySummary: null,
+    ),
+    (
+      id: 4,
+      name: 'Private dining',
+      category: 'Restaurant',
+      priceAmount: 150000,
+      priceUnit: 'PerPerson',
+      refundableDepositAmount: null,
+      fulfilmentLocationLabel: 'Đà Nẵng',
+      pickupOrArrivalInstructions: null,
+      cancellationPolicySummary: null,
+    ),
   ];
 
   @override

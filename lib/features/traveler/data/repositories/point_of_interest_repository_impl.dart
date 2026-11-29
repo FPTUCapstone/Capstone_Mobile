@@ -20,6 +20,7 @@ final class PointOfInterestRepositoryImpl implements PointOfInterestRepository {
     int page = 1,
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
   }) async {
     if (page < 1 || pageSize < 1) {
       throw const FormatException('POI search page values must be positive.');
@@ -46,6 +47,7 @@ final class PointOfInterestRepositoryImpl implements PointOfInterestRepository {
           },
           if (query != null && query.trim().isNotEmpty) 'query': query.trim(),
           if (excludeFoodAndDrink) 'excludeFoodAndDrink': true,
+          if (excludeAccommodation) 'excludeAccommodation': true,
         },
       );
       final data = response.data;

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/poi/data/models/poi_detail_model.dart';
@@ -20,6 +22,58 @@ import 'package:trip_mate_mobile/features/poi/presentation/pages/poi_detail_page
 import '../cubit/poi_favorite_cubit_test.dart';
 
 void main() {
+  for (final (category, label, route) in [
+    ('Khách sạn', 'Xem chi tiết lưu trú', AppRoutes.stayDetailPattern),
+    (
+      'Vehicle Rental',
+      'Xem dịch vụ và đặt chỗ',
+      AppRoutes.commercialBookingPattern,
+    ),
+    (
+      'Restaurant',
+      'Xem dịch vụ và đặt chỗ',
+      AppRoutes.commercialBookingPattern,
+    ),
+  ]) {
+    testWidgets('$category opens the correct flow and retains the trip', (
+      tester,
+    ) async {
+      final cubit = PoiDetailCubit(
+        GetPoiDetailUseCase(_DetailRepository(category: category)),
+      );
+      addTearDown(cubit.close);
+      await cubit.load('1');
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => BlocProvider.value(
+              value: cubit,
+              child: const PoiDetailPage(isTraveler: true, itineraryId: 13),
+            ),
+          ),
+          GoRoute(
+            path: route,
+            builder: (_, state) => Scaffold(
+              body: Text(
+                '${state.pathParameters['poiId']}:${state.uri.queryParameters['itineraryId']}',
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1:13'), findsOneWidget);
+    });
+  }
+
   testWidgets('renders closed day with null hours from Backend v7', (
     tester,
   ) async {
@@ -204,6 +258,10 @@ void main() {
 }
 
 class _DetailRepository implements PoiRepository {
+  _DetailRepository({this.category = 'Attraction'});
+
+  final String category;
+
   @override
   Future<PoiDetail> getPoiDetail(int id) async => PoiDetailModel.fromJson({
     'id': 1,
@@ -211,7 +269,7 @@ class _DetailRepository implements PoiRepository {
     'description': 'Công viên hoa thử nghiệm TM-98',
     'status': 'Active',
     'categoryId': 1,
-    'categoryName': 'Attraction',
+    'categoryName': category,
     'latitude': 11.941755,
     'longitude': 108.438278,
     'address': 'Đà Lạt, Lâm Đồng',

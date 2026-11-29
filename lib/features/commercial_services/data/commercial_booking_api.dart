@@ -17,11 +17,56 @@ final class CommercialBookingApi implements CommercialBookingRepository {
   static const _requests = '/api/v1/traveler/service-booking-requests';
 
   @override
-  Future<List<TravelerServiceRequest>> requests({int? beforeId}) async {
+  Future<List<CommercialServiceCatalogItem>> explore({
+    required String category,
+    String? search,
+    int page = 1,
+  }) async {
+    try {
+      final response = await client.dio.get<Map<String, dynamic>>(
+        '/api/v1/commercial-services',
+        queryParameters: {
+          'category': category,
+          'page': page,
+          'pageSize': 20,
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
+        },
+      );
+      final items =
+          (response.data?['items'] as List<dynamic>? ?? const <dynamic>[])
+              .cast<Map<String, dynamic>>();
+      return items
+          .map(
+            (item) => (
+              id: item['id'] as int,
+              category: (item['category'] as String?) ?? category,
+              name: item['name'] as String,
+              providerName: (item['providerName'] as String?) ?? '',
+              priceAmount: (item['priceAmount'] as num?) ?? 0,
+              priceUnit: (item['priceUnit'] as String?) ?? 'PerItem',
+              refundableDepositAmount: item['refundableDepositAmount'] as num?,
+              fulfilmentLocationLabel:
+                  item['fulfilmentLocationLabel'] as String?,
+              poiId: item['poiId'] as int?,
+              coverImageUrl: item['coverImageUrl'] as String?,
+            ),
+          )
+          .toList(growable: false);
+    } catch (error) {
+      throw ErrorMapper.toFailure(error);
+    }
+  }
+
+  @override
+  Future<List<TravelerServiceRequest>> requests({
+    int? beforeId,
+    int? itineraryId,
+  }) async {
     try {
       final response = await client.dio.get<List<dynamic>>(
         _requests,
-        queryParameters: {'beforeId': ?beforeId},
+        queryParameters: {'beforeId': ?beforeId, 'itineraryId': ?itineraryId},
       );
       return response.data!
           .cast<Map<String, dynamic>>()
@@ -30,9 +75,18 @@ final class CommercialBookingApi implements CommercialBookingRepository {
               id: item['id'] as int,
               requestCode: item['requestCode'] as String,
               serviceName: item['serviceName'] as String,
+              serviceCategory: (item['serviceCategory'] as String?) ?? '',
               status: item['status'] as String,
               startsAt: DateTime.parse(item['startsAt'] as String),
+              endsAt: item['endsAt'] is String
+                  ? DateTime.parse(item['endsAt'] as String)
+                  : null,
               quantity: item['quantity'] as int,
+              estimatedAmount: (item['estimatedAmount'] as num?) ?? 0,
+              rejectionReason: item['rejectionReason'] as String?,
+              responseDeadlineUtc: item['responseDeadlineUtc'] is String
+                  ? DateTime.parse(item['responseDeadlineUtc'] as String)
+                  : null,
             ),
           )
           .toList(growable: false);
@@ -62,7 +116,16 @@ final class CommercialBookingApi implements CommercialBookingRepository {
             (item) => (
               id: item['id'] as int,
               name: item['name'] as String,
+              category: (item['category'] as String?) ?? '',
               priceAmount: item['priceAmount'] as num,
+              priceUnit: (item['priceUnit'] as String?) ?? 'PerItem',
+              refundableDepositAmount: item['refundableDepositAmount'] as num?,
+              fulfilmentLocationLabel:
+                  item['fulfilmentLocationLabel'] as String?,
+              pickupOrArrivalInstructions:
+                  item['pickupOrArrivalInstructions'] as String?,
+              cancellationPolicySummary:
+                  item['cancellationPolicySummary'] as String?,
             ),
           )
           .toList();
@@ -100,6 +163,8 @@ final class CommercialBookingApi implements CommercialBookingRepository {
     final body = {
       'serviceId': request.serviceId,
       'startsAt': request.startsAt.toUtc().toIso8601String(),
+      if (request.endsAt != null)
+        'endsAt': request.endsAt!.toUtc().toIso8601String(),
       'quantity': request.quantity,
       'contactName': request.contactName,
       'contactPhone': request.contactPhone,
