@@ -147,6 +147,30 @@ class _Filters extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tmColors;
+    final allCount = state.reviews.length;
+
+    Widget buildChip({
+      required Key chipKey,
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+    }) => ChoiceChip(
+      key: chipKey,
+      label: Text(label),
+      selected: selected,
+      showCheckmark: false,
+      selectedColor: c.brandTeal,
+      backgroundColor: c.surfaceCard,
+      side: BorderSide(color: selected ? c.brandTeal : c.borderSubtle),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: selected ? c.textOnBrand : c.textSecondary,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+      onSelected: (_) => onTap(),
+    );
+
     return Container(
       decoration: BoxDecoration(
         color: c.surfaceCard,
@@ -160,19 +184,21 @@ class _Filters extends StatelessWidget {
         ),
         child: Row(
           children: [
-            ChoiceChip(
-              key: const Key('safety-filter-all'),
-              label: const Text(_Strings.filterAll),
+            buildChip(
+              chipKey: const Key('safety-filter-all'),
+              label: allCount > 0
+                  ? '${_Strings.filterAll} ($allCount)'
+                  : _Strings.filterAll,
               selected: state.filter == null,
-              onSelected: (_) => onSelected(null),
+              onTap: () => onSelected(null),
             ),
             for (final entry in _statuses.entries) ...[
               const SizedBox(width: AppSpacing.xs),
-              ChoiceChip(
-                key: Key('safety-filter-${entry.key}'),
-                label: Text(_Strings.reviewStatus(entry.value)),
+              buildChip(
+                chipKey: Key('safety-filter-${entry.key}'),
+                label: _Strings.reviewStatus(entry.value),
                 selected: state.filter == entry.value,
-                onSelected: (_) => onSelected(entry.value),
+                onTap: () => onSelected(entry.value),
               ),
             ],
           ],
@@ -191,65 +217,111 @@ class _ReviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tmColors;
+    final risk = review.officialRiskLevel;
+    final progress = risk != null ? (risk / 5).clamp(0.2, 1.0) : 0.25;
+    final barColor = switch (review.status) {
+      WeatherSafetyReviewStatus.escalated => c.error,
+      WeatherSafetyReviewStatus.pendingAcknowledgement => c.warning,
+      _ => c.brandTeal,
+    };
+
     return AppCard(
       onTap: onTap,
+      borderRadius: 16,
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: c.tealSoftContainer,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: c.borderSubtle),
+                ),
                 child: Text(
-                  review.tourTitle,
+                  risk != null ? '#${review.id} · CẤP $risk' : '#${review.id}',
                   style: TextStyle(
-                    fontFamily: AppTypography.displayFont,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
-                    color: c.textPrimary,
+                    fontFamily: 'monospace',
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11.5,
+                    color: c.brandTeal,
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const SizedBox(width: AppSpacing.xs),
-              Icon(Icons.chevron_right, size: 20, color: c.textMuted),
+              SafetyReviewStatusBadge(status: review.status),
             ],
           ),
-          const SizedBox(height: AppSpacing.xs),
-          SafetyReviewStatusBadge(status: review.status),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            review.tourTitle,
+            style: TextStyle(
+              fontFamily: AppTypography.displayFont,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+              color: c.textPrimary,
+              height: 1.3,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
           if (review.eventType case final event?) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Row(
-              children: [
-                Icon(Icons.thunderstorm_outlined, size: 15, color: c.warning),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    [event, ?severityLabel(review.severity)].join(' · '),
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: c.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
+            const SizedBox(height: 4),
+            Text(
+              [event, ?severityLabel(review.severity)].join(' · '),
+              style: TextStyle(
+                fontSize: 13,
+                color: c.brandTeal,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
-              Icon(Icons.schedule_outlined, size: 14, color: c.textMuted),
-              const SizedBox(width: 5),
               Expanded(
                 child: Text(
                   '${_Strings.deadline}: ${TripFormatters.formatVietnamDateTime(review.acknowledgementDeadlineUtc)}',
-                  style: TextStyle(fontSize: 12.5, color: c.textMuted),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: review.status == WeatherSafetyReviewStatus.escalated
+                        ? c.error
+                        : c.textMuted,
+                    fontWeight:
+                        review.status == WeatherSafetyReviewStatus.escalated
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Text(
+                departureStatusLabel(review.scheduleStatus),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: c.textSecondary,
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 5,
+              backgroundColor: c.surfaceElevated,
+              valueColor: AlwaysStoppedAnimation<Color>(barColor),
+            ),
           ),
         ],
       ),
