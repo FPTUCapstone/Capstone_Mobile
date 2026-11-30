@@ -172,6 +172,34 @@ void main() {
       throwsA(isA<FormatException>()),
     );
   });
+
+  test(
+    'preserves 7-digit .NET tick validFromUtcRaw to satisfy BR-98 exact check',
+    () async {
+      const rawTicks = '2026-11-26T18:09:52.4946767+00:00';
+      final json = sampleCouponJson(couponId: 10)..['validFromUtc'] = rawTicks;
+      final adapter = _Adapter(jsonEncode(json));
+      client.dio.httpClientAdapter = adapter;
+
+      final coupon = await dataSource.getCoupon(10);
+      expect(coupon.validFromUtcRaw, rawTicks);
+
+      final payload = UpdateCouponInput(
+        name: coupon.name,
+        discountType: coupon.discountType,
+        discountValue: coupon.discountValue,
+        maxDiscountAmount: coupon.maxDiscountAmount,
+        minOrderAmount: coupon.minOrderAmount,
+        usageLimit: coupon.usageLimit,
+        usageLimitPerUser: coupon.usageLimitPerUser,
+        validFromUtc: coupon.validFromUtc,
+        validFromUtcRaw: coupon.validFromUtcRaw,
+        validToUtc: coupon.validToUtc,
+        applicableTourIds: coupon.applicableTourIds,
+      ).toJson();
+      expect(payload['validFromUtc'], rawTicks);
+    },
+  );
 }
 
 final class _Adapter implements HttpClientAdapter {
