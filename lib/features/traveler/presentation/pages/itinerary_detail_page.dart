@@ -11,6 +11,8 @@ import 'package:trip_mate_mobile/app/theme/app_typography.dart';
 import 'package:trip_mate_mobile/app/theme/coastal_palette.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/utils/trip_time_format.dart';
+import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
+import 'package:trip_mate_mobile/features/stays/presentation/stay_pages.dart';
 import 'package:trip_mate_mobile/features/support_chat/domain/entities/support_chat.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
@@ -46,6 +48,7 @@ final class ItineraryDetailPage extends StatefulWidget {
     required this.itineraryId,
     this.pendingExplanation,
     this.suggestionRepository,
+    this.stayRepository,
     this.reviewRepository,
     this.weatherTipsRepository,
     this.directionsRepository,
@@ -69,6 +72,7 @@ final class ItineraryDetailPage extends StatefulWidget {
   /// Default to the registered repositories; without them the add, replace
   /// and review actions are hidden.
   final ItinerarySuggestionRepository? suggestionRepository;
+  final StayRepository? stayRepository;
   final ExternalReviewRepository? reviewRepository;
 
   /// UC-10: where the weather tips come from; defaults to the registered one.
@@ -236,6 +240,7 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
           reviewRepository:
               widget.reviewRepository ??
               locateOptional<ExternalReviewRepository>(),
+          stayRepository: widget.stayRepository,
           map: _buildMap(state.detail!),
           weatherCubit: _weatherCubit,
           highlightedItemId: _highlightedItemId,
@@ -254,6 +259,7 @@ final class _DetailContent extends StatelessWidget {
     required this.onSelectItem,
     required this.weatherCubit,
     this.suggestionRepository,
+    this.stayRepository,
     this.reviewRepository,
     this.map,
     this.highlightedItemId,
@@ -261,6 +267,7 @@ final class _DetailContent extends StatelessWidget {
 
   final ItineraryDetailState state;
   final ItinerarySuggestionRepository? suggestionRepository;
+  final StayRepository? stayRepository;
   final ExternalReviewRepository? reviewRepository;
   final Widget? map;
   final ItineraryWeatherTipsCubit weatherCubit;
@@ -740,6 +747,14 @@ final class _DetailContent extends StatelessWidget {
                       ),
                     ),
                   ),
+                if (detail.canManage && stayRepository != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  ItineraryStays(
+                    key: ValueKey(detail.itineraryId),
+                    repository: stayRepository!,
+                    itineraryId: detail.itineraryId,
+                  ),
+                ],
                 if (detail.canManage) ...[
                   const SizedBox(height: AppSpacing.sm),
                   OutlinedButton.icon(

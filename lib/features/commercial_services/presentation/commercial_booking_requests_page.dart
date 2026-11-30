@@ -11,7 +11,9 @@ import 'package:trip_mate_mobile/shared/widgets/app_empty_state.dart';
 import 'package:trip_mate_mobile/shared/widgets/status_badge.dart';
 
 final class CommercialBookingRequestsPage extends StatefulWidget {
-  const CommercialBookingRequestsPage({super.key});
+  const CommercialBookingRequestsPage({this.itineraryId, super.key});
+
+  final int? itineraryId;
 
   @override
   State<CommercialBookingRequestsPage> createState() =>
@@ -41,6 +43,7 @@ final class _CommercialBookingRequestsPageState
     try {
       final page = await context.read<CommercialBookingCubit>().requests(
         beforeId: reset || _requests.isEmpty ? null : _requests.last.id,
+        itineraryId: widget.itineraryId,
       );
       if (!mounted) return;
       setState(() {
@@ -179,7 +182,11 @@ final class _CommercialBookingRequestsPageState
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
-                              '${TripFormatters.formatVietnamDateTime(request.startsAt)} · Số lượng ${request.quantity}',
+                              '${TripFormatters.formatVietnamDateTime(request.startsAt)}${request.endsAt != null ? ' → ${TripFormatters.formatVietnamDateTime(request.endsAt!)}' : ''} · ${request.serviceCategory == 'Vehicle'
+                                  ? 'Số xe'
+                                  : request.serviceCategory == 'Restaurant'
+                                  ? 'Số khách'
+                                  : 'Số lượng'} ${request.quantity}',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: c.textSecondary,
@@ -188,6 +195,14 @@ final class _CommercialBookingRequestsPageState
                           ),
                         ],
                       ),
+                      if (request.rejectionReason != null &&
+                          request.rejectionReason!.trim().isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Lý do từ chối: ${request.rejectionReason}',
+                          style: TextStyle(fontSize: 12, color: c.error),
+                        ),
+                      ],
                       if (request.status == 'PendingConfirmation') ...[
                         Divider(height: 18, color: c.borderSubtle),
                         Align(

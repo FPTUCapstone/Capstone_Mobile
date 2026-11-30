@@ -180,6 +180,8 @@ import 'package:trip_mate_mobile/features/post_trip_complaints/domain/repositori
 import 'package:trip_mate_mobile/features/post_trip_complaints/domain/usecases/post_trip_complaint_use_cases.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubit/my_post_trip_complaints_cubit.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubit/post_trip_complaint_cubit.dart';
+import 'package:trip_mate_mobile/features/stays/data/stay_api.dart';
+import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
 import 'package:trip_mate_mobile/features/support_chat/data/datasources/support_chat_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/support_chat/data/repositories/support_chat_repository_impl.dart';
 import 'package:trip_mate_mobile/features/support_chat/domain/repositories/support_chat_repository.dart';
@@ -836,6 +838,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
     )
     ..registerFactory<CommercialBookingCubit>(
       () => CommercialBookingCubit(serviceLocator()),
+    )
+    ..registerLazySingleton<StayRepository>(
+      () => StayApi(serviceLocator(), serviceLocator()),
     )
     ..registerLazySingleton<CouponRemoteDataSource>(
       () => DioCouponRemoteDataSource(serviceLocator()),

@@ -13,6 +13,36 @@ import 'package:trip_mate_mobile/features/commercial_services/data/commercial_bo
 
 void main() {
   test(
+    'loads the requested catalog page and parses the API page count',
+    () async {
+      final storage = _MemoryStorage();
+      final adapter = _BookingAdapter();
+      final client = DioClient(
+        config: AppConfig(
+          environment: Environment.production,
+          apiBaseUrl: Uri.parse('https://example.test'),
+        ),
+        secureStorage: storage,
+      );
+      addTearDown(() => client.dio.close(force: true));
+      client.dio.httpClientAdapter = adapter;
+      final page = await CommercialBookingApi(
+        client,
+        storage,
+      ).explore(category: 'Restaurant', search: ' bàn ', page: 2);
+
+      expect(adapter.catalogQuery, {
+        'category': 'Restaurant',
+        'page': 2,
+        'pageSize': 20,
+        'search': 'bàn',
+      });
+      expect(page.totalPages, 3);
+      expect(page.items.single.id, 21);
+    },
+  );
+
+  test(
     'reuses the pending key after recreating the API following a timeout',
     () async {
       final claims = base64Url.encode(utf8.encode('{"sub":"42"}'));
@@ -34,6 +64,7 @@ void main() {
       final request = (
         serviceId: 9,
         startsAt: DateTime.utc(2026, 12, 1),
+        endsAt: null as DateTime?,
         quantity: 1,
         contactName: 'Traveler',
         contactPhone: '0901234567',
@@ -82,6 +113,7 @@ final class _MemoryStorage implements SecureStorageService {
 
 final class _BookingAdapter implements HttpClientAdapter {
   final keys = <Object?>[];
+  Map<String, dynamic>? catalogQuery;
 
   @override
   Future<ResponseBody> fetch(
@@ -89,6 +121,16 @@ final class _BookingAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (options.path == '/api/v1/commercial-services') {
+      catalogQuery = options.queryParameters;
+      return ResponseBody.fromString(
+        '{"totalPages":3,"items":[{"id":21,"name":"Bàn 21"}]}',
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
     keys.add(options.headers['Idempotency-Key']);
     if (keys.length == 1) {
       throw DioException(

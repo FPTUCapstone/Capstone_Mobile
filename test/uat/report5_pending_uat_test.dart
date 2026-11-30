@@ -997,8 +997,10 @@ void main() {
           );
           expect(find.text('TẠM NGƯNG'), findsOneWidget);
 
-          // Reactivate -> Active
+          // Reactivate -> Active (with Coastal confirmation bottom sheet)
           await tester.tap(find.byKey(const Key('activate_coupon_88')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('confirm_activate_coupon_88')));
           await tester.pumpAndSettle();
           expect(
             recordedRequests.last.path,
