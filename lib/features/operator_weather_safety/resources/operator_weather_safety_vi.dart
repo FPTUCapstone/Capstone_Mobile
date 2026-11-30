@@ -168,4 +168,18 @@ abstract final class OperatorWeatherSafetyStringsVi {
       'Liên kết và thông tin văn bản đã lưu sẽ bị xóa khỏi quyết định này.';
   static const evidenceSaved = 'Đã lưu bằng chứng.';
   static const evidenceWithdrawn = 'Đã rút lại bằng chứng.';
+
+  static String? directiveLabel(String? directive) {
+    final trimmed = directive?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return switch (trimmed) {
+      'None' => 'Không có chỉ thị bắt buộc',
+      'TravelProhibition' => 'Lệnh hạn chế / Cấm di chuyển',
+      'Closure' => 'Đóng cửa / Ngưng khai thác',
+      'Evacuation' => 'Lệnh sơ tán khẩn cấp',
+      'MaritimeBan' => 'Lệnh cấm tàu thuyền xuất bến',
+      'Advisory' => 'Khuyến cáo theo dõi chặt chẽ',
+      _ => trimmed,
+    };
+  }
 }
