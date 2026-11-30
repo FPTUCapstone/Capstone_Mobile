@@ -9,6 +9,8 @@ import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/network/network_info.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_state.dart';
+import 'package:trip_mate_mobile/features/offline_sync/presentation/cubit/offline_sync_cubit.dart';
+import 'package:trip_mate_mobile/features/offline_sync/presentation/widgets/offline_sync_banner.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/offline_trip_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/offline_packages_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/offline_confirmation_dialog.dart';
@@ -92,6 +94,11 @@ class _OfflinePackagesView extends StatelessWidget {
               ),
             ],
             IconButton(
+              onPressed: () => context.push(AppRoutes.offlineSync),
+              tooltip: 'Đồng bộ dữ liệu ngoại tuyến',
+              icon: const Icon(Icons.sync_rounded),
+            ),
+            IconButton(
               onPressed: state.isLoading ? null : cubit.load,
               tooltip: 'Làm mới danh sách đã tải',
               icon: const Icon(Icons.refresh),
@@ -107,6 +114,14 @@ class _OfflinePackagesView extends StatelessWidget {
                   padding: const EdgeInsets.all(AppSpacing.md),
                   physics: const AlwaysScrollableScrollPhysics(),
                   children: [
+                    if (locateOptional<OfflineSyncCubit>()
+                        case final offlineSync?)
+                      OfflineSyncBanner(
+                        cubit: offlineSync,
+                        margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                        onOpenDetails: () =>
+                            context.push(AppRoutes.offlineSync),
+                      ),
                     if (state.error != null) ...[
                       Container(
                         padding: const EdgeInsets.all(AppSpacing.md),
