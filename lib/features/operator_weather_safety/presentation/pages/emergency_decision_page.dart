@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
+import 'package:trip_mate_mobile/app/theme/app_typography.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/core/platform/device_window.dart';
 import 'package:trip_mate_mobile/features/emergency_tour/domain/entities/emergency_action.dart';
@@ -287,24 +288,50 @@ class _EmergencyDecisionPageState extends State<EmergencyDecisionPage>
               Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: c.errorContainer,
-                  borderRadius: BorderRadius.circular(TripMateRadius.lg),
-                  border: Border.all(color: c.error.withValues(alpha: 0.35)),
+                  color: c.brandTealDark,
+                  borderRadius: BorderRadius.circular(18),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.warning_amber_rounded, color: c.error, size: 24),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                       child: Text(
                         impact.action == EmergencyAction.emergencyStop
                             ? _Strings.stopAction
                             : _Strings.cancelAction,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: c.error,
-                            ),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: c.textOnBrand,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Lịch #${widget.scheduleId} · '
+                      '${departureStatusLabel(impact.scheduleStatus)}',
+                      style: TextStyle(
+                        fontFamily: AppTypography.displayFont,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: c.textOnBrand,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Khách ảnh hưởng: ${impact.totalPassengerCount} · '
+                      '${impact.paidBookingCount + impact.unpaidBookingCount} đơn',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: c.textOnBrand.withValues(alpha: 0.82),
                       ),
                     ),
                   ],
@@ -358,6 +385,7 @@ class _EmergencyDecisionPageState extends State<EmergencyDecisionPage>
           AppSectionCard(
             title: _Strings.reason,
             icon: Icons.assignment_late_outlined,
+            borderRadius: 16,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -365,9 +393,13 @@ class _EmergencyDecisionPageState extends State<EmergencyDecisionPage>
                   key: const Key('emergency-reason'),
                   initialValue: _reason,
                   isExpanded: true,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: _Strings.reason,
-                    border: OutlineInputBorder(),
+                    filled: true,
+                    fillColor: c.canvas,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   items: [
                     for (final reason in EmergencyReason.values)
@@ -515,8 +547,12 @@ class _EmergencyDecisionPageState extends State<EmergencyDecisionPage>
             FilledButton.icon(
               key: const Key('emergency-review-decision'),
               style: FilledButton.styleFrom(
-                backgroundColor: c.error,
+                minimumSize: const Size.fromHeight(48),
+                backgroundColor: isStop ? c.error : c.warning,
                 foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
               onPressed: canEdit ? () => _review(impact) : null,
               icon: isBusy
@@ -528,7 +564,10 @@ class _EmergencyDecisionPageState extends State<EmergencyDecisionPage>
                       ),
                     )
                   : const Icon(Icons.warning_amber_rounded),
-              label: const Text(_Strings.reviewAndConfirm),
+              label: const Text(
+                _Strings.reviewAndConfirm,
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
         ],
       ),
@@ -599,6 +638,31 @@ class _ImpactPanel extends StatelessWidget {
 
   final EmergencyImpact impact;
 
+  Widget _buildImpactRow(BuildContext context, String label, String value) {
+    final c = context.tmColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 13, color: c.textSecondary),
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: c.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.tmColors;
@@ -606,17 +670,54 @@ class _ImpactPanel extends StatelessWidget {
       key: const Key('emergency-impact-panel'),
       title: _Strings.impactTitle,
       icon: Icons.analytics_outlined,
+      borderRadius: 16,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${_Strings.passengers}: ${impact.totalPassengerCount}'),
-          Text('${_Strings.paidBookings}: ${impact.paidBookingCount}'),
-          Text('${_Strings.unpaidBookings}: ${impact.unpaidBookingCount}'),
-          Text('${_Strings.activeSessions}: ${impact.activeSessionCount}'),
-          Text('${_Strings.unusedTickets}: ${impact.unusedTicketCount}'),
+          _buildImpactRow(
+            context,
+            _Strings.passengers,
+            '${impact.totalPassengerCount}',
+          ),
+          _buildImpactRow(
+            context,
+            _Strings.paidBookings,
+            '${impact.paidBookingCount}',
+          ),
+          _buildImpactRow(
+            context,
+            _Strings.unpaidBookings,
+            '${impact.unpaidBookingCount}',
+          ),
+          _buildImpactRow(
+            context,
+            _Strings.activeSessions,
+            '${impact.activeSessionCount}',
+          ),
+          _buildImpactRow(
+            context,
+            _Strings.unusedTickets,
+            '${impact.unusedTicketCount}',
+          ),
           if (_refundNotice case final notice?) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text(notice, style: TextStyle(color: c.textSecondary, height: 1.4)),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: c.canvas,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: c.borderSubtle),
+              ),
+              child: Text(
+                notice,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: c.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+            ),
           ],
         ],
       ),

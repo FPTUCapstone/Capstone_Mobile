@@ -98,6 +98,8 @@ class _EmergencyEvidenceEditorState extends State<EmergencyEvidenceEditor> {
   @override
   Widget build(BuildContext context) => AppCard(
     key: const Key('evidence-editor'),
+    borderRadius: 16,
+    padding: const EdgeInsets.all(AppSpacing.md),
     child: BlocConsumer<EmergencyEvidenceCubit, EmergencyEvidenceState>(
       listenWhen: (previous, current) => previous.current != current.current,
       listener: (_, state) {
@@ -191,14 +193,32 @@ class _EmergencyEvidenceEditorState extends State<EmergencyEvidenceEditor> {
                 ),
               FilledButton(
                 key: const Key('evidence-save'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
                 onPressed: isBusy ? null : _save,
-                child: const Text(_Strings.evidenceSave),
+                child: const Text(
+                  _Strings.evidenceSave,
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
               const SizedBox(height: AppSpacing.xs),
               OutlinedButton(
                 key: const Key('evidence-withdraw'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
                 onPressed: isBusy ? null : _withdraw,
-                child: const Text(_Strings.evidenceWithdraw),
+                child: const Text(
+                  _Strings.evidenceWithdraw,
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ],
           ),

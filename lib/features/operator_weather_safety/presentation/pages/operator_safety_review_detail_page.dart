@@ -123,10 +123,40 @@ class _OperatorSafetyReviewDetailPageState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AppCard(
+              borderRadius: 16,
               padding: const EdgeInsets.all(AppSpacing.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.tealSoftContainer,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: c.borderSubtle),
+                        ),
+                        child: Text(
+                          '#${review.id} · Lịch #${review.tourScheduleId}',
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.w800,
+                            fontSize: 11.5,
+                            color: c.brandTeal,
+                          ),
+                        ),
+                      ),
+                      SafetyReviewStatusBadge(status: review.status),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
                   Text(
                     review.tourTitle,
                     style: TextStyle(
@@ -137,8 +167,11 @@ class _OperatorSafetyReviewDetailPageState
                       height: 1.25,
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  SafetyReviewStatusBadge(status: review.status),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${departureStatusLabel(review.scheduleStatus)} · ${TripFormatters.formatVietnamDateTime(review.scheduleStartAtUtc)}',
+                    style: TextStyle(fontSize: 12.5, color: c.textSecondary),
+                  ),
                 ],
               ),
             ),
@@ -162,8 +195,12 @@ class _OperatorSafetyReviewDetailPageState
                 _Strings.severity: severityLabel(review.severity),
                 _Strings.description: review.description,
                 _Strings.authority: review.originalAuthority,
-                _Strings.riskLevel: review.officialRiskLevel?.toString(),
-                _Strings.directive: review.verifiedDirective,
+                _Strings.riskLevel: review.officialRiskLevel != null
+                    ? 'Cấp ${review.officialRiskLevel}'
+                    : null,
+                _Strings.directive: _Strings.directiveLabel(
+                  review.verifiedDirective,
+                ),
                 _Strings.affectedArea: review.affectedAreaSummary,
                 _Strings.validFrom: _date(review.validFromUtc),
                 _Strings.validTo: _date(review.validToUtc),
@@ -205,8 +242,10 @@ class _OperatorSafetyReviewDetailPageState
             ],
             if (review.canAcknowledge) ...[
               const SizedBox(height: AppSpacing.md),
-              AppCard(
-                padding: const EdgeInsets.all(AppSpacing.md),
+              AppSectionCard(
+                title: _Strings.acknowledge,
+                icon: Icons.assignment_turned_in_outlined,
+                borderRadius: 16,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -220,21 +259,36 @@ class _OperatorSafetyReviewDetailPageState
                       maxLength: EmergencyDecision.instructionsMaxLength,
                       minLines: 2,
                       maxLines: 4,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: _Strings.instructionsOptional,
-                        border: OutlineInputBorder(),
+                        filled: true,
+                        fillColor: c.canvas,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     FilledButton.icon(
                       key: const Key('safety-acknowledge'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                        backgroundColor: c.brandTeal,
+                        foregroundColor: c.textOnBrand,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                       onPressed: state.isAcknowledging || state.isOffline
                           ? null
                           : () => cubit.acknowledgeReview(
                               immediateInstructions: _instructions.text,
                             ),
                       icon: const Icon(Icons.check_rounded),
-                      label: const Text(_Strings.acknowledge),
+                      label: const Text(
+                        _Strings.acknowledge,
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ],
                 ),
@@ -246,11 +300,19 @@ class _OperatorSafetyReviewDetailPageState
                 key: const Key('safety-open-decision'),
                 onPressed: () => _openDecision(review),
                 style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
                   foregroundColor: c.warning,
-                  side: BorderSide(color: c.warning.withValues(alpha: 0.5)),
+                  backgroundColor: c.warningContainer.withValues(alpha: 0.45),
+                  side: BorderSide(color: c.warning.withValues(alpha: 0.55)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
                 icon: const Icon(Icons.warning_amber_rounded),
-                label: const Text(_Strings.reviewDecision),
+                label: const Text(
+                  _Strings.reviewDecision,
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ],
             if (review.hasTerminalDecision) ...[
@@ -258,8 +320,19 @@ class _OperatorSafetyReviewDetailPageState
               OutlinedButton.icon(
                 key: const Key('safety-manage-evidence'),
                 onPressed: () => _openDecision(review),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                  foregroundColor: c.brandTeal,
+                  side: BorderSide(color: c.borderStrong),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
                 icon: const Icon(Icons.fact_check_outlined),
-                label: const Text(_Strings.manageEvidence),
+                label: const Text(
+                  _Strings.manageEvidence,
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ],
           ],
@@ -285,6 +358,7 @@ class _Section extends StatelessWidget {
     return AppSectionCard(
       title: title,
       icon: icon,
+      borderRadius: 16,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
