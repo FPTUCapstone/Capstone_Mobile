@@ -136,7 +136,10 @@ final class DioCouponRemoteDataSource implements CouponRemoteDataSource {
         ? null
         : _int(raw['usageLimitPerUser']);
     final usedCount = _int(raw['usedCount']);
-    final validFrom = _date(raw['validFromUtc']);
+    final validFromRaw = raw['validFromUtc'] is String
+        ? (raw['validFromUtc']! as String).trim()
+        : null;
+    final validFrom = _date(validFromRaw);
     final validTo = _date(raw['validToUtc']);
     final status = OperatorCouponStatus.tryFromWire(raw['status']);
     final createdAt = _date(raw['createdAtUtc']);
@@ -191,6 +194,7 @@ final class DioCouponRemoteDataSource implements CouponRemoteDataSource {
       usageLimitPerUser: usageLimitPerUser,
       usedCount: usedCount,
       validFromUtc: validFrom,
+      validFromUtcRaw: validFromRaw,
       validToUtc: validTo,
       status: status,
       createdAtUtc: createdAt,

@@ -81,10 +81,21 @@ void main() {
       expect(find.text('TẠM NGƯNG'), findsOneWidget);
       expect(find.byKey(const Key('activate_coupon_10')), findsOneWidget);
 
-      // Reactivate disabled non-expired coupon
+      // Reactivate disabled non-expired coupon via Coastal confirmation sheet
       await tester.tap(find.byKey(const Key('activate_coupon_10')));
       await tester.pumpAndSettle();
+      expect(find.text('Kích hoạt lại mã giảm giá?'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('confirm_activate_coupon_10')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('deactivate_coupon_10')), findsOneWidget);
+
+      // Filter chips narrow the coupon list cleanly
+      await tester.tap(find.byKey(const Key('coupon_filter_expired')));
+      await tester.pumpAndSettle();
+      expect(find.text('EXPIRED10'), findsOneWidget);
+      expect(find.text('SUMMER15'), findsNothing);
+      await tester.tap(find.byKey(const Key('coupon_filter_all')));
+      await tester.pumpAndSettle();
 
       // Navigate into UpdateCouponPage and save updated fields
       await tester.tap(find.byKey(const Key('edit_coupon_10')));
@@ -92,6 +103,10 @@ void main() {
       expect(find.byType(UpdateCouponPage), findsOneWidget);
       expect(
         find.byKey(const Key('update_coupon_code_readonly')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('update_coupon_preservation_banner')),
         findsOneWidget,
       );
 
