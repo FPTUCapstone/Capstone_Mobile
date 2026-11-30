@@ -14,10 +14,14 @@ import 'package:trip_mate_mobile/features/coupon/presentation/cubit/operator_cou
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/update_coupon_cubit.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/pages/create_coupon_page.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/pages/update_coupon_page.dart';
+import 'package:trip_mate_mobile/features/coupon/presentation/widgets/coupon_status_confirm_sheet.dart';
+import 'package:trip_mate_mobile/features/coupon/resources/coupon_vi.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_empty_state.dart';
 import 'package:trip_mate_mobile/shared/widgets/status_badge.dart';
+
+enum _CouponFilter { all, active, inactive, scheduled, expired }
 
 /// Promotional Coupons Management view for Tour Operator (UC-38 & UC-39, SRS #84/#86).
 class OperatorCouponsView extends StatefulWidget {
@@ -40,6 +44,7 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
   OperatorCouponsCubit? _cubit;
   CouponRepository? _resolvedRepository;
   bool _ownsCubit = false;
+  _CouponFilter _activeFilter = _CouponFilter.all;
 
   @override
   void initState() {
@@ -109,34 +114,33 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
     }
   }
 
-  Future<void> _confirmDeactivate(
+  Future<void> _confirmStatusToggle(
     BuildContext context,
-    OperatorCoupon coupon,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Tạm ngưng mã giảm giá?'),
-        content: Text(
-          'Mã ${coupon.code} sẽ ngừng áp dụng cho các đơn đặt tour mới. '
-          'Đơn đặt đã áp dụng mã trước đó vẫn được giữ nguyên.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            key: Key('confirm_deactivate_coupon_${coupon.couponId}'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Tạm ngưng'),
-          ),
-        ],
+    OperatorCoupon coupon, {
+    required bool activate,
+  }) async {
+    final confirmed = await showCouponStatusConfirmSheet(
+      context,
+      coupon: coupon,
+      activate: activate,
+      confirmKey: Key(
+        activate
+            ? 'confirm_activate_coupon_${coupon.couponId}'
+            : 'confirm_deactivate_coupon_${coupon.couponId}',
       ),
     );
     if ((confirmed ?? false) && mounted) {
-      await _cubit?.setActivation(coupon, activate: false);
+      await _cubit?.setActivation(coupon, activate: activate);
     }
+  }
+
+  _CouponFilter _classifyCoupon(OperatorCoupon coupon, DateTime nowUtc) {
+    if (coupon.isEffectivelyExpired(nowUtc)) return _CouponFilter.expired;
+    if (coupon.status == OperatorCouponStatus.disabled) {
+      return _CouponFilter.inactive;
+    }
+    if (coupon.isScheduled(nowUtc)) return _CouponFilter.scheduled;
+    return _CouponFilter.active;
   }
 
   @override
@@ -150,15 +154,18 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
     if (cubit == null) {
       return Scaffold(
         backgroundColor: Colors.transparent,
-        floatingActionButton: _createFab(context, tm),
+        bottomNavigationBar: _createBottomBar(
+          context,
+          tm,
+          onPressed: () => _openCreate(context),
+        ),
         body: const Padding(
           padding: EdgeInsets.all(AppSpacing.lg),
           child: Center(
             child: AppEmptyState(
               icon: Icons.confirmation_number_outlined,
-              title: 'Chưa có mã khuyến mãi',
-              message:
-                  'Hiện chưa có mã khuyến mãi nào. Bạn có thể tạo mã ưu đãi mới cho các gói tour của mình.',
+              title: CouponVi.emptyTitle,
+              message: CouponVi.emptyMessage,
             ),
           ),
         ),
@@ -183,7 +190,11 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
         builder: (context, state) {
           return Scaffold(
             backgroundColor: Colors.transparent,
-            floatingActionButton: _createFab(context, tm),
+            bottomNavigationBar: _createBottomBar(
+              context,
+              tm,
+              onPressed: () => _openCreate(context),
+            ),
             body: switch (state.status) {
               OperatorCouponsLoadStatus.initial ||
               OperatorCouponsLoadStatus.loading => const Center(
@@ -198,14 +209,13 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
                       AppAlert(
                         type: AppAlertType.error,
                         message:
-                            state.failure?.message ??
-                            'Không thể tải danh sách mã khuyến mãi.',
+                            state.failure?.message ?? CouponVi.loadListError,
                       ),
                       const SizedBox(height: AppSpacing.md),
                       FilledButton.icon(
                         onPressed: cubit.load,
                         icon: const Icon(Icons.refresh),
-                        label: const Text('Thử lại'),
+                        label: const Text(CouponVi.retry),
                       ),
                     ],
                   ),
@@ -217,52 +227,16 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
                   child: Center(
                     child: AppEmptyState(
                       icon: Icons.confirmation_number_outlined,
-                      title: 'Chưa có mã khuyến mãi',
-                      message:
-                          'Hiện chưa có mã khuyến mãi nào. Bạn có thể tạo mã ưu đãi mới cho các gói tour của mình.',
+                      title: CouponVi.emptyTitle,
+                      message: CouponVi.emptyMessage,
                     ),
                   ),
                 ),
-              OperatorCouponsLoadStatus.loaded => RefreshIndicator(
-                onRefresh: cubit.load,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.md,
-                    AppSpacing.md,
-                    96,
-                  ),
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Mã khuyến mãi',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: tm.textPrimary,
-                              ),
-                        ),
-                        Text(
-                          '${state.coupons.length} mã giảm giá',
-                          style: TextStyle(fontSize: 12, color: tm.textMuted),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    for (final coupon in state.coupons)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: _buildLiveCouponCard(
-                          context,
-                          tm,
-                          coupon,
-                          isBusy: state.updatingCouponId == coupon.couponId,
-                        ),
-                      ),
-                  ],
-                ),
+              OperatorCouponsLoadStatus.loaded => _buildLoadedList(
+                context,
+                tm,
+                state,
+                cubit,
               ),
             },
           );
@@ -271,14 +245,152 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
     );
   }
 
-  Widget _createFab(BuildContext context, TripMateColors tm) =>
-      FloatingActionButton.extended(
-        onPressed: () => _openCreate(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Tạo mã giảm giá'),
-        backgroundColor: tm.brandTeal,
-        foregroundColor: tm.textOnBrand,
-      );
+  Widget _buildLoadedList(
+    BuildContext context,
+    TripMateColors tm,
+    OperatorCouponsState state,
+    OperatorCouponsCubit cubit,
+  ) {
+    final nowUtc = DateTime.now().toUtc();
+    final counts = <_CouponFilter, int>{
+      _CouponFilter.all: state.coupons.length,
+      _CouponFilter.active: 0,
+      _CouponFilter.inactive: 0,
+      _CouponFilter.scheduled: 0,
+      _CouponFilter.expired: 0,
+    };
+    for (final coupon in state.coupons) {
+      final bucket = _classifyCoupon(coupon, nowUtc);
+      counts[bucket] = (counts[bucket] ?? 0) + 1;
+    }
+
+    final filteredCoupons = _activeFilter == _CouponFilter.all
+        ? state.coupons
+        : state.coupons
+              .where((c) => _classifyCoupon(c, nowUtc) == _activeFilter)
+              .toList(growable: false);
+
+    final filterSpecs = [
+      (
+        _CouponFilter.all,
+        '${CouponVi.filterAll} (${counts[_CouponFilter.all]})',
+      ),
+      (_CouponFilter.active, CouponVi.filterActive),
+      (_CouponFilter.inactive, CouponVi.filterInactive),
+      (_CouponFilter.scheduled, CouponVi.filterScheduled),
+      (_CouponFilter.expired, CouponVi.filterExpired),
+    ];
+
+    return RefreshIndicator(
+      onRefresh: cubit.load,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.sm,
+          AppSpacing.md,
+          AppSpacing.lg,
+        ),
+        children: [
+          // Horizontal Coastal Status Filter Chips
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Row(
+              children: [
+                for (final (filter, label) in filterSpecs)
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.xs),
+                    child: ChoiceChip(
+                      key: Key('coupon_filter_${filter.name}'),
+                      label: Text(label),
+                      selected: _activeFilter == filter,
+                      showCheckmark: false,
+                      selectedColor: tm.brandTeal,
+                      backgroundColor: tm.surfaceCard,
+                      side: BorderSide(
+                        color: _activeFilter == filter
+                            ? tm.brandTeal
+                            : tm.borderSubtle,
+                      ),
+                      labelStyle: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: _activeFilter == filter
+                            ? tm.textOnBrand
+                            : tm.textSecondary,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      onSelected: (_) => setState(() => _activeFilter = filter),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (filteredCoupons.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+              child: AppEmptyState(
+                icon: Icons.filter_list_off_outlined,
+                title: CouponVi.emptyFilteredTitle,
+                message: CouponVi.emptyFilteredMessage,
+              ),
+            )
+          else
+            for (final coupon in filteredCoupons)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: _buildLiveCouponCard(
+                  context,
+                  tm,
+                  coupon,
+                  isBusy: state.updatingCouponId == coupon.couponId,
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Widget _createBottomBar(
+    BuildContext context,
+    TripMateColors tm, {
+    required VoidCallback onPressed,
+  }) => Container(
+    decoration: BoxDecoration(
+      color: tm.surfaceCard,
+      border: Border(top: BorderSide(color: tm.borderSubtle)),
+    ),
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.sm,
+          AppSpacing.md,
+          AppSpacing.sm,
+        ),
+        child: FilledButton.icon(
+          key: const Key('create_coupon_cta_button'),
+          onPressed: onPressed,
+          icon: const Icon(Icons.add),
+          label: const Text(
+            CouponVi.createCouponButton,
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            backgroundColor: tm.brandTeal,
+            foregroundColor: tm.textOnBrand,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _buildLiveCouponCard(
     BuildContext context,
@@ -290,23 +402,30 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
     final isExpired = coupon.isEffectivelyExpired(nowUtc);
     final isActive = coupon.status == OperatorCouponStatus.active && !isExpired;
     final badge = isExpired
-        ? ('HẾT HẠN', StatusBadgeType.neutral)
+        ? (CouponVi.statusExpired, StatusBadgeType.neutral)
         : coupon.status == OperatorCouponStatus.disabled
-        ? ('TẠM NGƯNG', StatusBadgeType.warning)
+        ? (CouponVi.statusInactive, StatusBadgeType.warning)
         : coupon.isScheduled(nowUtc)
-        ? ('SẮP DIỄN RA', StatusBadgeType.info)
-        : ('ĐANG ÁP DỤNG', StatusBadgeType.success);
+        ? (CouponVi.statusScheduled, StatusBadgeType.info)
+        : (CouponVi.statusActive, StatusBadgeType.success);
     final discountText = coupon.discountType == CouponDiscountType.percentage
         ? 'Giảm ${_formatPlainNumber(coupon.discountValue)}%'
-              '${coupon.maxDiscountAmount != null ? ' (tối đa ${_formatVnd(coupon.maxDiscountAmount!)})' : ''}'
+              '${coupon.maxDiscountAmount != null ? ' · Tối đa ${_formatVnd(coupon.maxDiscountAmount!)}' : ''}'
         : 'Giảm ${_formatVnd(coupon.discountValue)}';
-    final usageText = coupon.usageLimit != null
-        ? 'Đã dùng ${coupon.usedCount} / ${coupon.usageLimit} lượt'
-        : 'Đã dùng ${coupon.usedCount} lượt';
+    final usageText = CouponVi.usageProgress(
+      coupon.usedCount,
+      coupon.usageLimit,
+    );
     final localEnd = coupon.validToUtc.toLocal();
-    final validUntil =
-        '${isExpired ? 'Đã hết hạn' : 'Hạn dùng'}: '
-        '${MaterialLocalizations.of(context).formatMediumDate(localEnd)}';
+    final formattedDate = MaterialLocalizations.of(
+      context,
+    ).formatMediumDate(localEnd);
+    final validUntil = isExpired
+        ? CouponVi.expiredPrefix(formattedDate)
+        : CouponVi.validUntilPrefix(formattedDate);
+    final progress = (coupon.usageLimit != null && coupon.usageLimit! > 0)
+        ? (coupon.usedCount / coupon.usageLimit!).clamp(0.0, 1.0)
+        : null;
 
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -323,10 +442,10 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
                 ),
                 decoration: BoxDecoration(
                   color: isActive ? tm.tealSoftContainer : tm.surfaceElevated,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: isActive
-                        ? tm.brandTeal.withValues(alpha: 0.3)
+                        ? tm.brandTeal.withValues(alpha: 0.28)
                         : tm.borderSubtle,
                   ),
                 ),
@@ -335,7 +454,7 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
                   style: TextStyle(
                     fontFamily: 'monospace',
                     fontWeight: FontWeight.w800,
-                    fontSize: 14,
+                    fontSize: 13.5,
                     color: isActive ? tm.brandTeal : tm.textMuted,
                   ),
                 ),
@@ -347,7 +466,7 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
           Text(
             coupon.name,
             style: TextStyle(
-              fontSize: 15,
+              fontSize: 14.5,
               fontWeight: FontWeight.w700,
               color: tm.textPrimary,
             ),
@@ -356,30 +475,44 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
           Text(
             discountText,
             style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
               color: tm.brandTeal,
             ),
           ),
-          Divider(height: 18, color: tm.borderSubtle),
+          const SizedBox(height: AppSpacing.sm),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 validUntil,
-                style: TextStyle(fontSize: 11, color: tm.textMuted),
+                style: TextStyle(fontSize: 11.5, color: tm.textMuted),
               ),
               Text(
                 usageText,
                 style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
                   color: tm.textPrimary,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
+          if (progress != null) ...[
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: progress == 0 ? 0 : progress.clamp(0.06, 1.0),
+                minHeight: 5,
+                backgroundColor: tm.surfaceElevated,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  isExpired ? tm.textMuted : tm.brandTeal,
+                ),
+              ),
+            ),
+          ],
+          Divider(height: 20, color: tm.borderSubtle),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -387,7 +520,12 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
                 key: Key('edit_coupon_${coupon.couponId}'),
                 onPressed: isBusy ? null : () => _openEdit(context, coupon),
                 icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Chỉnh sửa'),
+                label: const Text(CouponVi.editButton),
+                style: OutlinedButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
               ),
               if (coupon.canDeactivate(nowUtc)) ...[
                 const SizedBox(width: AppSpacing.xs),
@@ -395,19 +533,50 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
                   key: Key('deactivate_coupon_${coupon.couponId}'),
                   onPressed: isBusy
                       ? null
-                      : () => _confirmDeactivate(context, coupon),
-                  icon: const Icon(Icons.pause_circle_outline, size: 16),
-                  label: const Text('Tạm ngưng'),
+                      : () => _confirmStatusToggle(
+                          context,
+                          coupon,
+                          activate: false,
+                        ),
+                  icon: Icon(
+                    Icons.pause_circle_outline,
+                    size: 16,
+                    color: tm.error,
+                  ),
+                  label: Text(
+                    CouponVi.deactivateButton,
+                    style: TextStyle(
+                      color: tm.error,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: TextButton.styleFrom(
+                    backgroundColor: tm.errorContainer,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                 ),
               ] else if (coupon.canActivate(nowUtc)) ...[
                 const SizedBox(width: AppSpacing.xs),
-                FilledButton.tonalIcon(
+                FilledButton.icon(
                   key: Key('activate_coupon_${coupon.couponId}'),
                   onPressed: isBusy
                       ? null
-                      : () => _cubit?.setActivation(coupon, activate: true),
+                      : () => _confirmStatusToggle(
+                          context,
+                          coupon,
+                          activate: true,
+                        ),
                   icon: const Icon(Icons.play_circle_outline, size: 16),
-                  label: const Text('Kích hoạt'),
+                  label: const Text(CouponVi.activateButton),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: tm.brandTeal,
+                    foregroundColor: tm.textOnBrand,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                 ),
               ],
             ],
@@ -429,7 +598,7 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
       ),
       _CouponData(
         code: 'SUMMERTRIP',
-        discount: 'Giảm 100.000 đ',
+        discount: 'Giảm 100.000 ₫',
         description: 'Đơn đặt từ 2 khách trở lên cho Tour Hội An',
         validUntil: 'Hạn dùng: 30/11/2026',
         usage: 'Đã dùng 48 / 50 lượt',
@@ -447,12 +616,10 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton.extended(
+      bottomNavigationBar: _createBottomBar(
+        context,
+        tm,
         onPressed: () => context.push(AppRoutes.createCoupon),
-        icon: const Icon(Icons.add),
-        label: const Text('Tạo mã giảm giá'),
-        backgroundColor: tm.brandTeal,
-        foregroundColor: tm.textOnBrand,
       ),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -486,14 +653,14 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Mã khuyến mãi',
+                CouponVi.listTitle,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: tm.textPrimary,
                 ),
               ),
               Text(
-                '${coupons.length} mã giảm giá',
+                CouponVi.countSummary(coupons.length),
                 style: TextStyle(fontSize: 12, color: tm.textMuted),
               ),
             ],
@@ -537,7 +704,9 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
                           ),
                         ),
                         StatusBadge(
-                          label: c.isActive ? 'ĐANG ÁP DỤNG' : 'HẾT HẠN',
+                          label: c.isActive
+                              ? CouponVi.statusActive
+                              : CouponVi.statusExpired,
                           type: c.isActive
                               ? StatusBadgeType.success
                               : StatusBadgeType.neutral,
@@ -592,9 +761,9 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
     final digits = value.toStringAsFixed(0);
     final grouped = digits.replaceAllMapped(
       RegExp(r'(?<!^)(?=(\d{3})+$)'),
-      (_) => ',',
+      (_) => '.',
     );
-    return '$grouped đ';
+    return '$grouped ₫';
   }
 }
 

@@ -11,23 +11,27 @@ final class PoiSearchScope extends Equatable {
     this.longitude,
     this.radiusKm,
     this.excludeFoodAndDrink = false,
+    this.excludeAccommodation = false,
   });
 
   factory PoiSearchScope.fromLocation({
     DeviceLocation? near,
     int? radiusKm,
     bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
   }) => PoiSearchScope(
     latitude: near?.latitude,
     longitude: near?.longitude,
     radiusKm: near == null ? null : radiusKm ?? maxSearchRadiusKm,
     excludeFoodAndDrink: excludeFoodAndDrink,
+    excludeAccommodation: excludeAccommodation,
   );
 
   final double? latitude;
   final double? longitude;
   final int? radiusKm;
   final bool excludeFoodAndDrink;
+  final bool excludeAccommodation;
 
   @override
   List<Object?> get props => [
@@ -35,6 +39,7 @@ final class PoiSearchScope extends Equatable {
     longitude,
     radiusKm,
     excludeFoodAndDrink,
+    excludeAccommodation,
   ];
 }
 
