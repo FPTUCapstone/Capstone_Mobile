@@ -94,6 +94,12 @@ import 'package:trip_mate_mobile/features/notifications/data/repositories/in_app
 import 'package:trip_mate_mobile/features/notifications/domain/repositories/in_app_notification_realtime.dart';
 import 'package:trip_mate_mobile/features/notifications/domain/repositories/in_app_notification_repository.dart';
 import 'package:trip_mate_mobile/features/notifications/presentation/cubit/in_app_inbox_cubit.dart';
+import 'package:trip_mate_mobile/features/offline_sync/data/datasources/offline_sync_directory_source.dart';
+import 'package:trip_mate_mobile/features/offline_sync/data/datasources/offline_sync_local_data_source.dart';
+import 'package:trip_mate_mobile/features/offline_sync/data/repositories/offline_sync_queue_repository_impl.dart';
+import 'package:trip_mate_mobile/features/offline_sync/data/repositories/offline_sync_remote_repository_impl.dart';
+import 'package:trip_mate_mobile/features/offline_sync/domain/repositories/offline_sync_repository.dart';
+import 'package:trip_mate_mobile/features/offline_sync/presentation/cubit/offline_sync_cubit.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/data/repositories/demo_operator_bookings_repository.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/data/repositories/operator_bookings_repository_impl.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/domain/repositories/operator_bookings_repository.dart';
@@ -907,6 +913,48 @@ Future<void> configureDependencies({AppConfig? config}) async {
     )
     ..registerLazySingleton<WeatherAdvisorySessionStore>(
       WeatherAdvisorySessionStore.new,
+    )
+    // UC-70 Synchronize Offline Trip Data (mobile-only)
+    ..registerLazySingleton<OfflineSyncDirectorySource>(
+      OfflineSyncDirectorySource.new,
+    )
+    ..registerLazySingleton<OfflineSyncRemoteRepository>(
+      () => OfflineSyncRemoteRepositoryImpl(dioClient: serviceLocator()),
+    )
+    ..registerLazySingleton<OfflineSyncQueueRepository>(() {
+      final dirSource = serviceLocator<OfflineSyncDirectorySource>();
+      final identity = serviceLocator<OfflineAccessIdentity>();
+      final offlineTrips = serviceLocator<OfflineTripRepository>();
+      return OfflineSyncQueueRepositoryImpl(
+        local: () async {
+          final root = await dirSource.resolveRoot();
+          return OfflineSyncLocalDataSource(
+            root,
+            externalOfflineBytes: () async {
+              try {
+                final packages = await offlineTrips.list();
+                var sum = 0;
+                for (final pkg in packages) {
+                  sum += pkg.totalBytes;
+                }
+                return sum;
+              } catch (_) {
+                return 0;
+              }
+            },
+          );
+        },
+        ownerId: identity.currentOwnerId,
+        preferences: serviceLocator(),
+      );
+    })
+    ..registerLazySingleton<OfflineSyncCubit>(
+      () => OfflineSyncCubit(
+        queueRepository: serviceLocator(),
+        remoteRepository: serviceLocator(),
+        networkInfo: serviceLocator(),
+        renewSession: serviceLocator<DioClient>().renewCurrentSession,
+      ),
     )
     ..registerFactory<TravelGroupMembersCubit>(
       () => TravelGroupMembersCubit(repository: serviceLocator()),

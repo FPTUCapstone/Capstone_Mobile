@@ -80,6 +80,7 @@ abstract final class AppRoutes {
   static const tripAlertsPattern = '/traveler/trips/:itineraryId/alerts';
   static const offlinePackagePattern = '/traveler/trips/:itineraryId/offline';
   static const offlinePackages = '/traveler/offline-packages';
+  static const offlineSync = '/traveler/offline-sync';
   static const offlineItineraryPattern =
       '/traveler/trips/:itineraryId/offline/view';
   static const offlineMapPattern = '/traveler/trips/:itineraryId/offline/map';
@@ -297,6 +298,7 @@ abstract final class AppRouteNames {
   static const tripAlerts = 'trip-alerts';
   static const offlinePackage = 'offline-package';
   static const offlinePackages = 'offline-packages';
+  static const offlineSync = 'offline-sync';
   static const offlineItinerary = 'offline-itinerary';
   static const offlineMap = 'offline-map';
   static const tripHistory = 'trip-history';
