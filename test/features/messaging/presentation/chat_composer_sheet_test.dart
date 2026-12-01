@@ -26,7 +26,26 @@ void main() {
       ),
     );
     await tester.enterText(find.byKey(const Key('chat_tool_title')), 'Lunch');
-    await tester.enterText(find.byKey(const Key('chat_expense_amount')), '-1');
+    await tester.enterText(find.byKey(const Key('chat_expense_amount')), 'abc');
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('chat_expense_amount')))
+          .controller!
+          .text,
+      isEmpty,
+    );
+    await tester.enterText(
+      find.byKey(const Key('chat_expense_account')),
+      'abc123',
+    );
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('chat_expense_account')))
+          .controller!
+          .text,
+      '123',
+    );
+    await tester.enterText(find.byKey(const Key('chat_expense_amount')), '0');
     await tester.ensureVisible(find.byKey(const Key('chat_tool_save')));
     await tester.tap(find.byKey(const Key('chat_tool_save')));
     await tester.pump();

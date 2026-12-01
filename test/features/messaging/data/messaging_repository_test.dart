@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/app/config/app_config.dart';
@@ -10,6 +11,7 @@ import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
 import 'package:trip_mate_mobile/features/messaging/data/datasources/messaging_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/messaging/data/repositories/messaging_repository_impl.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
+
 import 'chat_dto_test.dart' show groupMessage;
 
 void main() {
@@ -90,7 +92,7 @@ void main() {
       expect(patched.groupState!.pollVoteCounts, {0: 1});
       expect(patched.groupState!.myPollVoteOption, isNull);
       expect(original.groupState!.myPollVoteOption, 0);
-      expect(adapter.request!.data, {'optionIndex': -1});
+      expect(adapter.request!.data, {'optionIndex': -1, 'expectedRevision': 0});
       expect(adapter.calls, 2);
     },
   );

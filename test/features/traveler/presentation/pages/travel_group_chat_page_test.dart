@@ -112,7 +112,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const Key('chat_tools_button')));
+        await tester.tap(find.byKey(const Key('fixed_chat_tools_button')));
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('tool_create_poll')), findsOneWidget);
@@ -131,7 +131,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const Key('chat_tools_button')));
+        await tester.tap(find.byKey(const Key('fixed_chat_tools_button')));
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('tool_create_broadcast')), findsOneWidget);
@@ -312,4 +312,45 @@ class _FakeMessagingRepository implements MessagingRepository {
     int? optionIndex,
     bool? isPaid,
   }) async => message;
+  @override
+  Future<ChatThread> createChatGroup({
+    required String name,
+    required List<int> memberUserIds,
+    required String clientRequestId,
+  }) => throw UnimplementedError(
+    'This fixture does not create independent groups.',
+  );
+  @override
+  Future<ChatThread> renameChatGroup({
+    required int groupId,
+    required String name,
+  }) => throw UnimplementedError();
+  @override
+  Future<void> kickChatGroupMember({
+    required int groupId,
+    required int memberUserId,
+  }) => throw UnimplementedError();
+  @override
+  Future<void> dissolveChatGroup({required int groupId}) =>
+      throw UnimplementedError();
+  @override
+  Future<ChatGroupLeaveResult> leaveChatGroup({
+    required int groupId,
+    required String idempotencyKey,
+    int? replacementHostUserId,
+  }) => throw UnimplementedError();
+  @override
+  Future<ChatMessage> edit({
+    required ChatMessage message,
+    required String content,
+    required ChatMetadata metadata,
+    required String clientRequestId,
+  }) => throw UnimplementedError('This fixture does not edit cards.');
+  @override
+  Future<List<ChatPollVoter>> voters(ChatMessage message) async => const [];
+  @override
+  Future<ChatPage<ChatMessage>> important(
+    ChatThreadRef thread, {
+    int? beforeMessageId,
+  }) async => ChatPage(items: const [], nextBeforeId: null);
 }

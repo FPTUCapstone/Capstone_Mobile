@@ -67,12 +67,27 @@ class MessagingUseCases {
     if (!isChatNonce(clientMessageId)) {
       throw const ValidationFailure('Mã tin nhắn hợp lệ là bắt buộc.');
     }
-    if (thread.kind == ChatKind.direct &&
+    if (thread.kind != ChatKind.group &&
         (type != ChatMessageType.text || metadata != null)) {
       throw const ValidationFailure(
         'Trò chuyện riêng tư chỉ hỗ trợ tin nhắn văn bản.',
       );
     }
+    await _validateTool(thread, type, metadata);
+    return repository.send(
+      thread: thread.ref,
+      content: text,
+      clientMessageId: clientMessageId,
+      type: type,
+      metadata: metadata,
+    );
+  }
+
+  Future<void> _validateTool(
+    ChatThread thread,
+    ChatMessageType type,
+    ChatMetadata? metadata,
+  ) async {
     if (type == ChatMessageType.poll &&
         (metadata == null ||
             metadata.pollOptions.length < 2 ||
@@ -115,12 +130,73 @@ class MessagingUseCases {
         );
       }
     }
-    return repository.send(
-      thread: thread.ref,
+  }
+
+  Future<List<ChatPollVoter>> voters(ChatMessage message) async {
+    _thread(message.thread);
+    _id(message.id);
+    if (message.thread.kind != ChatKind.group ||
+        message.type != ChatMessageType.poll) {
+      throw const ValidationFailure('Choose a travel group poll.');
+    }
+    return repository.voters(message);
+  }
+
+  Future<ChatMessage> edit({
+    required ChatThread thread,
+    required ChatMessage message,
+    required int currentUserId,
+    required String content,
+    required ChatMetadata metadata,
+    required String clientRequestId,
+  }) async {
+    _writable(thread);
+    _id(message.id);
+    final text = content.trim();
+    if (thread.kind != ChatKind.group ||
+        message.thread != thread.ref ||
+        message.senderUserId != currentUserId ||
+        currentUserId <= 0 ||
+        ![
+          ChatMessageType.poll,
+          ChatMessageType.broadcast,
+          ChatMessageType.splitBill,
+        ].contains(message.type) ||
+        text.isEmpty ||
+        text.length > 4000 ||
+        !isChatNonce(clientRequestId)) {
+      throw const ValidationFailure(
+        'Only the creator can edit this group card.',
+      );
+    }
+    await _validateTool(thread, message.type, metadata);
+    if (message.type == ChatMessageType.broadcast &&
+        (message.groupState?.readByCount ?? 0) > 0) {
+      throw const ConflictFailure(
+        'Acknowledged announcements cannot be edited.',
+      );
+    }
+    if (message.type == ChatMessageType.poll &&
+        (message.groupState?.pollVoteCounts.values.any((count) => count > 0) ??
+            false)) {
+      final before = message.metadata?.pollOptions ?? const <String>[];
+      if (text != message.content ||
+          metadata.title != message.metadata?.title ||
+          metadata.pollOptions.length < before.length ||
+          List.generate(
+            before.length,
+            (i) => i,
+          ).any((i) => metadata.pollOptions[i] != before[i])) {
+        throw const ConflictFailure(
+          'Only new options may be appended after voting begins.',
+        );
+      }
+    }
+    return repository.edit(
+      message: message,
       content: text,
-      clientMessageId: clientMessageId,
-      type: type,
       metadata: metadata,
+      clientRequestId: clientRequestId,
     );
   }
 
@@ -130,14 +206,151 @@ class MessagingUseCases {
     await repository.markRead(thread, throughMessageId);
   }
 
+  Future<ChatThread> createChatGroup({
+    required String name,
+    required Iterable<int> memberUserIds,
+    required int currentUserId,
+    required String clientRequestId,
+  }) async {
+    if (currentUserId <= 0) throw const AuthenticationFailure();
+    final ids = memberUserIds.toSet()..remove(currentUserId);
+    final title = name.trim();
+    if (title.isEmpty ||
+        title.length > 100 ||
+        ids.length < 2 ||
+        ids.length > 49 ||
+        ids.any((id) => id <= 0) ||
+        !isChatNonce(clientRequestId)) {
+      throw const ValidationFailure(
+        'Enter a group name and choose 2 to 49 other people.',
+      );
+    }
+    return repository.createChatGroup(
+      name: title,
+      memberUserIds: ids.toList()..sort(),
+      clientRequestId: clientRequestId,
+    );
+  }
+
+  Future<ChatThread> renameChatGroup({
+    required ChatThread thread,
+    required int currentUserId,
+    required String name,
+  }) async {
+    _writable(thread);
+    if (currentUserId <= 0) throw const AuthenticationFailure();
+    if (thread.kind != ChatKind.chatGroup) {
+      throw const ValidationFailure('Choose an independent chat group.');
+    }
+    if (thread.hostUserId != currentUserId) {
+      throw const PermissionFailure(
+        'Only the group host can rename this group.',
+      );
+    }
+    final title = name.trim();
+    if (title.isEmpty || title.length > 100) {
+      throw const ValidationFailure(
+        'Enter a group name of 1 to 100 characters.',
+      );
+    }
+    return repository.renameChatGroup(groupId: thread.id, name: title);
+  }
+
+  Future<void> kickChatGroupMember({
+    required ChatThread thread,
+    required int currentUserId,
+    required int memberUserId,
+  }) async {
+    _writable(thread);
+    if (currentUserId <= 0) throw const AuthenticationFailure();
+    _id(memberUserId);
+    if (thread.kind != ChatKind.chatGroup) {
+      throw const ValidationFailure('Choose an independent chat group.');
+    }
+    if (thread.hostUserId != currentUserId) {
+      throw const PermissionFailure('Only the group host can remove members.');
+    }
+    if (memberUserId == currentUserId || memberUserId == thread.hostUserId) {
+      throw const ValidationFailure('The group host cannot be removed.');
+    }
+    await repository.kickChatGroupMember(
+      groupId: thread.id,
+      memberUserId: memberUserId,
+    );
+  }
+
+  Future<void> dissolveChatGroup({
+    required ChatThread thread,
+    required int currentUserId,
+  }) async {
+    _writable(thread);
+    if (currentUserId <= 0) throw const AuthenticationFailure();
+    if (thread.kind != ChatKind.chatGroup) {
+      throw const ValidationFailure('Choose an independent chat group.');
+    }
+    if (thread.hostUserId != currentUserId) {
+      throw const PermissionFailure(
+        'Only the group host can dissolve this group.',
+      );
+    }
+    await repository.dissolveChatGroup(groupId: thread.id);
+  }
+
+  Future<ChatGroupLeaveResult> leaveChatGroup({
+    required ChatThread thread,
+    required int currentUserId,
+    required String idempotencyKey,
+    int? replacementHostUserId,
+  }) async {
+    _writable(thread);
+    if (currentUserId <= 0) throw const AuthenticationFailure();
+    if (thread.kind != ChatKind.chatGroup) {
+      throw const ValidationFailure('Choose an independent chat group.');
+    }
+    if (!isChatNonce(idempotencyKey)) {
+      throw const ValidationFailure('A valid idempotency key is required.');
+    }
+    final isHost = thread.hostUserId == currentUserId;
+    if (isHost) {
+      if (replacementHostUserId == null ||
+          replacementHostUserId <= 0 ||
+          replacementHostUserId == currentUserId) {
+        throw const ValidationFailure(
+          'Select an eligible member as the new host before leaving.',
+        );
+      }
+    } else if (replacementHostUserId != null) {
+      throw const ValidationFailure(
+        'Only the group host can transfer host privileges.',
+      );
+    }
+    return repository.leaveChatGroup(
+      groupId: thread.id,
+      idempotencyKey: idempotencyKey,
+      replacementHostUserId: replacementHostUserId,
+    );
+  }
+
   Future<List<ChatMember>> members(ChatThreadRef thread) async {
     _thread(thread);
-    if (thread.kind != ChatKind.group) {
+    if (thread.kind == ChatKind.direct) {
       throw const ValidationFailure(
         'Danh sách thành viên chỉ khả dụng cho trò chuyện nhóm.',
       );
     }
     return repository.members(thread);
+  }
+
+  Future<ChatPage<ChatMessage>> important(
+    ChatThreadRef thread, {
+    int? beforeMessageId,
+  }) async {
+    _thread(thread);
+    _cursor(beforeMessageId);
+    if (thread.kind != ChatKind.group) {
+      throw const ValidationFailure('Choose a travel group.');
+    }
+    return repository.important(thread, beforeMessageId: beforeMessageId);
   }
 
   Future<ChatMessage> interact({

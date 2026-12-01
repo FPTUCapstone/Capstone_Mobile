@@ -118,6 +118,48 @@ class _IdleRealtime implements ChatRealtime {
 }
 
 class _WorkflowRepository implements MessagingRepository {
+  @override
+  Future<ChatThread> createChatGroup({
+    required String name,
+    required List<int> memberUserIds,
+    required String clientRequestId,
+  }) => throw UnimplementedError(
+    'This fixture does not create independent groups.',
+  );
+  @override
+  Future<ChatThread> renameChatGroup({
+    required int groupId,
+    required String name,
+  }) => throw UnimplementedError();
+  @override
+  Future<void> kickChatGroupMember({
+    required int groupId,
+    required int memberUserId,
+  }) => throw UnimplementedError();
+  @override
+  Future<void> dissolveChatGroup({required int groupId}) =>
+      throw UnimplementedError();
+  @override
+  Future<ChatGroupLeaveResult> leaveChatGroup({
+    required int groupId,
+    required String idempotencyKey,
+    int? replacementHostUserId,
+  }) => throw UnimplementedError();
+  @override
+  Future<ChatMessage> edit({
+    required ChatMessage message,
+    required String content,
+    required ChatMetadata metadata,
+    required String clientRequestId,
+  }) => throw UnimplementedError('This fixture does not edit cards.');
+  @override
+  Future<List<ChatPollVoter>> voters(ChatMessage message) async => const [];
+  @override
+  Future<ChatPage<ChatMessage>> important(
+    ChatThreadRef thread, {
+    int? beforeMessageId,
+  }) async => ChatPage(items: const [], nextBeforeId: null);
+
   static const _groupRef = ChatThreadRef(kind: ChatKind.group, id: 10);
   static const _directRef = ChatThreadRef(kind: ChatKind.direct, id: 77);
 

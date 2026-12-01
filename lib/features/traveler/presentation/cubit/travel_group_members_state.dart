@@ -20,13 +20,18 @@ final class TravelGroupMembersLoading extends TravelGroupMembersState {
 }
 
 final class TravelGroupMembersSuccess extends TravelGroupMembersState {
-  const TravelGroupMembersSuccess(this.members, {this.removedMemberName});
+  const TravelGroupMembersSuccess(
+    this.members, {
+    this.removedMemberName,
+    this.renamedNotice,
+  });
 
   final TravelGroupMembers members;
   final String? removedMemberName;
+  final String? renamedNotice;
 
   @override
-  List<Object?> get props => [members, removedMemberName];
+  List<Object?> get props => [members, removedMemberName, renamedNotice];
 }
 
 final class TravelGroupMembersRemoving extends TravelGroupMembersState {
