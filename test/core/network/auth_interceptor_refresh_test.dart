@@ -399,6 +399,90 @@ void main() {
       expect(invalidated, 0);
     },
   );
+
+  test(
+    'transient 503 during refresh does not invalidate the session',
+    () async {
+      auth.handler = (_) => (503, {'title': 'Service Unavailable'});
+
+      await expectLater(
+        dio.get<dynamic>('/api/v1/operator/coupons/eligible-tours'),
+        throwsA(
+          isA<DioException>().having(
+            (error) => error.response?.statusCode,
+            'status',
+            503,
+          ),
+        ),
+      );
+
+      expect(auth.requests, hasLength(1));
+      expect(invalidated, 0);
+      expect(storage.values[AppConstants.accessTokenKey], 'expired-access');
+      expect(storage.values[AppConstants.refreshTokenKey], 'refresh-1');
+    },
+  );
+
+  test(
+    'network timeout during refresh does not invalidate the session',
+    () async {
+      auth.handler = (options) => throw DioException.connectionTimeout(
+        timeout: const Duration(seconds: 10),
+        requestOptions: options,
+      );
+
+      await expectLater(
+        dio.post<dynamic>('/api/v1/operator/coupons', data: {'code': 'TRIP10'}),
+        throwsA(
+          isA<DioException>().having(
+            (error) => error.type,
+            'type',
+            DioExceptionType.connectionTimeout,
+          ),
+        ),
+      );
+
+      expect(auth.requests, hasLength(1));
+      expect(invalidated, 0);
+      expect(storage.values[AppConstants.refreshTokenKey], 'refresh-1');
+    },
+  );
+
+  test(
+    'late 401 after another request already renewed the token replays without a second refresh',
+    () async {
+      final secondArrived = Completer<void>();
+      final releaseSecond = Completer<void>();
+      var callCount = 0;
+      api.handler = (options) async {
+        callCount++;
+        if (options.headers['Authorization'] == 'Bearer fresh-access') {
+          return (200, {'ok': true});
+        }
+        if (callCount == 2) {
+          secondArrived.complete();
+          await releaseSecond.future;
+        }
+        return (401, {'errorCode': 'Unauthorized'});
+      };
+
+      final first = dio.get<dynamic>('/api/v1/operator/coupons/eligible-tours');
+      final second = dio.post<dynamic>(
+        '/api/v1/operator/coupons',
+        data: {'code': 'TRIP10'},
+      );
+      await secondArrived.future;
+      final firstResponse = await first;
+      expect(firstResponse.statusCode, 200);
+      expect(auth.requests, hasLength(1));
+
+      releaseSecond.complete();
+      final secondResponse = await second;
+      expect(secondResponse.statusCode, 200);
+      expect(auth.requests, hasLength(1));
+      expect(invalidated, 0);
+    },
+  );
 }
 
 final class _PausedPushCleanup implements PushDeviceLifecycle {

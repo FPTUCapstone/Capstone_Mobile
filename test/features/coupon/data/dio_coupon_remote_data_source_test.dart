@@ -51,6 +51,50 @@ void main() {
     dataSource = DioCouponRemoteDataSource(client);
   });
 
+  test(
+    'creates a coupon with POST /api/v1/operator/coupons including required name',
+    () async {
+      final adapter = _Adapter(
+        jsonEncode({'couponId': 99, 'code': 'SUMMER15'}),
+      );
+      client.dio.httpClientAdapter = adapter;
+
+      final code = await dataSource.createCoupon(
+        CouponDraft(
+          code: '  summer15  ',
+          name: '  Ưu đãi mùa hè 15%  ',
+          discountType: CouponDiscountType.percentage,
+          discountValue: 15,
+          maxDiscountAmount: 200000,
+          minOrderAmount: 500000,
+          usageLimit: 50,
+          usageLimitPerUser: 2,
+          validFromUtc: DateTime.utc(2026, 12, 1),
+          validToUtc: DateTime.utc(2026, 12, 31, 23, 59),
+          applicableTourIds: const [1, 2],
+        ),
+      );
+
+      final req = adapter.requests.single;
+      expect(req.method, 'POST');
+      expect(req.path, '/api/v1/operator/coupons');
+      expect(req.data, {
+        'code': 'SUMMER15',
+        'name': 'Ưu đãi mùa hè 15%',
+        'discountType': 'Percentage',
+        'discountValue': 15,
+        'maxDiscountAmount': 200000,
+        'minOrderAmount': 500000,
+        'usageLimit': 50,
+        'usageLimitPerUser': 2,
+        'validFromUtc': '2026-12-01T00:00:00.000Z',
+        'validToUtc': '2026-12-31T23:59:00.000Z',
+        'applicableTourIds': [1, 2],
+      });
+      expect(code, 'SUMMER15');
+    },
+  );
+
   test('lists owned coupons from GET /api/v1/operator/coupons', () async {
     final adapter = _Adapter(jsonEncode([sampleCouponJson()]));
     client.dio.httpClientAdapter = adapter;

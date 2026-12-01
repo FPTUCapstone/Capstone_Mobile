@@ -5,8 +5,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/features/coupon/domain/entities/coupon_draft.dart';
+import 'package:trip_mate_mobile/features/coupon/domain/entities/operator_coupon.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/create_coupon_cubit.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/create_coupon_state.dart';
+import 'package:trip_mate_mobile/features/coupon/resources/coupon_vi.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_coastal_app_bar.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_section_card.dart';
 
@@ -21,6 +23,7 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
   static const _maximumMoneyAmount = 9999999999.99;
   final _formKey = GlobalKey<FormState>();
   final _code = TextEditingController();
+  final _name = TextEditingController();
   final _discount = TextEditingController();
   final _cap = TextEditingController();
   final _minimumOrder = TextEditingController(text: '0');
@@ -45,6 +48,7 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
   @override
   void dispose() {
     _code.dispose();
+    _name.dispose();
     _discount.dispose();
     _cap.dispose();
     _minimumOrder.dispose();
@@ -137,11 +141,9 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
   void _submit() {
     final validForm = _formKey.currentState!.validate();
     if (!validForm) return;
-    if (_endsAt.compareTo(_startsAt) <= 0) {
+    if (_endsAt.compareTo(_startsAt) <= 0 || !_endsAt.isAfter(DateTime.now())) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Thời gian kết thúc phải sau thời gian bắt đầu.'),
-        ),
+        const SnackBar(content: Text(CouponVi.errorInvalidDateRange)),
       );
       return;
     }
@@ -169,6 +171,7 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
     context.read<CreateCouponCubit>().create(
       CouponDraft(
         code: _code.text,
+        name: _name.text.trim(),
         discountType: _discountType,
         discountValue: _number(_discount)!,
         maxDiscountAmount: _discountType == CouponDiscountType.percentage
@@ -188,6 +191,7 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
     final now = DateTime.now();
     setState(() {
       _code.clear();
+      _name.clear();
       _discount.clear();
       _cap.clear();
       _minimumOrder.text = '0';
@@ -303,6 +307,28 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     const Text('Khách hàng sẽ nhập mã này khi thanh toán.'),
+                    const SizedBox(height: AppSpacing.md),
+                    TextFormField(
+                      key: const Key('create_coupon_name_field'),
+                      controller: _name,
+                      maxLength: couponNameMaxLength,
+                      decoration: const InputDecoration(
+                        labelText: CouponVi.fieldCampaignName,
+                        hintText: 'VD: Ưu đãi mùa lễ hội 15%',
+                        errorMaxLines: 2,
+                      ),
+                      validator: (value) {
+                        final trimmed = value?.trim() ?? '';
+                        if (trimmed.isEmpty) return CouponVi.errorNameRequired;
+                        if (trimmed.length > couponNameMaxLength) {
+                          return CouponVi.errorNameMaxLength(
+                            couponNameMaxLength,
+                          );
+                        }
+                        return null;
+                      },
+                      onChanged: (_) => setState(() {}),
+                    ),
                   ]),
                   _section(context, 'Mức giảm giá', Icons.percent_rounded, [
                     SegmentedButton<CouponDiscountType>(
