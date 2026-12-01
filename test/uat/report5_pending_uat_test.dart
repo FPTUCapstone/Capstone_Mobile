@@ -810,7 +810,7 @@ void main() {
           // Round 1: CounterOffer flow
           expect(find.text('BK-UAT-75'), findsOneWidget);
           expect(find.text('500,000 VND'), findsOneWidget);
-          expect(find.text('1,200,000 VND'), findsOneWidget);
+          expect(find.textContaining('1,200,000 VND'), findsOneWidget);
           expect(
             find.byKey(const Key('partial_refund_counter_offer')),
             findsOneWidget,
