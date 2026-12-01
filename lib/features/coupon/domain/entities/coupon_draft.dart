@@ -3,6 +3,7 @@ enum CouponDiscountType { percentage, flat }
 final class CouponDraft {
   const CouponDraft({
     required this.code,
+    required this.name,
     required this.discountType,
     required this.discountValue,
     this.maxDiscountAmount,
@@ -15,6 +16,7 @@ final class CouponDraft {
   });
 
   final String code;
+  final String name;
   final CouponDiscountType discountType;
   final num discountValue;
   final num? maxDiscountAmount;
@@ -27,6 +29,7 @@ final class CouponDraft {
 
   Map<String, Object?> toJson() => {
     'code': code.trim().toUpperCase(),
+    'name': name.trim(),
     'discountType': discountType == CouponDiscountType.percentage
         ? 'Percentage'
         : 'Flat',

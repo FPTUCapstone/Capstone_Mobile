@@ -420,6 +420,7 @@ void main() {
     () {
       final draft = CouponDraft(
         code: 'DUP10',
+        name: 'Ưu đãi trùng mã',
         discountType: CouponDiscountType.percentage,
         discountValue: 10,
         maxDiscountAmount: 100000,
