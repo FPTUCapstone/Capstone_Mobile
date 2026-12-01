@@ -213,7 +213,7 @@ void main() {
   });
 
   test(
-    'appends the next POI page without replacing the current results',
+    'appends the next POI page and keeps the accommodation filter',
     () async {
       final repository = _PagedPoiRepository();
       final cubit = PoiSearchCubit(
@@ -221,10 +221,12 @@ void main() {
         repository: repository,
       );
 
-      await cubit.search(query: 'Da Nang');
+      await cubit.search(query: 'Da Nang', excludeAccommodation: true);
       await cubit.loadMore();
 
       expect(repository.pages, [1, 2]);
+      expect(repository.excludeAccommodationByPage, [true, true]);
+      expect(cubit.state.scope?.excludeAccommodation, isTrue);
       expect(cubit.state.results.map((poi) => poi.id), [1, 2]);
       expect(cubit.state.totalCount, 2);
       await cubit.close();
@@ -292,6 +294,7 @@ final class _PoiRepository implements PointOfInterestRepository {
     int page = 1,
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
   }) async {
     lastRadiusKm = radiusKm;
     lastExcludeFoodAndDrink = excludeFoodAndDrink;
@@ -324,6 +327,7 @@ final class _ControlledPoiRepository implements PointOfInterestRepository {
     int page = 1,
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
   }) => (_completers[query ?? ''] ??= Completer<SelectablePoiSearchResult>())
       .future;
 
@@ -336,6 +340,7 @@ final class _ControlledPoiRepository implements PointOfInterestRepository {
 
 final class _PagedPoiRepository implements PointOfInterestRepository {
   final pages = <int>[];
+  final excludeAccommodationByPage = <bool>[];
 
   @override
   Future<SelectablePoiSearchResult> search({
@@ -346,8 +351,10 @@ final class _PagedPoiRepository implements PointOfInterestRepository {
     int page = 1,
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
   }) async {
     pages.add(page);
+    excludeAccommodationByPage.add(excludeAccommodation);
     return SelectablePoiSearchResult(
       items: [
         SelectablePoi(

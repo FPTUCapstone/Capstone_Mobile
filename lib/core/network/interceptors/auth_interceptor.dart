@@ -23,12 +23,12 @@ final class AuthInterceptor extends Interceptor {
   final Future<Response<dynamic>> Function(RequestOptions options)? _retry;
 
   /// One refresh serves every request that failed with the same expired token.
-  final _pendingRefresh = <String, Future<String?>>{};
+  final _pendingRefresh = <String, Future<_RefreshResult>>{};
 
   /// Uses the same single-flight renewal and session identity checks as a 401.
   Future<bool> renewCurrentSession() async {
     final session = await _readSession();
-    return await _refreshAccessToken(session) != null;
+    return await _refreshAccessToken(session) is _RefreshRenewed;
   }
 
   /// Most endpoints under this prefix (login, register, refresh, password
@@ -142,15 +142,20 @@ final class AuthInterceptor extends Interceptor {
 
     final retry = _retry;
     if (retry != null && options.extra[_retriedKey] != true) {
-      final accessToken = await _refreshAccessToken(session);
-      if (!await _isCurrent(session) ||
-          options.cancelToken?.isCancelled == true) {
+      final current = await _readCurrentMatchingSession(session);
+      if (current == null || options.cancelToken?.isCancelled == true) {
         handler.next(err);
         return;
       }
-      if (accessToken != null) {
+      final alreadyRenewedToken = current.accessToken;
+      if (alreadyRenewedToken != null &&
+          alreadyRenewedToken.isNotEmpty &&
+          alreadyRenewedToken != session.accessToken) {
         final renewed = options.copyWith(
-          headers: {...options.headers, 'Authorization': 'Bearer $accessToken'},
+          headers: {
+            ...options.headers,
+            'Authorization': 'Bearer $alreadyRenewedToken',
+          },
           extra: {...options.extra, _retriedKey: true},
         );
         try {
@@ -160,6 +165,37 @@ final class AuthInterceptor extends Interceptor {
           handler.next(retryError);
         }
         return;
+      }
+      final refreshResult = await _refreshAccessToken(session);
+      if (!await _isCurrent(session) ||
+          options.cancelToken?.isCancelled == true) {
+        handler.next(err);
+        return;
+      }
+      switch (refreshResult) {
+        case _RefreshRenewed(:final accessToken):
+          final renewed = options.copyWith(
+            headers: {
+              ...options.headers,
+              'Authorization': 'Bearer $accessToken',
+            },
+            extra: {...options.extra, _retriedKey: true},
+          );
+          try {
+            handler.resolve(await retry(renewed));
+          } on DioException catch (retryError) {
+            // A second 401 already invalidated the session on its own pass.
+            handler.next(retryError);
+          }
+          return;
+        case _RefreshTransientFailure(:final error):
+          // A transient network/timeout/5xx failure during refresh must not
+          // invalidate a valid session or force logout; surface the transient
+          // error so the caller can retry safely.
+          handler.next(error.copyWith(requestOptions: options));
+          return;
+        case _RefreshRejected():
+          break;
       }
     }
 
@@ -182,19 +218,27 @@ final class AuthInterceptor extends Interceptor {
     await _secureStorage.read(AppConstants.refreshTokenKey),
   );
 
-  Future<bool> _isCurrent(_RequestSession session) async {
+  Future<_RequestSession?> _readCurrentMatchingSession(
+    _RequestSession session,
+  ) async {
     try {
-      return await _secureStorage.withSessionLock(
-        () async => session.matches(await _readSession()),
-      );
+      return await _secureStorage.withSessionLock(() async {
+        final current = await _readSession();
+        return session.matches(current) ? current : null;
+      });
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
-  Future<String?> _refreshAccessToken(_RequestSession session) {
+  Future<bool> _isCurrent(_RequestSession session) async =>
+      await _readCurrentMatchingSession(session) != null;
+
+  Future<_RefreshResult> _refreshAccessToken(_RequestSession session) {
     final refreshToken = session.refreshToken;
-    if (refreshToken == null || refreshToken.isEmpty) return Future.value(null);
+    if (refreshToken == null || refreshToken.isEmpty) {
+      return Future.value(const _RefreshRejected());
+    }
     return _pendingRefresh.putIfAbsent(
       refreshToken,
       () => _requestAccessToken(session).whenComplete(() {
@@ -203,11 +247,11 @@ final class AuthInterceptor extends Interceptor {
     );
   }
 
-  Future<String?> _requestAccessToken(_RequestSession session) async {
+  Future<_RefreshResult> _requestAccessToken(_RequestSession session) async {
     final client = _refreshClient;
     final refreshToken = session.refreshToken;
     if (client == null || refreshToken == null || refreshToken.isEmpty) {
-      return null;
+      return const _RefreshRejected();
     }
     try {
       final response = await client.post<Map<String, dynamic>>(
@@ -218,8 +262,10 @@ final class AuthInterceptor extends Interceptor {
       final accessToken = data is Map<String, dynamic>
           ? data['accessToken']
           : null;
-      if (accessToken is! String || accessToken.isEmpty) return null;
-      return await _secureStorage.withSessionLock(() async {
+      if (accessToken is! String || accessToken.isEmpty) {
+        return const _RefreshRejected();
+      }
+      final persisted = await _secureStorage.withSessionLock(() async {
         if (!session.matches(await _readSession())) return null;
         if (data is Map<String, dynamic> &&
             (data['role'] == 'TourOperator' || data['role'] == 2)) {
@@ -250,11 +296,42 @@ final class AuthInterceptor extends Interceptor {
         await _secureStorage.write(AppConstants.accessTokenKey, accessToken);
         return accessToken;
       });
+      return persisted == null
+          ? const _RefreshRejected()
+          : _RefreshRenewed(persisted);
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      // Only explicit auth rejection (401/403) proves the refresh session is
+      // expired, revoked, or ineligible. Network/timeout/5xx/429 failures are
+      // transient and must not force logout.
+      if (status == 401 || status == 403) {
+        return const _RefreshRejected();
+      }
+      return _RefreshTransientFailure(error);
     } catch (_) {
-      // An expired, revoked or unreachable refresh ends the session normally.
-      return null;
+      return const _RefreshRejected();
     }
   }
+}
+
+sealed class _RefreshResult {
+  const _RefreshResult();
+}
+
+final class _RefreshRenewed extends _RefreshResult {
+  const _RefreshRenewed(this.accessToken);
+
+  final String accessToken;
+}
+
+final class _RefreshRejected extends _RefreshResult {
+  const _RefreshRejected();
+}
+
+final class _RefreshTransientFailure extends _RefreshResult {
+  const _RefreshTransientFailure(this.error);
+
+  final DioException error;
 }
 
 /// Kept as an opaque object so request logging cannot stringify credentials.

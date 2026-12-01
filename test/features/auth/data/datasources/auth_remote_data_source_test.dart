@@ -403,6 +403,21 @@ void main() {
       );
     });
 
+    test(
+      'temporarily locked account (BR-11 423) maps to the 15-minute lockout message',
+      () async {
+        await expectSignInFailure(
+          RecordingHttpClientAdapter(
+            statusCode: 423,
+            body:
+                '{"errorCode":"auth.login_temporarily_locked","title":"Too many failed sign-in attempts. Try again in 15 minutes."}',
+          ),
+          423,
+          'Quá nhiều lần đăng nhập thất bại. Tài khoản của bạn tạm thời bị khóa trong 15 phút. Vui lòng thử lại sau.',
+        );
+      },
+    );
+
     test('inactive account maps to the support-oriented message', () async {
       await expectSignInFailure(
         RecordingHttpClientAdapter(

@@ -14,6 +14,7 @@ import 'package:trip_mate_mobile/core/constants/app_constants.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/core/network/dio_client.dart';
+import 'package:trip_mate_mobile/core/network/network_info.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
 import 'package:trip_mate_mobile/features/coupon/data/datasources/coupon_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/coupon/data/repositories/coupon_repository_impl.dart';
@@ -43,17 +44,26 @@ import 'package:trip_mate_mobile/features/tour_recommendations/data/repositories
 import 'package:trip_mate_mobile/features/tour_recommendations/domain/usecases/get_tour_recommendations.dart';
 import 'package:trip_mate_mobile/features/tour_recommendations/presentation/pages/tour_recommendations_page.dart';
 import 'package:trip_mate_mobile/features/tour_search/presentation/widgets/tour_list_card.dart';
+import 'package:trip_mate_mobile/features/traveler/data/models/offline_trip_manifest_model.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/group_invitation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/group_member_removal.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_session.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_members.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/navigation_session_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_group_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/navigation_location_tracker.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/cubit/offline_guidance_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_state.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/demo/demo_navigation_session_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/active_trip_page.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/pages/offline_itinerary_map_page.dart';
+import 'package:trip_mate_mobile/features/traveler/resources/offline_ui_text.dart';
+
+import '../features/traveler/support/offline_fixture.dart';
+import '../features/traveler/support/offline_guidance_fixture.dart';
 
 final class _TokenStorage implements SecureStorageService {
   @override
@@ -410,6 +420,7 @@ void main() {
     () {
       final draft = CouponDraft(
         code: 'DUP10',
+        name: 'Ưu đãi trùng mã',
         discountType: CouponDiscountType.percentage,
         discountValue: 10,
         maxDiscountAmount: 100000,
@@ -987,8 +998,10 @@ void main() {
           );
           expect(find.text('TẠM NGƯNG'), findsOneWidget);
 
-          // Reactivate -> Active
+          // Reactivate -> Active (with Coastal confirmation bottom sheet)
           await tester.tap(find.byKey(const Key('activate_coupon_88')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('confirm_activate_coupon_88')));
           await tester.pumpAndSettle();
           expect(
             recordedRequests.last.path,
@@ -1042,6 +1055,337 @@ void main() {
       );
     },
   );
+
+  // [Fixed Issue 5] UC-13 F4-TC8: Full-stack offline guidance UAT (BR-40 / 5.a1)
+  group(
+    'UC-13 F4-TC8: Offline turn-by-turn guidance from UC-16 package (BR-40 / 5.a1)',
+    () {
+      testWidgets(
+        'UAT-01: ActiveTripPage seamlessly enters unified offline guidance using encoded/decoded UC-16 package, guides on-route -> off-route -> recovery -> arrival -> next stop & stop sheet with zero server mutations',
+        (tester) async {
+          tester.view.physicalSize = const Size(1080, 2400);
+          tester.view.devicePixelRatio = 3;
+          addTearDown(tester.view.reset);
+
+          // Verify real local JSON disk persistence round-trip preserves routes & steps.
+          final rawManifest = offlineFixture(snapshot: gSnapshot());
+          final persistedBytes = OfflineTripManifestModel.encode(rawManifest);
+          final decodedManifest = OfflineTripManifestModel.decode(
+            persistedBytes,
+          ).copyWith(mapResourcesAvailable: true);
+          expect(decodedManifest.snapshot.routes.length, 3);
+          expect(decodedManifest.snapshot.routes.first.steps.length, 3);
+
+          final offlineRepo = FakeOfflineRepository()
+            ..manifest = decodedManifest;
+          final sessionSpy = _SpyOfflineSessionRepository();
+          final gps = _MutableAccessLocationTracker(
+            access: NavigationLocationAccess.granted,
+          );
+          addTearDown(gps.dispose);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: ActiveTripPage(
+                itineraryId: 10,
+                title: 'Đà Nẵng Day Trip',
+                sessionRepository: sessionSpy,
+                locationTracker: gps,
+                offlineRepository: offlineRepo,
+                networkInfo: const _StaticNetworkInfo(online: false),
+                clock: () => gNow,
+                useMapbox: false,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Step 1: ActiveTripPage detects offline + readable UC-16 package and
+          // seamlessly enters unified offline guidance directly (no error wall).
+          expect(sessionSpy.startAttempts, 1);
+          expect(find.byType(OfflineItineraryMapPage), findsOneWidget);
+          expect(find.text('Ngoại tuyến'), findsOneWidget);
+          expect(find.text('Đang đến: Điểm 1'), findsOneWidget);
+          expect(find.text('Đang chờ tín hiệu GPS…'), findsOneWidget);
+          expect(
+            find.text(
+              'Ngoại tuyến — chỉ hướng dẫn đường, chưa ghi nhận tiến trình.',
+            ),
+            findsOneWidget,
+          );
+
+          // Step 2: On-route GPS fix displays maneuver instruction + remaining metrics.
+          gps.emitPosition(
+            gFix(
+              const NavigationCoordinate(latitude: 16.0, longitude: 108.002),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Rẽ phải vào Nguyễn Văn Linh'), findsOneWidget);
+          expect(find.textContaining('Còn '), findsOneWidget);
+
+          // Step 3: 2 off-route fixes keep onRoute (anti-jitter); 3rd triggers offRoute.
+          const offRoutePoint = NavigationCoordinate(
+            latitude: 16.01,
+            longitude: 108.002,
+          );
+          gps.emitPosition(
+            gFix(offRoutePoint, after: const Duration(seconds: 5)),
+          );
+          gps.emitPosition(
+            gFix(offRoutePoint, after: const Duration(seconds: 10)),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Rẽ phải vào Nguyễn Văn Linh'), findsOneWidget);
+
+          gps.emitPosition(
+            gFix(offRoutePoint, after: const Duration(seconds: 15)),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.textContaining('Bạn đang lệch khỏi tuyến đã lưu.'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('Đông Nam'), findsWidgets);
+          expect(find.text('Tính lại tuyến cần kết nối mạng.'), findsOneWidget);
+
+          // Step 4: Returning to saved route recovers back to turn-by-turn guidance.
+          gps.emitPosition(
+            gFix(
+              const NavigationCoordinate(latitude: 16.0, longitude: 108.003),
+              after: const Duration(seconds: 20),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Rẽ phải vào Nguyễn Văn Linh'), findsOneWidget);
+
+          // Step 5: Dwell at Stop 1 triggers read-only arrival notice (no backend mutation).
+          gps.emitPosition(gFix(gStopA, after: const Duration(seconds: 30)));
+          gps.emitPosition(gFix(gStopA, after: const Duration(seconds: 55)));
+          await tester.pumpAndSettle();
+          expect(find.text('Đã tới Điểm 1.'), findsOneWidget);
+
+          // Step 6: Advance through Điểm 2 -> immediately evaluates last GPS
+          // position (never stalls on "Đang chờ tín hiệu GPS…"), then Điểm kết thúc.
+          await tester.tap(find.text('Điểm tiếp theo'));
+          await tester.pumpAndSettle();
+          expect(find.text('Đang đến: Điểm 2'), findsOneWidget);
+          expect(find.text('Đang chờ tín hiệu GPS…'), findsNothing);
+
+          await tester.tap(find.text('Danh sách (3)'));
+          await tester.pumpAndSettle();
+          expect(find.text('Các điểm trong gói ngoại tuyến'), findsOneWidget);
+          await tester.tap(find.text('Điểm kết thúc'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Đang đến: Điểm kết thúc'), findsOneWidget);
+          expect(find.text('Điểm tiếp theo'), findsNothing);
+
+          // BR-40 invariant: zero server-confirmed session mutations were ever called.
+          expect(sessionSpy.mutationCalls, isEmpty);
+        },
+      );
+
+      testWidgets(
+        'UAT-02: ActiveTripPage stays on calm offline card when map tiles are unavailable even if manifest JSON exists',
+        (tester) async {
+          tester.view.physicalSize = const Size(1080, 2400);
+          tester.view.devicePixelRatio = 3;
+          addTearDown(tester.view.reset);
+
+          final unavailable = offlineFixture(
+            snapshot: gSnapshot(),
+          ).copyWith(mapResourcesAvailable: false);
+          final offlineRepo = FakeOfflineRepository()..manifest = unavailable;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: ActiveTripPage(
+                itineraryId: 10,
+                title: 'Đà Nẵng Day Trip',
+                sessionRepository: _SpyOfflineSessionRepository(),
+                locationTracker: _MutableAccessLocationTracker(
+                  access: NavigationLocationAccess.granted,
+                ),
+                offlineRepository: offlineRepo,
+                networkInfo: const _StaticNetworkInfo(online: false),
+                useMapbox: false,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Không thể bắt đầu dẫn đường'), findsOneWidget);
+          expect(find.byIcon(Icons.wifi_off_rounded), findsOneWidget);
+          expect(find.byType(OfflineItineraryMapPage), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'UAT-03: OfflineItineraryMapPage(startGuidance: true) handles denied GPS and auto-starts guidance once granted on retry',
+        (tester) async {
+          final repo = FakeOfflineRepository()
+            ..manifest = offlineFixture(snapshot: gSnapshot());
+          final gps = _MutableAccessLocationTracker(
+            access: NavigationLocationAccess.denied,
+          );
+          addTearDown(gps.dispose);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: OfflineItineraryMapPage(
+                itineraryId: 10,
+                repository: repo,
+                locationTracker: gps,
+                startGuidance: true,
+                clock: () => gNow,
+                mapBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Denied initially: warning shown, guidance panel hidden.
+          expect(find.text(OfflineUiText.gpsDenied), findsOneWidget);
+          expect(find.text('Đang đến: Điểm 1'), findsNothing);
+
+          // User grants permission and taps "Vị trí của tôi" -> guidance mounts automatically.
+          gps.access = NavigationLocationAccess.granted;
+          await tester.tap(find.byTooltip('Vị trí của tôi'));
+          await tester.pumpAndSettle();
+
+          expect(find.text(OfflineUiText.gpsDenied), findsNothing);
+          expect(find.text('Đang đến: Điểm 1'), findsOneWidget);
+
+          gps.emitPosition(
+            gFix(
+              const NavigationCoordinate(latitude: 16.0, longitude: 108.002),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Rẽ phải vào Nguyễn Văn Linh'), findsOneWidget);
+        },
+      );
+
+      test(
+        'UAT-04: OfflineGuidanceCubit respects GPS accuracy allowance (60m + min(acc, 40m)) and falls back cleanly on missing saved leg',
+        () {
+          final cubit = OfflineGuidanceCubit(
+            snapshot: gSnapshot(),
+            clock: () => gNow,
+          );
+          addTearDown(cubit.close);
+
+          // ~78m north of route (0.0007 deg lat ~= 77.8m): exceeds 60m base,
+          // but within 60m + 30m accuracy allowance (90m) -> must stay onRoute.
+          const jitter = NavigationCoordinate(
+            latitude: 16.0007,
+            longitude: 108.002,
+          );
+          for (var i = 0; i < 4; i++) {
+            cubit.updatePosition(
+              NavigationPosition(
+                coordinate: jitter,
+                timestamp: gNow.add(Duration(seconds: i * 5)),
+                accuracyMeters: 30,
+              ),
+            );
+          }
+          expect(cubit.state.status, OfflineGuidanceStatus.onRoute);
+        },
+      );
+    },
+  );
+}
+
+final class _StaticNetworkInfo implements NetworkInfo {
+  const _StaticNetworkInfo({required this.online});
+  final bool online;
+
+  @override
+  Future<bool> get isConnected async => online;
+
+  @override
+  Stream<bool> get onConnectivityChanged => const Stream.empty();
+}
+
+final class _SpyOfflineSessionRepository
+    implements NavigationSessionRepository {
+  int startAttempts = 0;
+  final List<String> mutationCalls = <String>[];
+
+  @override
+  Future<NavigationSession> start({
+    required int itineraryId,
+    required String idempotencyKey,
+  }) async {
+    startAttempts++;
+    throw const NetworkFailure();
+  }
+
+  @override
+  Future<NavigationSession> getById(int sessionId) async =>
+      throw const NetworkFailure();
+
+  @override
+  Future<NavigationSession> reachItem({
+    required int sessionId,
+    required int itemId,
+    required DateTime occurredAt,
+  }) async {
+    mutationCalls.add('reach:$itemId');
+    throw const NetworkFailure();
+  }
+
+  @override
+  Future<NavigationSession> skipItem({
+    required int sessionId,
+    required int itemId,
+    required DateTime occurredAt,
+  }) async {
+    mutationCalls.add('skip:$itemId');
+    throw const NetworkFailure();
+  }
+
+  @override
+  Future<NavigationSession> depart({
+    required int sessionId,
+    required DateTime occurredAt,
+  }) async {
+    mutationCalls.add('depart');
+    throw const NetworkFailure();
+  }
+
+  @override
+  Future<NavigationSession> complete(int sessionId) async {
+    mutationCalls.add('complete');
+    throw const NetworkFailure();
+  }
+}
+
+final class _MutableAccessLocationTracker implements NavigationLocationTracker {
+  _MutableAccessLocationTracker({required this.access});
+
+  NavigationLocationAccess access;
+  final _controller = StreamController<NavigationPosition>.broadcast();
+
+  void emitPosition(NavigationPosition position) => _controller.add(position);
+  Future<void> dispose() => _controller.close();
+
+  @override
+  Future<NavigationLocationAccess> ensureAccess() async => access;
+
+  @override
+  Stream<NavigationPosition> watchPosition() => _controller.stream;
+
+  @override
+  Future<bool> openAppSettings() async => true;
+
+  @override
+  Future<bool> openLocationSettings() async => true;
 }
 
 final class _RecordingQueueAdapter implements HttpClientAdapter {

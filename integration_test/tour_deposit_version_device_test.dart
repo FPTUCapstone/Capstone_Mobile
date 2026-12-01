@@ -616,6 +616,29 @@ final class _E2eOperatorTourRemoteDataSource
       _inner.updateDraft(tourId, draft);
 
   @override
+  Future<int> createPendingChange(int tourId) =>
+      _inner.createPendingChange(tourId);
+
+  @override
+  Future<TourPendingChange> getPendingChange(int tourId) =>
+      _inner.getPendingChange(tourId);
+
+  @override
+  Future<void> savePendingChange(
+    int tourId,
+    int changeId,
+    TourPackageDraft draft,
+  ) => _inner.savePendingChange(tourId, changeId, draft);
+
+  @override
+  Future<void> submitPendingChange(int tourId, int changeId) =>
+      _inner.submitPendingChange(tourId, changeId);
+
+  @override
+  Future<void> discardPendingChange(int tourId, int changeId) =>
+      _inner.discardPendingChange(tourId, changeId);
+
+  @override
   Future<void> deleteTour(int tourId) => _inner.deleteTour(tourId);
 
   @override

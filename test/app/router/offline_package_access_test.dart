@@ -16,6 +16,7 @@ void main() {
           AppRoutes.splash,
           AppRoutes.login,
           '/traveler/offline-packages',
+          AppRoutes.offlineSync,
           '/traveler/trips/:itineraryId/offline',
           '/traveler/trips/:itineraryId/offline/view',
           '/traveler/trips/:itineraryId/offline/map',
@@ -44,6 +45,19 @@ void main() {
       expect(await resolve(tester, path), path);
       await tester.pumpWidget(const SizedBox.shrink());
     }
+  });
+  testWidgets('offline identity can open offline guidance (UC-13 BR-40)', (
+    tester,
+  ) async {
+    expect(
+      await resolve(tester, AppRoutes.offlineMap(11, guidance: true)),
+      '/traveler/trips/11/offline/map',
+    );
+  });
+  testWidgets('offline identity can open offline sync screen (UC-70)', (
+    tester,
+  ) async {
+    expect(await resolve(tester, AppRoutes.offlineSync), AppRoutes.offlineSync);
   });
   testWidgets(
     'offline identity cannot enter online traveler/operator/booking routes',

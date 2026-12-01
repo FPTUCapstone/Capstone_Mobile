@@ -98,6 +98,11 @@ abstract final class ErrorMapper {
     if (statusCode == 403) return const PermissionFailure();
     if (statusCode == 404) return const NotFoundFailure();
     if (statusCode == 409) {
+      if (extractErrorCode(responseData) == 'itinerary.version_changed') {
+        return const ConflictFailure(
+          'Lịch trình vừa thay đổi. Vui lòng thử lại.',
+        );
+      }
       if (extractErrorCode(responseData) == 'coupon.code_conflict') {
         return const ConflictFailure('Mã ưu đãi này đã được sử dụng.');
       }

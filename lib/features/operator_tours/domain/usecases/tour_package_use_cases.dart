@@ -29,6 +29,32 @@ final class DeleteTourPackageUseCase {
   Future<void> call(int tourId) => _repository.deleteTour(tourId);
 }
 
+final class ManagePendingTourChangeUseCase {
+  const ManagePendingTourChangeUseCase(this._repository);
+  final OperatorTourRepository _repository;
+
+  Future<TourPendingChange> open(int tourId) async {
+    final id = await _repository.createPendingChange(tourId);
+    final change = await current(tourId);
+    if (change.$1 != id) {
+      throw const ConflictFailure('Bản nháp đã thay đổi. Vui lòng mở lại.');
+    }
+    return change;
+  }
+
+  Future<TourPendingChange> current(int tourId) =>
+      _repository.getPendingChange(tourId);
+
+  Future<void> save(int tourId, int changeId, TourPackageDraft draft) =>
+      _repository.savePendingChange(tourId, changeId, draft);
+
+  Future<void> submit(int tourId, int changeId) =>
+      _repository.submitPendingChange(tourId, changeId);
+
+  Future<void> discard(int tourId, int changeId) =>
+      _repository.discardPendingChange(tourId, changeId);
+}
+
 final class AddTourDepartureUseCase {
   const AddTourDepartureUseCase(this._repository);
   final OperatorTourRepository _repository;

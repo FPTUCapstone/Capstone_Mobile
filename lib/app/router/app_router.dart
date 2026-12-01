@@ -36,6 +36,7 @@ import 'package:trip_mate_mobile/features/booking_refund/presentation/pages/book
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_page.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_requests_page.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_services_hub_page.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/create_coupon_cubit.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/update_coupon_cubit.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/pages/create_coupon_page.dart';
@@ -48,6 +49,7 @@ import 'package:trip_mate_mobile/features/guest/presentation/pages/guest_landing
 import 'package:trip_mate_mobile/features/messaging/presentation/pages/messenger_page.dart';
 import 'package:trip_mate_mobile/features/notifications/presentation/cubit/in_app_inbox_cubit.dart';
 import 'package:trip_mate_mobile/features/notifications/presentation/pages/in_app_inbox_page.dart';
+import 'package:trip_mate_mobile/features/offline_sync/presentation/pages/offline_sync_page.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/domain/entities/operator_booking.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/presentation/cubit/operator_booking_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/presentation/pages/operator_booking_detail_page.dart';
@@ -86,6 +88,8 @@ import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubi
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubit/post_trip_complaint_cubit.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/pages/my_post_trip_complaints_page.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/pages/post_trip_complaint_page.dart';
+import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
+import 'package:trip_mate_mobile/features/stays/presentation/stay_pages.dart';
 import 'package:trip_mate_mobile/features/support_chat/domain/entities/support_chat.dart';
 import 'package:trip_mate_mobile/features/support_chat/presentation/cubit/support_chat_cubit.dart';
 import 'package:trip_mate_mobile/features/support_chat/presentation/pages/support_chat_page.dart';
@@ -248,10 +252,81 @@ GoRouter createAppRouter(
         ),
       ),
       GoRoute(
+        path: AppRoutes.stays,
+        builder: (_, state) => StayCatalogPage(
+          key: ValueKey(state.uri),
+          repository: serviceLocator<StayRepository>(),
+          itineraryId: _positiveId(state.uri.queryParameters['itineraryId']),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.stayRequestsPath,
+        builder: (_, state) => StayRequestsPage(
+          key: ValueKey(state.uri),
+          repository: serviceLocator<StayRepository>(),
+          itineraryId: _positiveId(state.uri.queryParameters['itineraryId']),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.stayInquiryPattern,
+        builder: (_, state) {
+          final id = _positiveId(state.pathParameters['inquiryId']);
+          if (id == null) return const _RouteNotFound();
+          return StayRequestsPage(
+            key: ValueKey(state.uri),
+            repository: serviceLocator<StayRepository>(),
+            inquiryId: id,
+            itineraryId: _positiveId(state.uri.queryParameters['itineraryId']),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.stayDetailPattern,
+        builder: (_, state) {
+          final id = _positiveId(state.pathParameters['poiId']);
+          if (id == null) return const _RouteNotFound();
+          return StayDetailPage(
+            key: ValueKey(state.uri),
+            repository: serviceLocator<StayRepository>(),
+            poiId: id,
+            itineraryId: _positiveId(state.uri.queryParameters['itineraryId']),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.commercialServicesHub,
+        builder: (_, state) {
+          final itineraryId = _positiveId(
+            state.uri.queryParameters['itineraryId'],
+          );
+          final initialTab = switch (state.uri.queryParameters['tab']) {
+            'stays' => 0,
+            'restaurant' => 2,
+            _ => 1,
+          };
+          return BlocProvider(
+            key: ValueKey(state.uri),
+            create: (_) => serviceLocator<CommercialBookingCubit>(),
+            child: CommercialServicesHubPage(
+              initialTab: initialTab,
+              itineraryId: itineraryId,
+              staysTabBuilder: (_) => StayCatalogPage(
+                repository: serviceLocator<StayRepository>(),
+                itineraryId: itineraryId,
+                embedded: true,
+              ),
+            ),
+          );
+        },
+      ),
+      GoRoute(
         path: AppRoutes.commercialBookingRequests,
-        builder: (_, _) => BlocProvider(
+        builder: (_, state) => BlocProvider(
+          key: ValueKey(state.uri),
           create: (_) => serviceLocator<CommercialBookingCubit>(),
-          child: const CommercialBookingRequestsPage(),
+          child: CommercialBookingRequestsPage(
+            itineraryId: _positiveId(state.uri.queryParameters['itineraryId']),
+          ),
         ),
       ),
       GoRoute(
@@ -264,6 +339,7 @@ GoRouter createAppRouter(
             create: (_) => serviceLocator<CommercialBookingCubit>(),
             child: CommercialBookingPage(
               poiId: poiId,
+              serviceId: _positiveId(state.uri.queryParameters['serviceId']),
               itineraryId: _positiveId(
                 state.uri.queryParameters['itineraryId'],
               ),
@@ -465,21 +541,21 @@ GoRouter createAppRouter(
       GoRoute(
         path: AppRoutes.createItinerary,
         name: AppRouteNames.createItinerary,
-        builder: (_, _) => MultiBlocProvider(
-          providers: [
-            BlocProvider(
-              create: (_) => CreateItineraryCubit(repository: serviceLocator()),
-            ),
-            BlocProvider(
-              create: (_) => PoiSearchCubit(
-                locationService: serviceLocator(),
-                repository: serviceLocator(),
-              ),
-            ),
-            BlocProvider(create: (_) => serviceLocator<AddressSearchCubit>()),
-          ],
-          child: const CreateItineraryPage(),
-        ),
+        builder: (_, state) {
+          final poiId = _positiveId(state.uri.queryParameters['stayPoiId']);
+          if (poiId == null) return _createItineraryPage();
+          final extra = state.extra;
+          if (extra is StayFacility &&
+              extra.poiId == poiId &&
+              extra.startPoint != null) {
+            return _createItineraryPage(initialStay: extra);
+          }
+          return _StayStartPointRoute(
+            key: ValueKey(poiId),
+            poiId: poiId,
+            repository: serviceLocator<StayRepository>(),
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.itineraryDetail,
@@ -497,6 +573,7 @@ GoRouter createAppRouter(
             create: (_) => ItineraryDetailCubit(repository: serviceLocator()),
             child: ItineraryDetailPage(
               itineraryId: itineraryId,
+              stayRepository: locateOptional<StayRepository>(),
               pendingExplanation: PendingExplanation.forRoute(
                 state.extra,
                 itineraryId,
@@ -732,6 +809,11 @@ GoRouter createAppRouter(
         builder: (_, _) => const OfflinePackagesPage(),
       ),
       GoRoute(
+        path: AppRoutes.offlineSync,
+        name: AppRouteNames.offlineSync,
+        builder: (_, _) => const OfflineSyncPage(),
+      ),
+      GoRoute(
         path: AppRoutes.offlineItineraryPattern,
         name: AppRouteNames.offlineItinerary,
         builder: (_, state) {
@@ -748,7 +830,10 @@ GoRouter createAppRouter(
           final id = _positiveId(state.pathParameters['itineraryId']);
           return id == null
               ? const ErrorView(message: 'Không tìm thấy trang.')
-              : OfflineItineraryMapPage(itineraryId: id);
+              : OfflineItineraryMapPage(
+                  itineraryId: id,
+                  startGuidance: state.uri.queryParameters['guidance'] == '1',
+                );
         },
       ),
       GoRoute(
@@ -1138,6 +1223,75 @@ GoRouter createAppRouter(
 int? _positiveId(String? raw) {
   final id = int.tryParse(raw ?? '');
   return id != null && id > 0 ? id : null;
+}
+
+Widget _createItineraryPage({StayFacility? initialStay}) => MultiBlocProvider(
+  key: ValueKey(initialStay?.poiId),
+  providers: [
+    BlocProvider(
+      create: (_) => CreateItineraryCubit(repository: serviceLocator()),
+    ),
+    BlocProvider(
+      create: (_) => PoiSearchCubit(
+        locationService: serviceLocator(),
+        repository: serviceLocator(),
+      ),
+    ),
+    BlocProvider(create: (_) => serviceLocator<AddressSearchCubit>()),
+  ],
+  child: CreateItineraryPage(initialStay: initialStay),
+);
+
+class _StayStartPointRoute extends StatefulWidget {
+  const _StayStartPointRoute({
+    required this.poiId,
+    required this.repository,
+    super.key,
+  });
+
+  final int poiId;
+  final StayRepository repository;
+
+  @override
+  State<_StayStartPointRoute> createState() => _StayStartPointRouteState();
+}
+
+class _StayStartPointRouteState extends State<_StayStartPointRoute> {
+  late Future<StayFacility> _facility = widget.repository.facility(
+    widget.poiId,
+  );
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<StayFacility>(
+    future: _facility,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (snapshot.data case final facility?) {
+        if (facility.startPoint != null) {
+          return _createItineraryPage(initialStay: facility);
+        }
+        return Scaffold(
+          appBar: AppBar(title: const Text('Lập lịch trình')),
+          body: ErrorView(
+            message: 'Cơ sở chưa có tọa độ dùng để lập lịch.',
+            retryLabel: 'Chọn điểm xuất phát khác',
+            onRetry: () => context.replace(AppRoutes.createItinerary),
+          ),
+        );
+      }
+      return Scaffold(
+        appBar: AppBar(title: const Text('Lập lịch trình')),
+        body: ErrorView(
+          message: 'Không thể tải điểm xuất phát từ cơ sở lưu trú.',
+          onRetry: () => setState(() {
+            _facility = widget.repository.facility(widget.poiId);
+          }),
+        ),
+      );
+    },
+  );
 }
 
 class _RouteNotFound extends StatelessWidget {

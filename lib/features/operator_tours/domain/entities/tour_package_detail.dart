@@ -14,6 +14,7 @@ enum TourPackageStatus {
 
   /// Only Draft and Rejected packages can be edited or sent for review.
   bool get isEditable => this == draft || this == rejected;
+  bool get supportsPendingChange => this == approved || this == published;
 
   static TourPackageStatus? tryParse(String? value) {
     for (final status in values) {
@@ -22,6 +23,8 @@ enum TourPackageStatus {
     return null;
   }
 }
+
+typedef TourPendingChange = (int, TourPackageDetail);
 
 /// True when a package is publicly live (`Published`, or `Approved` with `publishedAtUtc <= now`).
 bool isLivePublishedTour(
