@@ -386,6 +386,29 @@ void main() {
       expect(result.groupName, 'Da Nang Weekend');
       expect(result.members.single.isHost, isTrue);
     });
+
+    test(
+      'renameTravelGroup puts trimmed name and parses groupId/name',
+      () async {
+        final dioClient = _createDioClient();
+        final adapter = _RecordingHttpClientAdapter(
+          body: '{"groupId":42,"name":"Da Nang Autumn Trip"}',
+        );
+        dioClient.dio.httpClientAdapter = adapter;
+        final repository = TravelGroupRepositoryImpl(dioClient: dioClient);
+
+        final result = await repository.renameTravelGroup(
+          groupId: 42,
+          name: 'Da Nang Autumn Trip',
+        );
+
+        expect(adapter.request?.method, 'PUT');
+        expect(adapter.request?.path, '/api/v1/travel-groups/42/name');
+        expect(adapter.request?.data, {'name': 'Da Nang Autumn Trip'});
+        expect(result.groupId, 42);
+        expect(result.name, 'Da Nang Autumn Trip');
+      },
+    );
   });
 }
 

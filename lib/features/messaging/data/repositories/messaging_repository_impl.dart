@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:trip_mate_mobile/core/error/error_mapper.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
@@ -6,12 +8,27 @@ import 'package:trip_mate_mobile/features/messaging/data/models/chat_dto.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
 
 final class MessagingRepositoryImpl implements MessagingRepository {
-  const MessagingRepositoryImpl(this._remote);
+  MessagingRepositoryImpl(this._remote);
   final MessagingRemoteDataSource _remote;
+  final _editPayloads =
+      <
+        String,
+        ({
+          int revision,
+          String content,
+          ChatMetadata metadata,
+          Map<String, Object?> body,
+        })
+      >{};
   static const _groups = '/api/v1/travel-groups';
   static const _direct = '/api/v1/direct-conversations';
-  static String _base(ChatThreadRef ref) =>
-      '${ref.kind == ChatKind.group ? _groups : _direct}/${ref.id}';
+  static const _chatGroups = '/api/v1/chat-groups';
+  static String _root(ChatKind kind) => switch (kind) {
+    ChatKind.group => _groups,
+    ChatKind.direct => _direct,
+    ChatKind.chatGroup => _chatGroups,
+  };
+  static String _base(ChatThreadRef ref) => '${_root(ref.kind)}/${ref.id}';
   static String _messages(ChatThreadRef ref) => '${_base(ref)}/messages';
 
   Future<T> _safe<T>(Future<T> Function() action) async {
@@ -56,11 +73,11 @@ final class MessagingRepositoryImpl implements MessagingRepository {
   @override
   Future<ChatPage<ChatThread>> listThreads(ChatKind kind, {int? beforeId}) =>
       _safe(() async {
-        final group = kind == ChatKind.group;
+        final group = kind != ChatKind.direct;
         final key = group ? 'nextBeforeGroupId' : 'nextBeforeConversationId';
         final data = chatObject(
           await _remote.get(
-            group ? '$_groups/conversations' : _direct,
+            kind == ChatKind.group ? '$_groups/conversations' : _root(kind),
             query: {
               'limit': 50,
               (group ? 'beforeGroupId' : 'beforeConversationId'): ?beforeId,
@@ -128,6 +145,75 @@ final class MessagingRepositoryImpl implements MessagingRepository {
   });
 
   @override
+  Future<ChatThread> createChatGroup({
+    required String name,
+    required List<int> memberUserIds,
+    required String clientRequestId,
+  }) => _safe(
+    () async => ChatThreadDto.fromJson(
+      await _remote.post(
+        _chatGroups,
+        body: {
+          'name': name,
+          'memberUserIds': memberUserIds,
+          'clientRequestId': clientRequestId,
+        },
+      ),
+      ChatKind.chatGroup,
+    ).toDomain(),
+  );
+
+  @override
+  Future<ChatThread> renameChatGroup({
+    required int groupId,
+    required String name,
+  }) => _safe(() async {
+    final thread = ChatThreadDto.fromJson(
+      await _remote.putMessage(
+        '$_chatGroups/$groupId/name',
+        body: {'name': name},
+      ),
+      ChatKind.chatGroup,
+    ).toDomain();
+    if (thread.id != groupId) {
+      throw const FormatException('Unexpected renamed chat group.');
+    }
+    return thread;
+  });
+
+  @override
+  Future<void> kickChatGroupMember({
+    required int groupId,
+    required int memberUserId,
+  }) => _safe(() async {
+    await _remote.delete('$_chatGroups/$groupId/members/$memberUserId');
+  });
+
+  @override
+  Future<void> dissolveChatGroup({required int groupId}) => _safe(() async {
+    await _remote.post('$_chatGroups/$groupId/dissolve', status: 204);
+  });
+
+  @override
+  Future<ChatGroupLeaveResult> leaveChatGroup({
+    required int groupId,
+    required String idempotencyKey,
+    int? replacementHostUserId,
+  }) => _safe(() async {
+    final result = ChatGroupLeaveResultDto.fromJson(
+      await _remote.post(
+        '$_chatGroups/$groupId/leave',
+        body: {'replacementHostUserId': replacementHostUserId},
+        headers: {'Idempotency-Key': idempotencyKey},
+      ),
+    ).toDomain();
+    if (result.groupId != groupId) {
+      throw const FormatException('Unexpected leave chat group receipt.');
+    }
+    return result;
+  });
+
+  @override
   Future<ChatThread> startDirect(int otherUserId) => _safe(() async {
     final thread = ChatThreadDto.fromJson(
       await _remote.post(_direct, body: {'otherUserId': otherUserId}),
@@ -184,8 +270,170 @@ final class MessagingRepositoryImpl implements MessagingRepository {
       });
 
   @override
-  Future<List<ChatMember>> members(ChatThreadRef thread) => _safe(() async {
+  Future<List<ChatPollVoter>> voters(ChatMessage message) => _safe(() async {
+    if (message.thread.kind != ChatKind.group ||
+        message.type != ChatMessageType.poll) {
+      throw const ValidationFailure('Choose a travel group poll.');
+    }
+    final rows = chatArray(
+      await _remote.get('${_messages(message.thread)}/${message.id}/votes'),
+    ).map(chatPollVoter).toList();
+    if (rows.any(
+          (v) => v.optionIndex >= (message.metadata?.pollOptions.length ?? 0),
+        ) ||
+        rows.map((v) => v.userId).toSet().length != rows.length) {
+      throw const FormatException('Invalid poll voters.');
+    }
+    return List.unmodifiable(rows);
+  });
+
+  @override
+  Future<ChatMessage> edit({
+    required ChatMessage message,
+    required String content,
+    required ChatMetadata metadata,
+    required String clientRequestId,
+  }) => _safe(() async {
+    if (message.thread.kind != ChatKind.group ||
+        ![
+          ChatMessageType.poll,
+          ChatMessageType.broadcast,
+          ChatMessageType.splitBill,
+        ].contains(message.type)) {
+      throw const ValidationFailure('Choose an editable travel card.');
+    }
+    final key = '${message.thread.key}:${message.id}:$clientRequestId';
+    var prepared = _editPayloads[key];
+    if (prepared != null &&
+        (prepared.revision != message.revision ||
+            prepared.content != content ||
+            prepared.metadata != metadata)) {
+      throw const ConflictFailure();
+    }
+    if (prepared == null) {
+      // Fetch the exact original metadata before the first edit. Preserve option
+      // IDs/unknown metadata and pin this payload for uncertain-response retries.
+      final rows = chatArray(
+        await _remote.get(
+          _messages(message.thread),
+          query: {'limit': 1, 'beforeMessageId': message.id + 1},
+        ),
+      );
+      if (rows.length != 1) throw const NotFoundFailure();
+      final raw = chatObject(rows.single);
+      final original = ChatMessageDto.fromJson(raw, message.thread).toDomain();
+      if (original.id != message.id) throw const NotFoundFailure();
+      if (original.revision != message.revision) throw const ConflictFailure();
+      final oldMetadata = raw['metadataJson'] == null
+          ? <String, dynamic>{}
+          : chatObject(jsonDecode(raw['metadataJson'] as String));
+      final replacement = chatObject(
+        jsonDecode(ChatMetadataDto.encode(metadata)),
+      );
+      final voted =
+          original.groupState?.pollVoteCounts.values.any(
+            (count) => count > 0,
+          ) ??
+          false;
+      Map<String, dynamic> merged;
+      if (message.type == ChatMessageType.poll && voted) {
+        final options = original.metadata?.pollOptions ?? const <String>[];
+        if (content != original.content ||
+            metadata.pollOptions.length < options.length ||
+            List.generate(
+              options.length,
+              (i) => i,
+            ).any((i) => metadata.pollOptions[i] != options[i])) {
+          throw const ConflictFailure();
+        }
+        merged = {
+          ...oldMetadata,
+          'options': [
+            ...chatArray(oldMetadata['options']),
+            for (var i = options.length; i < metadata.pollOptions.length; i++)
+              {'id': '$i', 'text': metadata.pollOptions[i]},
+          ],
+        };
+      } else {
+        merged = {...oldMetadata, ...replacement};
+        if (message.type == ChatMessageType.poll &&
+            oldMetadata.containsKey('question')) {
+          merged['question'] = content;
+        }
+      }
+      final encoded = jsonEncode(merged);
+      if (encoded.length > 16000) {
+        throw const ValidationFailure('Card content is too long.');
+      }
+      prepared = (
+        revision: message.revision,
+        content: content,
+        metadata: metadata,
+        body: {
+          'content': content,
+          'metadataJson': encoded,
+          'expectedRevision': message.revision,
+          'clientRequestId': clientRequestId,
+        },
+      );
+      _editPayloads[key] = prepared;
+    }
+    final result = ChatMessageDto.fromJson(
+      await _remote.putMessage(
+        '${_messages(message.thread)}/${message.id}',
+        body: prepared.body,
+      ),
+      message.thread,
+    ).toDomain();
+    if (result.id != message.id ||
+        result.type != message.type ||
+        result.senderUserId != message.senderUserId ||
+        result.revision < message.revision) {
+      throw const FormatException('Unexpected edited card.');
+    }
+    _editPayloads.remove(key);
+    return result;
+  });
+
+  @override
+  Future<ChatPage<ChatMessage>> important(
+    ChatThreadRef thread, {
+    int? beforeMessageId,
+  }) => _safe(() async {
     if (thread.kind != ChatKind.group) {
+      throw const ValidationFailure('Choose a travel group.');
+    }
+    final data = chatObject(
+      await _remote.get(
+        '${_messages(thread)}/important',
+        query: {'limit': 20, 'beforeMessageId': ?beforeMessageId},
+      ),
+    );
+    if (!data.containsKey('nextBeforeMessageId')) {
+      throw const FormatException('Missing cursor.');
+    }
+    final rows = chatArray(
+      data['items'],
+    ).map((m) => ChatMessageDto.fromJson(m, thread).toDomain()).toList();
+    final next = chatCursor(data['nextBeforeMessageId']);
+    _descending(rows.map((m) => m.id).toList(), beforeMessageId);
+    if (rows.length > 20 ||
+        rows.any(
+          (m) => ![
+            ChatMessageType.poll,
+            ChatMessageType.broadcast,
+            ChatMessageType.rollCall,
+          ].contains(m.type),
+        ) ||
+        (next != null && (rows.isEmpty || next != rows.last.id))) {
+      throw const FormatException('Invalid important messages.');
+    }
+    return ChatPage(items: rows, nextBeforeId: next);
+  });
+
+  @override
+  Future<List<ChatMember>> members(ChatThreadRef thread) => _safe(() async {
+    if (thread.kind == ChatKind.direct) {
       throw const ValidationFailure(
         'Danh sách thành viên chỉ khả dụng cho trò chuyện nhóm.',
       );
@@ -195,10 +443,21 @@ final class MessagingRepositoryImpl implements MessagingRepository {
         data['groupName'] is! String) {
       throw const FormatException('Unexpected group.');
     }
-    chatInt(data['itineraryId'], min: 1);
-    final members = chatArray(
-      data['members'],
-    ).map((m) => ChatMemberDto.fromJson(m).toDomain()).toList();
+    if (thread.kind == ChatKind.group) chatInt(data['itineraryId'], min: 1);
+    if (thread.kind == ChatKind.chatGroup &&
+        data['isClosed'] != null &&
+        data['isClosed'] is! bool) {
+      throw const FormatException('Invalid closure status.');
+    }
+    final members = chatArray(data['members'])
+        .map(
+          (m) =>
+              (thread.kind == ChatKind.chatGroup
+                      ? ChatMemberDto.independent(m)
+                      : ChatMemberDto.fromJson(m))
+                  .toDomain(),
+        )
+        .toList();
     if (chatInt(data['memberCount']) != members.length ||
         members.where((m) => m.isHost).length != 1 ||
         members.map((m) => m.userId).toSet().length != members.length) {
@@ -225,10 +484,16 @@ final class MessagingRepositoryImpl implements MessagingRepository {
       ChatInteraction.vote => 'vote',
     };
     final raw = await _remote.post(
-      '${_messages(message.thread)}/${message.id}/$suffix',
+      '${_messages(message.thread)}/${message.id}/$suffix${action == ChatInteraction.acknowledge ? '?expectedRevision=${message.revision}' : ''}',
       body: switch (action) {
-        ChatInteraction.vote => {'optionIndex': optionIndex},
-        ChatInteraction.togglePayment => {'isPaid': isPaid},
+        ChatInteraction.vote => {
+          'optionIndex': optionIndex,
+          'expectedRevision': message.revision,
+        },
+        ChatInteraction.togglePayment => {
+          'isPaid': isPaid,
+          'expectedRevision': message.revision,
+        },
         _ => null,
       },
     );
@@ -269,6 +534,8 @@ final class MessagingRepositoryImpl implements MessagingRepository {
       metadata: message.metadata,
       groupState: state,
       isReadByOther: message.isReadByOther,
+      revision: message.revision,
+      editedAtUtc: message.editedAtUtc,
     );
   });
 

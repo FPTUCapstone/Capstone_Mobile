@@ -23,8 +23,14 @@ final class SignalRChatRealtime implements ChatRealtime {
     'RollCallCheckedIn',
     'ExpensePaymentUpdated',
     'PollVoteRecorded',
+    'MessageUpdated',
+    'ConversationChanged',
+    'MembershipChanged',
   ];
   static const _directEvents = ['MessageReceived', 'ConversationChanged'];
+
+  @visibleForTesting
+  static const List<String> groupEventNames = _groupEvents;
 
   final Uri _apiBaseUrl;
   final SecureStorageService _storage;
@@ -57,6 +63,28 @@ final class SignalRChatRealtime implements ChatRealtime {
           : null,
     );
   }
+
+  @visibleForTesting
+  static ChatInvalidation parseChatGroupInvalidation(List<Object?>? arguments) {
+    final first = arguments == null || arguments.isEmpty
+        ? null
+        : arguments.first;
+    final id = first is Map ? first['groupId'] : null;
+    return ChatInvalidation(
+      kind: ChatKind.chatGroup,
+      thread: id is int && id > 0
+          ? ChatThreadRef(kind: ChatKind.chatGroup, id: id)
+          : null,
+    );
+  }
+
+  @visibleForTesting
+  static ChatInvalidation? parseGroupEvent(
+    String eventName,
+    List<Object?>? arguments,
+  ) => eventName == 'ConversationChanged' || eventName == 'MembershipChanged'
+      ? parseChatGroupInvalidation(arguments)
+      : parseGroupInvalidation(arguments);
 
   @visibleForTesting
   static ChatInvalidation? parseDirectInvalidation(List<Object?>? arguments) {
@@ -94,7 +122,10 @@ final class SignalRChatRealtime implements ChatRealtime {
     for (final eventName in _groupEvents) {
       hub.on(eventName, (args) {
         if (_disposed || !identical(_groupHub, hub)) return;
-        final item = parseGroupInvalidation(args);
+        // ConversationChanged and MembershipChanged are user-bound events. A
+        // shared MessageReceived hint may represent either group kind; the
+        // Cubit refetches authorized lists/history rather than trusting it.
+        final item = parseGroupEvent(eventName, args);
         if (item != null) _invalidations.add(item);
       });
     }
@@ -192,7 +223,7 @@ final class SignalRChatRealtime implements ChatRealtime {
       } on Object {
         // Group may be closed or denied; polling/HTTP authority handles UI state.
       }
-    } else {
+    } else if (target.kind == ChatKind.direct) {
       final directHub = _directHub;
       if (directHub?.state != HubConnectionState.Connected) return;
       try {

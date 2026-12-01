@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
-enum ChatKind { group, direct }
+/// [group] is itinerary-backed; [chatGroup] is an independent text group.
+enum ChatKind { group, direct, chatGroup }
 
 enum ChatThreadStatus { active, closed }
 
@@ -80,23 +81,47 @@ final class ChatMember extends Equatable {
     required this.userId,
     required this.displayName,
     required this.isHost,
-    required this.joinedAtUtc,
-    required this.locationSharingEnabled,
+    this.canReceiveHost = false,
+    this.joinedAtUtc,
+    this.locationSharingEnabled,
     this.avatarUrl,
   });
   final int userId;
   final String displayName;
-  final bool isHost, locationSharingEnabled;
-  final DateTime joinedAtUtc;
+  final bool isHost;
+  final bool canReceiveHost;
+  final bool? locationSharingEnabled;
+  final DateTime? joinedAtUtc;
   final String? avatarUrl;
   @override
   List<Object?> get props => [
     userId,
     displayName,
     isHost,
+    canReceiveHost,
     joinedAtUtc,
     locationSharingEnabled,
     avatarUrl,
+  ];
+}
+
+final class ChatGroupLeaveResult extends Equatable {
+  const ChatGroupLeaveResult({
+    required this.groupId,
+    required this.membershipStatus,
+    required this.newHostUserId,
+    required this.leftAtUtc,
+  });
+  final int groupId;
+  final String membershipStatus;
+  final int newHostUserId;
+  final DateTime leftAtUtc;
+  @override
+  List<Object?> get props => [
+    groupId,
+    membershipStatus,
+    newHostUserId,
+    leftAtUtc,
   ];
 }
 
@@ -186,6 +211,8 @@ final class ChatMessage extends Equatable {
     this.metadata,
     this.groupState,
     this.isReadByOther,
+    this.revision = 0,
+    this.editedAtUtc,
   });
   final int id, senderUserId;
   final ChatThreadRef thread;
@@ -196,6 +223,8 @@ final class ChatMessage extends Equatable {
   final ChatMetadata? metadata;
   final ChatGroupState? groupState;
   final bool? isReadByOther;
+  final int revision;
+  final DateTime? editedAtUtc;
   @override
   List<Object?> get props => [
     id,
@@ -210,6 +239,30 @@ final class ChatMessage extends Equatable {
     metadata,
     groupState,
     isReadByOther,
+    revision,
+    editedAtUtc,
+  ];
+}
+
+final class ChatPollVoter extends Equatable {
+  const ChatPollVoter({
+    required this.userId,
+    required this.displayName,
+    required this.optionIndex,
+    required this.votedAtUtc,
+    this.avatarUrl,
+  });
+  final int userId, optionIndex;
+  final String displayName;
+  final String? avatarUrl;
+  final DateTime votedAtUtc;
+  @override
+  List<Object?> get props => [
+    userId,
+    displayName,
+    optionIndex,
+    votedAtUtc,
+    avatarUrl,
   ];
 }
 

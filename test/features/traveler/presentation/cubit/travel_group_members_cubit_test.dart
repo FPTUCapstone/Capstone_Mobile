@@ -8,7 +8,9 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/group_member_
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_member.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_members.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/rename_travel_group_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_group_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/usecases/rename_travel_group_use_case.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_state.dart';
 
@@ -258,6 +260,45 @@ void main() {
       expect(cubit.state, isA<TravelGroupMembersSuccess>());
     },
   );
+
+  test(
+    'renameGroup trims valid name, updates header state, and rejects blank/oversize names',
+    () async {
+      final renameRepo = _RenameRepository();
+      final cubit = TravelGroupMembersCubit(
+        repository: _MembersRepository(members: members),
+        renameUseCase: RenameTravelGroupUseCase(renameRepo),
+      );
+      addTearDown(cubit.close);
+      await cubit.load(groupId: 42);
+
+      expect(await cubit.renameGroup(groupId: 42, name: '   '), isNotNull);
+      expect(await cubit.renameGroup(groupId: 42, name: 'A' * 151), isNotNull);
+      expect(renameRepo.submittedNames, isEmpty);
+
+      expect(
+        await cubit.renameGroup(groupId: 42, name: '  Da Nang Final  '),
+        isNull,
+      );
+      expect(renameRepo.submittedNames, ['Da Nang Final']);
+      final current = cubit.state as TravelGroupMembersSuccess;
+      expect(current.members.groupName, 'Da Nang Final');
+      expect(current.renamedNotice, contains('Da Nang Final'));
+    },
+  );
+}
+
+final class _RenameRepository implements RenameTravelGroupRepository {
+  final submittedNames = <String>[];
+
+  @override
+  Future<({int groupId, String name})> renameTravelGroup({
+    required int groupId,
+    required String name,
+  }) async {
+    submittedNames.add(name);
+    return (groupId: groupId, name: name);
+  }
 }
 
 final class _RemovalRepository extends _MembersRepository {

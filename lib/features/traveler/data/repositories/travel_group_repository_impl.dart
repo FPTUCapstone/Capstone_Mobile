@@ -12,11 +12,15 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/leave_travel_
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_members.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/leave_travel_group_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/rename_travel_group_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_group_repository.dart';
 
 /// Concrete implementation of [TravelGroupRepository] that calls the REST API.
 final class TravelGroupRepositoryImpl
-    implements TravelGroupRepository, LeaveTravelGroupRepository {
+    implements
+        TravelGroupRepository,
+        LeaveTravelGroupRepository,
+        RenameTravelGroupRepository {
   const TravelGroupRepositoryImpl({required DioClient dioClient})
     : _dioClient = dioClient;
 
@@ -160,6 +164,34 @@ final class TravelGroupRepositoryImpl
         throw const FormatException('Invalid member removal response.');
       }
       return GroupMemberRemovalModel.fromJson(response.data!).toEntity();
+    } catch (error) {
+      throw ErrorMapper.toFailure(error);
+    }
+  }
+
+  @override
+  Future<({int groupId, String name})> renameTravelGroup({
+    required int groupId,
+    required String name,
+  }) async {
+    try {
+      final response = await _dioClient.dio.put<Map<String, dynamic>>(
+        '$_path/$groupId/name',
+        data: {'name': name},
+      );
+      final data = response.data;
+      if (response.statusCode != 200 || data == null) {
+        throw const FormatException('Invalid rename travel group response.');
+      }
+      final returnedGroupId = data['groupId'];
+      final returnedName = data['name'];
+      if (returnedGroupId is! int ||
+          returnedGroupId != groupId ||
+          returnedName is! String ||
+          returnedName.trim().isEmpty) {
+        throw const FormatException('Mismatched rename travel group response.');
+      }
+      return (groupId: returnedGroupId, name: returnedName);
     } catch (error) {
       throw ErrorMapper.toFailure(error);
     }

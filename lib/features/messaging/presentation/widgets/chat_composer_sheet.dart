@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/chat.dart';
 
 enum GroupComposerKind { poll, broadcast, rollCall, splitBill }
 
@@ -12,10 +14,12 @@ class ChatComposerSheet extends StatefulWidget {
     required this.participants,
     required this.senderName,
     required this.onSubmit,
+    this.initialMessage,
   });
   final GroupComposerKind kind;
   final List<ChatParticipant> participants;
   final String senderName;
+  final ChatMessage? initialMessage;
   final Future<String?> Function(
     String type,
     String content,
@@ -37,6 +41,41 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
   String _bank = 'Vietcombank';
   String? _error;
   bool _saving = false;
+  final _expenseSelectedIds = <int>{};
+  bool get _hasVotes =>
+      widget.initialMessage?.groupState?.pollVoteCounts.values.any(
+        (n) => n > 0,
+      ) ??
+      false;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialMessage;
+    final meta = initial?.metadata;
+    _title.text = meta?.title ?? initial?.content ?? '';
+    _body.text = meta?.content ?? '';
+    _amount.text = meta?.totalAmountVnd?.toString() ?? '';
+    _account.text = meta?.accountNumber ?? '';
+    _name.text = meta?.accountName ?? widget.senderName;
+    _bank = meta?.bankCode ?? _bank;
+    if (widget.kind == GroupComposerKind.poll &&
+        (meta?.pollOptions.isNotEmpty ?? false)) {
+      for (final controller in _options) {
+        controller.dispose();
+      }
+      _options.clear();
+      _options.addAll(
+        meta!.pollOptions.map((text) => TextEditingController(text: text)),
+      );
+    }
+    _expenseSelectedIds.addAll(
+      initial == null
+          ? widget.participants.map((p) => p.userId)
+          : (meta?.shares ?? const <ChatExpenseShare>[]).map((s) => s.userId),
+    );
+  }
+
   static const banks = [
     'Vietcombank',
     'MBBank',
@@ -75,6 +114,10 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
     if (_saving || !_form.currentState!.validate()) return;
     final title = _title.text.trim();
     final data = <String, Object?>{'title': title};
+    if (_hasVotes) data['title'] = widget.initialMessage?.metadata?.title;
+    if (widget.initialMessage?.metadata?.deadline != null) {
+      data['deadlineTime'] = widget.initialMessage!.metadata!.deadline;
+    }
     late String type;
     switch (widget.kind) {
       case GroupComposerKind.poll:
@@ -91,8 +134,11 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
         data['totalMembers'] = widget.participants.length;
       case GroupComposerKind.splitBill:
         type = 'split_bill';
-        final members = [...widget.participants]
-          ..sort((a, b) => a.userId.compareTo(b.userId));
+        final members =
+            widget.participants
+                .where((p) => _expenseSelectedIds.contains(p.userId))
+                .toList()
+              ..sort((a, b) => a.userId.compareTo(b.userId));
         if (members.isEmpty ||
             members.any((m) => m.userId <= 0) ||
             members.map((m) => m.userId).toSet().length != members.length) {
@@ -103,6 +149,13 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
           return;
         }
         final total = _vnd!;
+        final previous =
+            widget.initialMessage?.metadata?.shares ??
+            const <ChatExpenseShare>[];
+        final keepShares =
+            total == widget.initialMessage?.metadata?.totalAmountVnd &&
+            previous.length == members.length &&
+            previous.every((s) => members.any((m) => m.userId == s.userId));
         data.addAll({
           'totalAmount': total,
           'payerName': _name.text.trim(),
@@ -113,9 +166,12 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
               {
                 'userId': members[i].userId,
                 'displayName': members[i].displayName,
-                'amount':
-                    total ~/ members.length +
-                    (i < total % members.length ? 1 : 0),
+                'amount': keepShares
+                    ? previous
+                          .firstWhere((s) => s.userId == members[i].userId)
+                          .amountVnd
+                    : total ~/ members.length +
+                          (i < total % members.length ? 1 : 0),
               },
           ],
         });
@@ -126,7 +182,11 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
     });
     String? error;
     try {
-      error = await widget.onSubmit(type, title, data);
+      error = await widget.onSubmit(
+        type,
+        _hasVotes ? widget.initialMessage!.content : title,
+        data,
+      );
     } catch (_) {
       error = 'Chưa lưu được nội dung. Vui lòng thử lại.';
     }
@@ -159,7 +219,9 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    _label,
+                    widget.initialMessage == null
+                        ? _label
+                        : 'Chỉnh sửa · $_label',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -174,7 +236,7 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
             TextFormField(
               key: const Key('chat_tool_title'),
               controller: _title,
-              enabled: !_saving,
+              enabled: !_saving && !_hasVotes,
               maxLength: 200,
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(
@@ -185,12 +247,25 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
               validator: _required,
             ),
             if (widget.kind == GroupComposerKind.poll) ...[
+              if (_hasVotes)
+                const Text(
+                  'Đã có bình chọn. Bạn chỉ có thể thêm lựa chọn mới; các lượt bình chọn được giữ nguyên.',
+                ),
               for (var i = 0; i < _options.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: TextFormField(
                     controller: _options[i],
-                    enabled: !_saving,
+                    enabled:
+                        !_saving &&
+                        (!_hasVotes ||
+                            i >=
+                                (widget
+                                        .initialMessage
+                                        ?.metadata
+                                        ?.pollOptions
+                                        .length ??
+                                    0)),
                     maxLength: 200,
                     decoration: InputDecoration(labelText: 'Lựa chọn ${i + 1}'),
                     validator: _required,
@@ -223,6 +298,7 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
                 controller: _amount,
                 enabled: !_saving,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(
                   labelText: 'Tổng số tiền (VND)',
                 ),
@@ -235,7 +311,7 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
                 initialValue: _bank,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Ngân hàng nhận'),
-                items: banks
+                items: {...banks, _bank}
                     .map((b) => DropdownMenuItem(value: b, child: Text(b)))
                     .toList(),
                 onChanged: _saving ? null : (b) => setState(() => _bank = b!),
@@ -247,6 +323,7 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
                 enabled: !_saving,
                 maxLength: 30,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(
                   labelText: 'Số tài khoản nhận',
                 ),
@@ -263,8 +340,26 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
                 validator: _required,
               ),
               const SizedBox(height: 8),
+              if (widget.initialMessage != null) ...[
+                const Text('Thành viên chia tiền'),
+                for (final participant in widget.participants)
+                  CheckboxListTile(
+                    key: Key('edit_bill_member_${participant.userId}'),
+                    title: Text(participant.displayName),
+                    value: _expenseSelectedIds.contains(participant.userId),
+                    onChanged: _saving
+                        ? null
+                        : (selected) => setState(() {
+                            if (selected == true) {
+                              _expenseSelectedIds.add(participant.userId);
+                            } else {
+                              _expenseSelectedIds.remove(participant.userId);
+                            }
+                          }),
+                  ),
+              ],
               Text(
-                'Chia đều cho ${widget.participants.length} thành viên đang hoạt động; phần lẻ phân bổ theo mã thành viên. '
+                'Khi đổi số tiền hoặc thành viên, chia đều cho ${_expenseSelectedIds.length} thành viên; phần lẻ phân bổ theo mã thành viên. '
                 'TripMate không tự chuyển hoặc xác minh tiền trong ngân hàng.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -286,7 +381,13 @@ class _ChatComposerSheetState extends State<ChatComposerSheet> {
             FilledButton(
               key: const Key('chat_tool_save'),
               onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Đang lưu…' : 'Gửi vào nhóm'),
+              child: Text(
+                _saving
+                    ? 'Đang lưu…'
+                    : widget.initialMessage == null
+                    ? 'Gửi vào nhóm'
+                    : 'Lưu thay đổi',
+              ),
             ),
           ],
         ),

@@ -1,7 +1,9 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_members.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/rename_travel_group_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_group_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/usecases/rename_travel_group_use_case.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_state.dart';
 import 'package:trip_mate_mobile/features/traveler/resources/travel_group_vi.dart';
 import 'package:uuid/uuid.dart';
@@ -10,16 +12,85 @@ import 'package:uuid/uuid.dart';
 final class TravelGroupMembersCubit extends Cubit<TravelGroupMembersState> {
   TravelGroupMembersCubit({
     required TravelGroupRepository repository,
+    RenameTravelGroupUseCase? renameUseCase,
     Uuid? uuid,
   }) : _repository = repository,
+       _renameUseCase =
+           renameUseCase ??
+           (repository is RenameTravelGroupRepository
+               ? RenameTravelGroupUseCase(
+                   repository as RenameTravelGroupRepository,
+                 )
+               : null),
        _uuid = uuid ?? const Uuid(),
        super(const TravelGroupMembersInitial());
 
   final TravelGroupRepository _repository;
+  final RenameTravelGroupUseCase? _renameUseCase;
   final Uuid _uuid;
   int _loadVersion = 0;
   bool _removing = false;
+  bool _renaming = false;
   ({int groupId, int memberUserId, String key})? _uncertainAttempt;
+
+  Future<String?> renameGroup({
+    required int groupId,
+    required String name,
+  }) async {
+    if (_renaming ||
+        _removing ||
+        isClosed ||
+        state is! TravelGroupMembersSuccess) {
+      return 'Unable to rename right now.';
+    }
+    final current = (state as TravelGroupMembersSuccess).members;
+    if (current.groupId != groupId) {
+      return 'This travel group is no longer active.';
+    }
+    final useCase = _renameUseCase;
+    if (useCase == null) {
+      return 'Renaming is unavailable right now.';
+    }
+    _renaming = true;
+    try {
+      final result = await useCase(groupId: groupId, name: name);
+      if (isClosed) return null;
+      final updated = TravelGroupMembers(
+        groupId: current.groupId,
+        groupName: result.name,
+        itineraryId: current.itineraryId,
+        members: current.members,
+      );
+      emit(
+        TravelGroupMembersSuccess(
+          updated,
+          renamedNotice: 'Group name updated to "${result.name}".',
+        ),
+      );
+      return null;
+    } on AuthenticationFailure {
+      if (!isClosed) emit(const TravelGroupMembersAuthenticationRequired());
+      return 'Please sign in to continue.';
+    } on PermissionFailure {
+      if (!isClosed) emit(const TravelGroupMembersPermissionDenied());
+      return 'Only the active Host can rename this travel group.';
+    } on NotFoundFailure {
+      if (!isClosed) emit(const TravelGroupMembersNotFound());
+      return 'This travel group could not be found.';
+    } on ValidationFailure catch (failure) {
+      return failure.message;
+    } on ConflictFailure {
+      return 'This travel group is closed or changed. Please refresh and try again.';
+    } on NetworkFailure {
+      return 'Connection lost. Please try again.';
+    } on Failure {
+      return 'Unable to rename this travel group. Please try again.';
+    } catch (_) {
+      return 'Unable to rename this travel group. Please try again.';
+    } finally {
+      _renaming = false;
+    }
+  }
 
   Future<void> removeMember({
     required int groupId,
