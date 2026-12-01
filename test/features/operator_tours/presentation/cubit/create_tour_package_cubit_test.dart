@@ -481,4 +481,162 @@ void main() {
       },
     );
   });
+
+  group('travel-time warnings preview', () {
+    TourItineraryWarningsEvaluationRequest sampleWarningRequest({
+      TourTransportMode? mode = TourTransportMode.car,
+    }) => TourItineraryWarningsEvaluationRequest(
+      itineraryItems: const [
+        TourItineraryStopDraft(
+          poiId: 11,
+          dayNo: 1,
+          sequenceNo: 1,
+          stayDurationMinutes: 60,
+          plannedTime: '08:00:00',
+        ),
+        TourItineraryStopDraft(
+          poiId: 12,
+          dayNo: 1,
+          sequenceNo: 2,
+          stayDurationMinutes: 60,
+          plannedTime: '09:15:00',
+        ),
+      ],
+      durationDays: 1,
+      transportMode: mode,
+      timeZoneId: 'Asia/Ho_Chi_Minh',
+    );
+
+    CreateTourPackageCubit previewCubit(FakeOperatorTourRepository repo) =>
+        CreateTourPackageCubit(
+          createTour: CreateTourPackageUseCase(repo),
+          loadOptions: LoadTourPackageOptionsUseCase(repo),
+          getTour: GetTourPackageUseCase(repo),
+          updateTour: UpdateTourPackageUseCase(repo),
+          evaluateWarnings: EvaluateTourItineraryWarningsUseCase(repo),
+        );
+
+    test(
+      'invalidates an in-flight preview as soon as a newer edit is debounced',
+      () async {
+        final repo = FakeOperatorTourRepository();
+        final gate = Completer<List<TourWarning>>();
+        repo.warningEvaluationGate = gate;
+        final cubit = previewCubit(repo);
+        addTearDown(cubit.close);
+
+        final oldPreview = cubit.evaluateItineraryWarningsNow(
+          sampleWarningRequest(mode: TourTransportMode.walking),
+        );
+        cubit.scheduleItineraryWarnings(sampleWarningRequest());
+        gate.complete(const [
+          TourWarning(code: 'insufficient_travel_time', shortfallMinutes: 105),
+        ]);
+        await oldPreview;
+
+        // The replacement request has not started yet: its debounce is 350 ms.
+        expect(cubit.state.effectiveWarnings, isEmpty);
+        expect(cubit.state.warningsChecking, isTrue);
+      },
+    );
+
+    test(
+      'clears obsolete leg warnings immediately while a newer edit is pending',
+      () async {
+        final repo = FakeOperatorTourRepository()
+          ..evaluatedWarningsResult = const [
+            TourWarning(
+              code: 'insufficient_travel_time',
+              shortfallMinutes: 105,
+            ),
+          ];
+        final cubit = previewCubit(repo);
+        addTearDown(cubit.close);
+        await cubit.evaluateItineraryWarningsNow(sampleWarningRequest());
+        expect(cubit.state.effectiveWarnings, hasLength(1));
+
+        cubit.scheduleItineraryWarnings(
+          sampleWarningRequest(mode: TourTransportMode.walking),
+        );
+
+        expect(cubit.state.effectiveWarnings, isEmpty);
+        expect(cubit.state.warningsChecking, isTrue);
+      },
+    );
+
+    test(
+      'ignores stale slow preview responses so newer edits are not overwritten (Case 20)',
+      () async {
+        final repo = FakeOperatorTourRepository();
+        final gate1 = Completer<List<TourWarning>>();
+        repo.warningEvaluationGate = gate1;
+        final cubit = previewCubit(repo);
+        addTearDown(cubit.close);
+
+        // Request 1 starts (slow).
+        final slowFuture = cubit.evaluateItineraryWarningsNow(
+          sampleWarningRequest(mode: TourTransportMode.walking),
+        );
+        expect(cubit.state.warningsChecking, isTrue);
+
+        // Request 2 starts and resolves fast with zero warnings.
+        repo.warningEvaluationGate = null;
+        repo.evaluatedWarningsResult = const [];
+        await cubit.evaluateItineraryWarningsNow(
+          sampleWarningRequest(mode: TourTransportMode.car),
+        );
+        expect(cubit.state.effectiveWarnings, isEmpty);
+        expect(cubit.state.warningsChecking, isFalse);
+
+        // Stale Request 1 resolves late with obsolete warning -> ignored!
+        gate1.complete(const [
+          TourWarning(
+            code: 'insufficient_travel_time',
+            dayNo: 1,
+            sequenceNo: 1,
+            shortfallMinutes: 105,
+          ),
+        ]);
+        await slowFuture;
+
+        expect(cubit.state.effectiveWarnings, isEmpty);
+      },
+    );
+
+    test(
+      'surfaces failure and clears stale warnings on provider outage, then recovers on retry',
+      () async {
+        final repo = FakeOperatorTourRepository()
+          ..failWarningEvaluationWith = const NetworkFailure();
+        final cubit = previewCubit(repo);
+        addTearDown(cubit.close);
+
+        await cubit.evaluateItineraryWarningsNow(sampleWarningRequest());
+
+        expect(cubit.state.warningsFailure, isNotNull);
+        expect(cubit.state.effectiveWarnings, isEmpty);
+
+        repo.failWarningEvaluationWith = null;
+        repo.evaluatedWarningsResult = const [
+          TourWarning(
+            code: 'insufficient_travel_time',
+            dayNo: 1,
+            sequenceNo: 1,
+            targetSequenceNo: 2,
+            fromPoiName: 'Chợ Hàn',
+            toPoiName: 'Ngũ Hành Sơn',
+            requiredTravelMinutes: 120,
+            availableMinutes: 15,
+            shortfallMinutes: 105,
+          ),
+        ];
+
+        await cubit.evaluateItineraryWarningsNow(sampleWarningRequest());
+
+        expect(cubit.state.warningsFailure, isNull);
+        expect(cubit.state.effectiveWarnings, hasLength(1));
+        expect(cubit.state.effectiveWarnings.single.shortfallMinutes, 105);
+      },
+    );
+  });
 }

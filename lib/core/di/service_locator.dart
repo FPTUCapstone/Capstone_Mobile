@@ -558,6 +558,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
     ..registerFactory<ManageTourMediaUseCase>(
       () => ManageTourMediaUseCase(serviceLocator()),
     )
+    ..registerFactory<EvaluateTourItineraryWarningsUseCase>(
+      () => EvaluateTourItineraryWarningsUseCase(serviceLocator()),
+    )
     ..registerLazySingleton<TourImagePicker>(FilePickerTourImagePicker.new)
     ..registerFactory<OperatorToursCubit>(
       () => OperatorToursCubit(listTours: serviceLocator()),
@@ -636,6 +639,7 @@ Future<void> configureDependencies({AppConfig? config}) async {
         media: serviceLocator(),
         getPoiDetail: serviceLocator(),
         imagePicker: serviceLocator(),
+        evaluateWarnings: serviceLocator(),
       ),
     )
     ..registerLazySingleton<BookingRemoteDataSource>(

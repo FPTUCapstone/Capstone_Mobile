@@ -44,4 +44,7 @@ abstract interface class OperatorTourRepository {
   });
   Future<void> setPrimaryMedia(int tourId, int mediaId);
   Future<void> deleteMedia(int tourId, int mediaId);
+  Future<List<TourWarning>> evaluateItineraryWarnings(
+    TourItineraryWarningsEvaluationRequest request,
+  );
 }

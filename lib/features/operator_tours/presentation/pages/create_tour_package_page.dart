@@ -52,6 +52,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
   int? _policyId;
   int? _categoryId;
   int? _sourceTourId;
+  TourTransportMode? _transportMode;
   var _allowDeposit = false;
   var _step = 0;
 
@@ -92,6 +93,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     _highlights.text = seed.highlights ?? '';
     _requirements.text = seed.travellerRequirements ?? '';
     _categoryId = seed.categoryId;
+    _transportMode = seed.transportMode;
     _allowDeposit = seed.allowDeposit;
     _depositPercent.text = (seed.depositPercent ?? 30).toString();
     _balanceDueDays.text = (seed.balanceDueDaysBeforeDeparture ?? 7).toString();
@@ -110,6 +112,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           dayNo: item.dayNo,
           stayMinutes: item.stayDurationMinutes,
           plannedTime: item.plannedTime,
+          transportModeToNext: item.transportModeToNext,
           notes: item.notes,
         ),
       );
@@ -126,6 +129,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           scheduleId: departure.id,
           start: departure.startAtUtc.toLocal(),
           end: departure.endAtUtc.toLocal(),
+          status: isClone ? 'Scheduled' : departure.status,
           capacity: departure.totalCapacity,
           minimumCapacity: departure.minimumCapacity,
           adultPrice: departure.adultPrice,
@@ -241,7 +245,63 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           ),
         ),
       );
+      _scheduleWarningsEvaluation();
     }
+  }
+
+  List<TourItineraryStopDraft> _buildItineraryStopDrafts() {
+    final sequenceByDay = <int, int>{};
+    return [
+      for (final stop in _stops)
+        TourItineraryStopDraft(
+          poiId: stop.poiId,
+          dayNo: stop.dayNo,
+          sequenceNo: sequenceByDay.update(
+            stop.dayNo,
+            (value) => value + 1,
+            ifAbsent: () => 1,
+          ),
+          stayDurationMinutes: stop.stayMinutes,
+          plannedTime: stop.plannedTime,
+          transportModeToNext: stop.transportModeToNext,
+          notes: stop.notes,
+        ),
+    ];
+  }
+
+  void _scheduleWarningsEvaluation({bool immediate = false}) {
+    if (!mounted || _readOnly) return;
+    final seed = widget.initial ?? widget.cloneFrom;
+    final scheduledDepartures = _departures.where(
+      (departure) => departure.status == 'Scheduled',
+    );
+    final request = TourItineraryWarningsEvaluationRequest(
+      itineraryItems: _buildItineraryStopDrafts(),
+      durationDays: _positiveInt(_duration.text) ?? 1,
+      transportMode: _transportMode,
+      timeZoneId: seed?.timeZoneId ?? 'Asia/Ho_Chi_Minh',
+      firstDepartureStartAtUtc: scheduledDepartures.isNotEmpty
+          ? scheduledDepartures
+                .map((departure) => departure.start)
+                .reduce((a, b) => a.isBefore(b) ? a : b)
+          : null,
+    );
+    final cubit = context.read<CreateTourPackageCubit>();
+    if (immediate) {
+      cubit.evaluateItineraryWarningsNow(request);
+    } else {
+      cubit.scheduleItineraryWarnings(request);
+    }
+  }
+
+  void _moveStop(int index, int delta) {
+    final target = index + delta;
+    if (_readOnly || target < 0 || target >= _stops.length) return;
+    setState(() {
+      final moved = _stops.removeAt(index);
+      _stops.insert(target, moved);
+    });
+    _scheduleWarningsEvaluation();
   }
 
   String _defaultPlannedTimeForDay(int dayNo) {
@@ -285,6 +345,19 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     return '$hh:$mm:00';
   }
 
+  Future<T?> _showEditorDialog<T>({required WidgetBuilder builder}) async {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<T>(
+      context: context,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      builder: builder,
+    );
+    final result = await navigator.push(route);
+    // Field controllers remain attached until the dialog's exit animation ends.
+    await route.completed;
+    return result;
+  }
+
   Future<void> _editStop(int index) async {
     if (_readOnly) return;
     final old = _stops[index];
@@ -295,61 +368,91 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           ? old.plannedTime!.substring(0, 5)
           : '09:00',
     );
-    final result = await showDialog<_TourStop>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(old.name),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: day,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Ngày thứ'),
+    TourTransportMode? transportModeToNext = old.transportModeToNext;
+    final result = await _showEditorDialog<_TourStop>(
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(old.name),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: day,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Ngày thứ'),
+                ),
+                TextField(
+                  controller: planned,
+                  keyboardType: TextInputType.datetime,
+                  decoration: const InputDecoration(
+                    labelText: 'Giờ bắt đầu dự kiến (HH:mm)',
+                    hintText: '09:00',
+                  ),
+                ),
+                TextField(
+                  controller: stay,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Thời lượng dừng (phút)',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                DropdownButtonFormField<TourTransportMode?>(
+                  initialValue: transportModeToNext,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Phương tiện tới điểm sau',
+                  ),
+                  items: [
+                    const DropdownMenuItem<TourTransportMode?>(
+                      value: null,
+                      child: Text('Theo phương tiện chung của tour'),
+                    ),
+                    for (final mode in TourTransportMode.values)
+                      DropdownMenuItem<TourTransportMode?>(
+                        value: mode,
+                        child: Text(mode.label),
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      setDialogState(() => transportModeToNext = value),
+                ),
+              ],
             ),
-            TextField(
-              controller: planned,
-              keyboardType: TextInputType.datetime,
-              decoration: const InputDecoration(
-                labelText: 'Giờ bắt đầu dự kiến (HH:mm)',
-                hintText: '09:00',
-              ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Hủy'),
             ),
-            TextField(
-              controller: stay,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Thời lượng dừng (phút)',
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                old.copyWith(
+                  dayNo: _positiveInt(day.text) ?? old.dayNo,
+                  stayMinutes: _positiveInt(stay.text) ?? old.stayMinutes,
+                  plannedTime: _normalizePlannedTime(
+                    planned.text,
+                    old.plannedTime,
+                  ),
+                  transportModeToNext: transportModeToNext,
+                  clearTransportModeToNext: transportModeToNext == null,
+                ),
               ),
+              child: const Text('Lưu'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(
-              dialogContext,
-              old.copyWith(
-                dayNo: _positiveInt(day.text) ?? old.dayNo,
-                stayMinutes: _positiveInt(stay.text) ?? old.stayMinutes,
-                plannedTime: _normalizePlannedTime(
-                  planned.text,
-                  old.plannedTime,
-                ),
-              ),
-            ),
-            child: const Text('Lưu'),
-          ),
-        ],
       ),
     );
     day.dispose();
     stay.dispose();
     planned.dispose();
-    if (mounted && result != null) setState(() => _stops[index] = result);
+    if (mounted && result != null) {
+      setState(() => _stops[index] = result);
+      _scheduleWarningsEvaluation();
+    }
   }
 
   Future<void> _editDeparture(int index) async {
@@ -523,6 +626,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                     scheduleId: old.scheduleId,
                     start: start,
                     end: start.add(old.end.difference(old.start)),
+                    status: old.status,
                     capacity: _positiveInt(capacity.text) ?? old.capacity,
                     minimumCapacity:
                         _positiveInt(minimumCapacity.text) ??
@@ -563,7 +667,10 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     adultPrice.dispose();
     childPrice.dispose();
     infantPrice.dispose();
-    if (mounted && result != null) setState(() => _departures[index] = result);
+    if (mounted && result != null) {
+      setState(() => _departures[index] = result);
+      _scheduleWarningsEvaluation();
+    }
   }
 
   /// Validates the whole form and builds the request, or explains what is wrong and returns null.
@@ -645,7 +752,6 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       }
     }
     // Stops keep the order the operator arranged; sequence is per day, starting at 1.
-    final sequenceByDay = <int, int>{};
     final initial = widget.initial;
     return TourPackageDraft(
       title: _title.text,
@@ -654,6 +760,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       durationDays: duration,
       categoryId: _categoryId ?? initial?.categoryId,
       timeZoneId: initial?.timeZoneId ?? widget.cloneFrom?.timeZoneId,
+      transportMode: _transportMode,
       sourceTourId: _sourceTourId,
       allowDeposit: _allowDeposit,
       depositPercent: depositPercentValue,
@@ -664,21 +771,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       travellerRequirements: _requirements.text,
       destinationIds: List.unmodifiable(_destinationIds),
       cancellationPolicyTemplateId: policyId,
-      itineraryItems: [
-        for (final stop in _stops)
-          TourItineraryStopDraft(
-            poiId: stop.poiId,
-            dayNo: stop.dayNo,
-            sequenceNo: sequenceByDay.update(
-              stop.dayNo,
-              (value) => value + 1,
-              ifAbsent: () => 1,
-            ),
-            stayDurationMinutes: stop.stayMinutes,
-            plannedTime: stop.plannedTime,
-            notes: stop.notes,
-          ),
-      ],
+      itineraryItems: _buildItineraryStopDrafts(),
       schedules: [
         for (final item in _departures)
           TourScheduleDraft(
@@ -737,6 +830,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
         _Departure(
           start: added.startAtUtc.toLocal(),
           end: added.endAtUtc.toLocal(),
+          status: added.status,
           capacity: added.totalCapacity,
           minimumCapacity: added.minimumCapacity,
           adultPrice: added.adultPrice,
@@ -1118,6 +1212,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           enabled: !_readOnly,
           keyboardType: TextInputType.number,
           decoration: const InputDecoration(labelText: 'Thời lượng (ngày)'),
+          onChanged: (_) => _scheduleWarningsEvaluation(),
           validator: (value) => _positiveInt(value ?? '') == null
               ? 'Vui lòng nhập số ngày lớn hơn 0.'
               : null,
@@ -1200,66 +1295,229 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
 
   Widget _itineraryStep() {
     final c = context.tmColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Chọn các địa điểm đang hoạt động từ danh mục TripMate rồi điều chỉnh từng chặng.',
-          style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.4),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        for (final entry in _stops.asMap().entries)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-            child: AppCard(
-              padding: EdgeInsets.zero,
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(TripMateRadius.lg),
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: c.tealSoftContainer,
-                    foregroundColor: c.brandTeal,
-                    child: Text(
-                      '${entry.key + 1}',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  title: Text(
-                    entry.value.name,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Ngày ${entry.value.dayNo}${entry.value.plannedTime == null ? '' : ' · ${entry.value.plannedTime!.length >= 5 ? entry.value.plannedTime!.substring(0, 5) : entry.value.plannedTime}'} · ${entry.value.stayMinutes} phút${entry.value.isOpenNow ? ' · Đang mở cửa' : ''}',
-                    style: TextStyle(fontSize: 12.5, color: c.textSecondary),
-                  ),
-                  onTap: () => _editStop(entry.key),
-                  trailing: _readOnly
-                      ? null
-                      : IconButton(
-                          icon: Icon(Icons.delete_outline, color: c.error),
-                          tooltip: 'Xóa điểm dừng',
-                          onPressed: () =>
-                              setState(() => _stops.removeAt(entry.key)),
-                        ),
-                ),
+    return BlocBuilder<CreateTourPackageCubit, CreateTourPackageState>(
+      builder: (context, cubitState) {
+        final sequenceByDay = <int, int>{};
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Chọn các địa điểm đang hoạt động từ danh mục TripMate rồi điều chỉnh từng chặng.',
+              style: TextStyle(
+                fontSize: 13,
+                color: c.textSecondary,
+                height: 1.4,
               ),
             ),
-          ),
-        if (!_readOnly)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: _choosePoi,
-              icon: const Icon(Icons.add_location_alt_outlined),
-              label: const Text('Thêm điểm tham quan'),
+            const SizedBox(height: AppSpacing.sm),
+            DropdownButtonFormField<TourTransportMode?>(
+              initialValue: _transportMode,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Phương tiện di chuyển chính của tour',
+              ),
+              items: [
+                const DropdownMenuItem<TourTransportMode?>(
+                  value: null,
+                  child: Text('Chưa chọn phương tiện'),
+                ),
+                for (final mode in TourTransportMode.values)
+                  DropdownMenuItem<TourTransportMode?>(
+                    value: mode,
+                    child: Text(mode.label),
+                  ),
+              ],
+              onChanged: _readOnly
+                  ? null
+                  : (value) {
+                      setState(() => _transportMode = value);
+                      _scheduleWarningsEvaluation();
+                    },
             ),
-          ),
-      ],
+            if (cubitState.warningsChecking) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: c.brandTeal,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      'Đang kiểm tra thời gian di chuyển giữa các điểm dừng...',
+                      style: TextStyle(fontSize: 12.5, color: c.textSecondary),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (cubitState.warningsFailure != null ||
+                cubitState.effectiveWarnings.any(
+                  (warning) => warning.canRetry,
+                )) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                decoration: BoxDecoration(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.errorContainer.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(TripMateRadius.md),
+                  border: Border.all(color: c.error),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Chưa thể kiểm tra thời gian di chuyển. Bản nháp vẫn có thể lưu.',
+                        style: TextStyle(fontSize: 12.5, color: c.textPrimary),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          _scheduleWarningsEvaluation(immediate: true),
+                      child: const Text('Thử lại'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+            for (final entry in _stops.asMap().entries)
+              Builder(
+                builder: (_) {
+                  final seqNo = sequenceByDay.update(
+                    entry.value.dayNo,
+                    (v) => v + 1,
+                    ifAbsent: () => 1,
+                  );
+                  final stopWarnings = cubitState.effectiveWarnings
+                      .where(
+                        (w) =>
+                            w.dayNo == entry.value.dayNo &&
+                            w.sequenceNo == seqNo,
+                      )
+                      .toList(growable: false);
+                  final timeText = entry.value.plannedTime == null
+                      ? ''
+                      : ' · ${entry.value.plannedTime!.length >= 5 ? entry.value.plannedTime!.substring(0, 5) : entry.value.plannedTime}';
+                  final modeText = entry.value.transportModeToNext == null
+                      ? ''
+                      : ' · ${entry.value.transportModeToNext!.label}';
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                        child: AppCard(
+                          padding: EdgeInsets.zero,
+                          child: Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(
+                              TripMateRadius.lg,
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: c.tealSoftContainer,
+                                foregroundColor: c.brandTeal,
+                                child: Text(
+                                  '${entry.key + 1}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              title: Text(
+                                entry.value.name,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: c.textPrimary,
+                                ),
+                              ),
+                              subtitle: Text(
+                                'Ngày ${entry.value.dayNo}$timeText · ${entry.value.stayMinutes} phút$modeText${entry.value.isOpenNow ? ' · Đang mở cửa' : ''}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                              onTap: () => _editStop(entry.key),
+                              trailing: _readOnly
+                                  ? null
+                                  : Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (entry.key > 0)
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.arrow_upward,
+                                              size: 18,
+                                            ),
+                                            tooltip: 'Di chuyển lên',
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            onPressed: () =>
+                                                _moveStop(entry.key, -1),
+                                          ),
+                                        if (entry.key < _stops.length - 1)
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.arrow_downward,
+                                              size: 18,
+                                            ),
+                                            tooltip: 'Di chuyển xuống',
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            onPressed: () =>
+                                                _moveStop(entry.key, 1),
+                                          ),
+                                        IconButton(
+                                          icon: Icon(
+                                            Icons.delete_outline,
+                                            color: c.error,
+                                          ),
+                                          tooltip: 'Xóa điểm dừng',
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () {
+                                            setState(
+                                              () => _stops.removeAt(entry.key),
+                                            );
+                                            _scheduleWarningsEvaluation();
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (stopWarnings.isNotEmpty)
+                        TourLegWarningInlineCard(
+                          warnings: stopWarnings,
+                          poiNames: cubitState.poiNames,
+                        ),
+                    ],
+                  );
+                },
+              ),
+            if (!_readOnly)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _choosePoi,
+                  icon: const Icon(Icons.add_location_alt_outlined),
+                  label: const Text('Thêm điểm tham quan'),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -1320,8 +1578,10 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                       : IconButton(
                           icon: Icon(Icons.delete_outline, color: c.error),
                           tooltip: 'Xóa lịch khởi hành',
-                          onPressed: () =>
-                              setState(() => _departures.removeAt(entry.key)),
+                          onPressed: () {
+                            setState(() => _departures.removeAt(entry.key));
+                            _scheduleWarningsEvaluation();
+                          },
                         ),
                 ),
               ),
@@ -1345,6 +1605,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                     ),
                   ),
                 );
+                _scheduleWarningsEvaluation();
               },
               icon: const Icon(Icons.add),
               label: const Text('Thêm lịch khởi hành'),
@@ -1396,11 +1657,20 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
-        if (detail != null && !_readOnly && !_hasPendingChange) ...[
+        if ((detail != null ||
+                state.effectiveWarnings.isNotEmpty ||
+                state.warningsChecking ||
+                state.warningsFailure != null) &&
+            !_readOnly &&
+            !_hasPendingChange) ...[
           TourReadinessSection(
-            blockers: detail.reviewBlockers,
-            warnings: detail.warnings,
+            blockers: detail?.reviewBlockers ?? const [],
+            warnings: state.effectiveWarnings,
             poiNames: state.poiNames,
+            warningsChecking: state.warningsChecking,
+            warningsFailure: state.warningsFailure,
+            onRetryWarnings: () => _scheduleWarningsEvaluation(immediate: true),
+            onJumpToItinerary: () => setState(() => _step = 1),
           ),
           const SizedBox(height: AppSpacing.sm),
         ],
@@ -1458,6 +1728,7 @@ final class _TourStop {
     this.stayMinutes = 60,
     this.isOpenNow = false,
     this.plannedTime,
+    this.transportModeToNext,
     this.notes,
   });
   final int poiId;
@@ -1466,23 +1737,33 @@ final class _TourStop {
   final int stayMinutes;
   final bool isOpenNow;
   final String? plannedTime;
+  final TourTransportMode? transportModeToNext;
   final String? notes;
-  _TourStop copyWith({int? dayNo, int? stayMinutes, String? plannedTime}) =>
-      _TourStop(
-        poiId: poiId,
-        name: name,
-        dayNo: dayNo ?? this.dayNo,
-        stayMinutes: stayMinutes ?? this.stayMinutes,
-        isOpenNow: isOpenNow,
-        plannedTime: plannedTime ?? this.plannedTime,
-        notes: notes,
-      );
+  _TourStop copyWith({
+    int? dayNo,
+    int? stayMinutes,
+    String? plannedTime,
+    TourTransportMode? transportModeToNext,
+    bool clearTransportModeToNext = false,
+  }) => _TourStop(
+    poiId: poiId,
+    name: name,
+    dayNo: dayNo ?? this.dayNo,
+    stayMinutes: stayMinutes ?? this.stayMinutes,
+    isOpenNow: isOpenNow,
+    plannedTime: plannedTime ?? this.plannedTime,
+    transportModeToNext: clearTransportModeToNext
+        ? null
+        : (transportModeToNext ?? this.transportModeToNext),
+    notes: notes,
+  );
 }
 
 final class _Departure {
   const _Departure({
     required this.start,
     required this.end,
+    this.status = 'Scheduled',
     this.capacity = 20,
     this.minimumCapacity = 1,
     this.adultPrice,
@@ -1496,6 +1777,7 @@ final class _Departure {
   });
   final DateTime start;
   final DateTime end;
+  final String? status;
   final int capacity;
   final int minimumCapacity;
   final num? adultPrice;
