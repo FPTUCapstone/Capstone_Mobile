@@ -30,7 +30,7 @@ void main() {
   }
 
   testWidgets(
-    'Round 1 shows proposed amount, refundable cap, reason, deadline, Accept and Counter-Offer',
+    'Round 1 shows proposed amount, refundable cap, percent badge, stepper, reason, deadline, Accept and Counter-Offer',
     (tester) async {
       repository.reads.add(openProposal(round: 1));
 
@@ -38,7 +38,23 @@ void main() {
 
       expect(find.text('BK-UC75'), findsOneWidget);
       expect(find.text('500,000 VND'), findsOneWidget);
-      expect(find.text('1,000,000 VND'), findsOneWidget);
+      expect(find.textContaining('1,000,000 VND'), findsOneWidget);
+      expect(
+        find.text(PartialRefundProposalStrings.maxPercentBadge(50)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(PartialRefundProposalStrings.roundBadge(1)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(PartialRefundProposalStrings.stepRound1),
+        findsOneWidget,
+      );
+      expect(
+        find.text(PartialRefundProposalStrings.stepRound2),
+        findsOneWidget,
+      );
       expect(find.text('Partial refund for skipped stop'), findsOneWidget);
       // 03:00 UTC is 10:00 in Asia/Ho_Chi_Minh.
       expect(find.text('09/11/2026 10:00'), findsOneWidget);
@@ -81,14 +97,14 @@ void main() {
   });
 
   testWidgets(
-    'Round 1 Counter-Offer submits amount and reason and transitions to AwaitingOperatorReconsideration',
+    'Round 1 Counter-Offer preset chip fills amount and submits Counter-Offer',
     (tester) async {
       repository
         ..reads.add(openProposal(round: 1, refundableAmount: 1000000))
         ..responses.add(
           recorded(
             PartialRefundDecision.counterOffer,
-            counterOfferAmount: 800000,
+            counterOfferAmount: 750000,
           ),
         );
       await pumpPage(tester);
@@ -96,10 +112,8 @@ void main() {
       await tester.tap(find.byKey(const Key('partial_refund_counter_offer')));
       await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(const Key('partial_refund_counter_amount_input')),
-        '800000',
-      );
+      await tester.tap(find.byKey(const Key('partial_refund_preset_75')));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('partial_refund_reason_input')),
         'Missed two stops',
@@ -108,7 +122,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repository.calls.last, 'respond:501:CounterOffer');
-      expect(repository.responseInputs.last.requestedAmount, 800000);
+      expect(repository.responseInputs.last.requestedAmount, 750000);
       expect(repository.responseInputs.last.reason, 'Missed two stops');
       expect(find.text(PartialRefundProposalStrings.recorded), findsOneWidget);
       expect(
@@ -117,6 +131,10 @@ void main() {
               .toUpperCase(),
         ),
         findsOneWidget,
+      );
+      expect(
+        find.text(PartialRefundProposalStrings.responseClosed),
+        findsNothing,
       );
     },
   );
@@ -129,6 +147,13 @@ void main() {
         ..responses.add(recorded(PartialRefundDecision.decline));
       await pumpPage(tester);
 
+      expect(
+        find.text(
+          PartialRefundProposalStrings.statusAwaitingTravelerFinal
+              .toUpperCase(),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const Key('partial_refund_counter_offer')),
         findsNothing,
@@ -155,6 +180,10 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(
+        find.text(PartialRefundProposalStrings.responseClosed),
+        findsNothing,
+      );
     },
   );
 
@@ -175,12 +204,73 @@ void main() {
     expect(find.byKey(const Key('partial_refund_decline')), findsOneWidget);
   });
 
-  testWidgets('a proposal that can no longer be answered shows MSG165', (
+  testWidgets(
+    'active non-answerable states hide buttons without showing MSG165',
+    (tester) async {
+      repository.reads.add(
+        openProposal(
+          status: PartialRefundProposalStatus.awaitingStaffEvidence,
+          canRespond: false,
+        ),
+      );
+
+      await pumpPage(tester);
+
+      expect(
+        find.text(
+          PartialRefundProposalStrings.statusAwaitingStaffEvidence
+              .toUpperCase(),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(PartialRefundProposalStrings.responseClosed),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('partial_refund_accept')), findsNothing);
+      expect(find.byKey(const Key('partial_refund_decline')), findsNothing);
+      expect(
+        find.byKey(const Key('partial_refund_counter_offer')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'overdue proposal shows overdue status and MSG165 without action buttons',
+    (tester) async {
+      repository.reads.add(
+        openProposal(
+          status: PartialRefundProposalStatus.awaitingTravelerResponse,
+          canRespond: false,
+        ),
+      );
+
+      await pumpPage(tester);
+
+      expect(
+        find.text(PartialRefundProposalStrings.statusOverdue.toUpperCase()),
+        findsOneWidget,
+      );
+      expect(
+        find.text(PartialRefundProposalStrings.responseClosed),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('partial_refund_accept')), findsNothing);
+      expect(find.byKey(const Key('partial_refund_decline')), findsNothing);
+      expect(
+        find.byKey(const Key('partial_refund_counter_offer')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('expired proposal shows expired status and MSG165', (
     tester,
   ) async {
     repository.reads.add(
       openProposal(
-        status: PartialRefundProposalStatus.awaitingStaffEvidence,
+        status: PartialRefundProposalStatus.expired,
         canRespond: false,
       ),
     );
@@ -188,18 +278,14 @@ void main() {
     await pumpPage(tester);
 
     expect(
-      find.text(PartialRefundProposalStrings.responseClosed),
+      find.text(PartialRefundProposalStrings.statusExpired.toUpperCase()),
       findsOneWidget,
     );
     expect(
-      find.text(
-        PartialRefundProposalStrings.statusAwaitingStaffEvidence.toUpperCase(),
-      ),
+      find.text(PartialRefundProposalStrings.responseClosed),
       findsOneWidget,
     );
     expect(find.byKey(const Key('partial_refund_accept')), findsNothing);
-    expect(find.byKey(const Key('partial_refund_decline')), findsNothing);
-    expect(find.byKey(const Key('partial_refund_counter_offer')), findsNothing);
   });
 
   testWidgets('a failed send shows MSG127 and keeps the buttons', (
