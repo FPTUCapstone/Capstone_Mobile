@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/app/theme/app_typography.dart';
@@ -118,6 +119,14 @@ final class _PostTripComplaintPageState extends State<PostTripComplaintPage> {
                       }
                     },
                     onDownload: (id) => _download(cubit, id),
+                    onOpenProposal: (complaintId) async {
+                      await context.push(
+                        AppRoutes.partialRefundProposal(complaintId),
+                      );
+                      if (mounted && !cubit.isClosed) {
+                        await cubit.load();
+                      }
+                    },
                   )
                 else
                   _Closed(
@@ -509,6 +518,7 @@ class _Existing extends StatelessWidget {
     required this.onPick,
     required this.onAmend,
     required this.onDownload,
+    required this.onOpenProposal,
     required this.busy,
     required this.onRemove,
   });
@@ -517,6 +527,7 @@ class _Existing extends StatelessWidget {
   final VoidCallback onPick;
   final VoidCallback onAmend;
   final ValueChanged<int> onDownload;
+  final ValueChanged<int> onOpenProposal;
   final bool busy;
   final ValueChanged<int> onRemove;
 
@@ -524,6 +535,13 @@ class _Existing extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.tmColors;
     final complaint = this.context.complaint!;
+    final showProposalEntry =
+        PostTripComplaintStrings.hasPartialRefundProposalEntry(
+          complaint.status,
+        );
+    final needsAction = PostTripComplaintStrings.needsTravelerProposalAction(
+      complaint.status,
+    );
     return AppSectionCard(
       title: 'Chi tiết khiếu nại',
       icon: Icons.assignment_outlined,
@@ -592,6 +610,68 @@ class _Existing extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
+            ),
+          ],
+          if (showProposalEntry) ...[
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: needsAction ? c.warningContainer : c.canvas,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: needsAction ? c.warning : c.borderSubtle,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    needsAction
+                        ? PostTripComplaintStrings.proposalCalloutTitle
+                        : PostTripComplaintStrings.proposalReadOnlyTitle,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: needsAction ? c.warning : c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    needsAction
+                        ? PostTripComplaintStrings.proposalCalloutDescription
+                        : PostTripComplaintStrings.proposalReadOnlyDescription,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: c.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  SizedBox(
+                    height: 44,
+                    child: needsAction
+                        ? FilledButton(
+                            key: const Key('complaint_detail_proposal_entry'),
+                            onPressed: busy
+                                ? null
+                                : () => onOpenProposal(complaint.id),
+                            child: const Text(
+                              PostTripComplaintStrings.reviewRefundProposal,
+                            ),
+                          )
+                        : OutlinedButton(
+                            key: const Key('complaint_detail_proposal_entry'),
+                            onPressed: busy
+                                ? null
+                                : () => onOpenProposal(complaint.id),
+                            child: const Text(
+                              PostTripComplaintStrings.viewRefundProposal,
+                            ),
+                          ),
+                  ),
+                ],
               ),
             ),
           ],

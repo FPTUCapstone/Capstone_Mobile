@@ -16,19 +16,52 @@ abstract final class PostTripComplaintStrings {
       };
   static String statusLabel(String status) => switch (status) {
     'AwaitingOperatorResponse' => 'Chờ đơn vị điều hành phản hồi',
+    'AwaitingTravelerResponse' => 'Chờ phản hồi của bạn',
+    'AwaitingOperatorReconsideration' => 'Chờ nhà điều hành xem xét lại',
+    'Approved' => 'Đã duyệt hoàn tiền',
+    'Declined' => 'Đã từ chối',
+    'Expired' => 'Đã hết hạn',
+    'AwaitingStaffReview' => 'Chờ nhân viên xem xét',
+    'AwaitingStaffEvidence' => 'Chờ bổ sung bằng chứng',
     'OperatorResponded' => 'Đơn vị điều hành đã phản hồi',
     'UnderReview' || 'UnderAdminReview' => 'Đang được xem xét',
     'Escalated' => 'Đã chuyển xử lý cấp cao',
     'Submitted' => 'Đã gửi',
     'InProgress' => 'Đang xử lý',
     'Resolved' => 'Đã giải quyết',
-    'Rejected' => 'Đã từ chối',
+    'Rejected' => 'Bị từ chối',
     'Closed' => 'Đã đóng',
     _ => status.replaceAllMapped(
       RegExp(r'([a-z])([A-Z])'),
       (m) => '${m[1]} ${m[2]}',
     ),
   };
+
+  static const _proposalEntryStatuses = <String>{
+    'AwaitingTravelerResponse',
+    'AwaitingOperatorReconsideration',
+    'Approved',
+    'Declined',
+    'Expired',
+    'AwaitingStaffReview',
+    'AwaitingStaffEvidence',
+  };
+
+  static bool hasPartialRefundProposalEntry(String status) =>
+      _proposalEntryStatuses.contains(status);
+
+  static bool needsTravelerProposalAction(String status) =>
+      status == 'AwaitingTravelerResponse';
+
+  static const reviewRefundProposal = 'Xem & phản hồi đề xuất hoàn tiền';
+  static const viewRefundProposal = 'Xem đề xuất hoàn tiền';
+  static const proposalCalloutTitle =
+      'Nhà điều hành đã gửi đề xuất hoàn tiền một phần';
+  static const proposalCalloutDescription =
+      'Xem số tiền đề xuất, thời hạn phản hồi và chọn Chấp nhận hoặc Đề xuất mức khác.';
+  static const proposalReadOnlyTitle = 'Đề xuất hoàn tiền một phần';
+  static const proposalReadOnlyDescription =
+      'Xem lại chi tiết số tiền đề xuất và trạng thái thương lượng hiện tại.';
   static String validationMessage(PostTripComplaintValidationMessage issue) =>
       switch (issue) {
         PostTripComplaintValidationMessage.requiredDetail => detailRequired,
