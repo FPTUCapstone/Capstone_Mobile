@@ -171,4 +171,9 @@ final class OperatorTourRepositoryImpl implements OperatorTourRepository {
   @override
   Future<void> deleteMedia(int tourId, int mediaId) =>
       _guard(() => _remote.deleteMedia(tourId, mediaId));
+
+  @override
+  Future<List<TourWarning>> evaluateItineraryWarnings(
+    TourItineraryWarningsEvaluationRequest request,
+  ) => _guard(() => _remote.evaluateItineraryWarnings(request));
 }

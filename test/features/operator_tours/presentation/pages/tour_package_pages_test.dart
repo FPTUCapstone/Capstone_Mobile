@@ -13,12 +13,14 @@ import 'package:trip_mate_mobile/features/operator_tours/presentation/cubit/oper
 import 'package:trip_mate_mobile/features/operator_tours/presentation/pages/create_tour_package_page.dart';
 import 'package:trip_mate_mobile/features/operator_tours/presentation/pages/edit_tour_package_page.dart';
 import 'package:trip_mate_mobile/features/operator_tours/presentation/pages/operator_tours_page.dart';
+import 'package:trip_mate_mobile/features/operator_tours/presentation/widgets/tour_package_widgets.dart';
 
 import '../../operator_tours_fakes.dart';
 
 Future<CreateTourPackageCubit> _loadedCubit(
-  FakeOperatorTourRepository repository,
-) async {
+  FakeOperatorTourRepository repository, {
+  bool previewWarnings = false,
+}) async {
   final cubit = CreateTourPackageCubit(
     createTour: CreateTourPackageUseCase(repository),
     loadOptions: LoadTourPackageOptionsUseCase(repository),
@@ -29,6 +31,9 @@ Future<CreateTourPackageCubit> _loadedCubit(
     addDeparture: AddTourDepartureUseCase(repository),
     submitForReview: SubmitTourForReviewUseCase(repository),
     media: ManageTourMediaUseCase(repository),
+    evaluateWarnings: previewWarnings
+        ? EvaluateTourItineraryWarningsUseCase(repository)
+        : null,
   );
   await cubit.loadOptions();
   await cubit.loadDetail(42);
@@ -65,6 +70,29 @@ Future<void> _pumpEditor(
 
 void main() {
   group('editor', () {
+    testWidgets(
+      'saving a focused stop editor survives the dialog exit animation',
+      (tester) async {
+        final cubit = await _loadedCubit(FakeOperatorTourRepository());
+        addTearDown(cubit.close);
+        await _pumpEditor(tester, cubit);
+        await tester.tap(find.text('Lịch trình (1)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ListTile, 'Địa điểm #11'));
+        await tester.pumpAndSettle();
+        final fields = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(fields.at(1), '09:15');
+        await tester.tap(find.widgetWithText(FilledButton, 'Lưu'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.textContaining('09:15'), findsWidgets);
+      },
+    );
+
     testWidgets('confirmation identifies tour and cancelling sends nothing', (
       tester,
     ) async {
@@ -524,6 +552,238 @@ void main() {
         expect(repository.pendingSubmissions, [(42, 19)]);
         expect(repository.updates, isEmpty);
         expect(find.textContaining('Bản nháp đang chờ duyệt'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'refreshes warnings when duration or the first departure changes',
+      (tester) async {
+        final repo = FakeOperatorTourRepository();
+        final cubit = await _loadedCubit(repo, previewWarnings: true);
+        addTearDown(cubit.close);
+        await _pumpEditor(tester, cubit);
+
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Thời lượng (ngày)'),
+          '2',
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        expect(repo.evaluatedWarningRequests.last.durationDays, 2);
+
+        await tester.tap(find.text('Lịch khởi hành (1)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Thêm lịch khởi hành'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Xóa lịch khởi hành').first);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+
+        expect(
+          repo.evaluatedWarningRequests.last.firstDepartureStartAtUtc?.toUtc(),
+          sampleDetail().departures.first.startAtUtc.add(
+            const Duration(days: 7),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'uses the earliest Scheduled departure and skips earlier Cancelled departures for preview',
+      (tester) async {
+        final scheduled = DateTime.utc(2027, 3, 8, 1);
+        final repo = FakeOperatorTourRepository(
+          detail: sampleDetail(
+            departures: [
+              TourDepartureDetail(
+                status: 'Cancelled',
+                startAtUtc: scheduled.subtract(const Duration(days: 7)),
+                endAtUtc: scheduled
+                    .subtract(const Duration(days: 7))
+                    .add(const Duration(hours: 8)),
+                minimumCapacity: 1,
+                totalCapacity: 20,
+                reservedCapacity: 0,
+              ),
+              TourDepartureDetail(
+                status: 'Scheduled',
+                startAtUtc: scheduled,
+                endAtUtc: scheduled.add(const Duration(hours: 8)),
+                minimumCapacity: 1,
+                totalCapacity: 20,
+                reservedCapacity: 0,
+              ),
+            ],
+          ),
+        );
+        final cubit = await _loadedCubit(repo, previewWarnings: true);
+        addTearDown(cubit.close);
+        await _pumpEditor(tester, cubit);
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Thời lượng (ngày)'),
+          '2',
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+
+        expect(
+          repo.evaluatedWarningRequests.last.firstDepartureStartAtUtc?.toUtc(),
+          scheduled,
+        );
+      },
+    );
+
+    testWidgets(
+      'offers provider retry in the summary after a successful preview response reports an outage',
+      (tester) async {
+        var retries = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: TourReadinessSection(
+                blockers: const [],
+                poiNames: const {},
+                warnings: const [
+                  TourWarning(
+                    code: 'travel_time_unverifiable',
+                    reason: 'route_provider_unavailable',
+                  ),
+                ],
+                onRetryWarnings: () => retries++,
+              ),
+            ),
+          ),
+        );
+
+        expect(find.textContaining('Chưa thể kiểm tra'), findsOneWidget);
+        expect(find.textContaining('route_provider_unavailable'), findsNothing);
+        await tester.tap(find.text('Kiểm tra lại'));
+        expect(retries, 1);
+      },
+    );
+
+    testWidgets(
+      'retries a provider-unavailable warning from the itinerary and clears it after recovery',
+      (tester) async {
+        final repo = FakeOperatorTourRepository()
+          ..evaluatedWarningsResult = const [
+            TourWarning(
+              code: 'travel_time_unverifiable',
+              reason: 'route_provider_unavailable',
+              dayNo: 1,
+              sequenceNo: 1,
+            ),
+          ];
+        final cubit = await _loadedCubit(repo, previewWarnings: true);
+        addTearDown(cubit.close);
+        await _pumpEditor(tester, cubit);
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Thời lượng (ngày)'),
+          '2',
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Lịch trình (1)'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Thử lại'), findsOneWidget);
+        repo.evaluatedWarningsResult = const [];
+        await tester.tap(find.text('Thử lại'));
+        await tester.pumpAndSettle();
+
+        expect(repo.evaluatedWarningRequests, hasLength(2));
+        expect(cubit.state.effectiveWarnings, isEmpty);
+        expect(find.text('Thử lại'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'displays structured travel-time warnings inline in Step 2 and in Step 5 summary without raw codes',
+      (tester) async {
+        final base = sampleDetail(blockers: const []);
+        final detailWithWarning = TourPackageDetail(
+          id: base.id,
+          title: base.title,
+          description: base.description,
+          status: base.status,
+          basePrice: base.basePrice,
+          durationDays: base.durationDays,
+          destinationIds: base.destinationIds,
+          destinationNames: base.destinationNames,
+          cancellationPolicyTemplateId: base.cancellationPolicyTemplateId,
+          timeZoneId: base.timeZoneId,
+          transportMode: TourTransportMode.car,
+          itineraryItems: const [
+            TourItineraryItemDetail(
+              dayNo: 1,
+              sequenceNo: 1,
+              poiId: 11,
+              stayDurationMinutes: 60,
+              plannedTime: '08:00:00',
+            ),
+            TourItineraryItemDetail(
+              dayNo: 1,
+              sequenceNo: 2,
+              poiId: 12,
+              stayDurationMinutes: 60,
+              plannedTime: '09:15:00',
+            ),
+          ],
+          departures: base.departures,
+          reviewBlockers: const [],
+          warnings: const [
+            TourWarning(
+              code: 'insufficient_travel_time',
+              dayNo: 1,
+              sequenceNo: 1,
+              poiId: 11,
+              targetSequenceNo: 2,
+              targetPoiId: 12,
+              fromPoiName: 'Chợ Hàn',
+              toPoiName: 'Ngũ Hành Sơn',
+              transportMode: TourTransportMode.car,
+              requiredTravelMinutes: 120,
+              availableMinutes: 15,
+              shortfallMinutes: 105,
+            ),
+          ],
+          canSubmitForReview: false,
+          hasPrimaryImage: false,
+          mediaCount: 0,
+        );
+
+        final repo = FakeOperatorTourRepository(detail: detailWithWarning);
+        final cubit = await _loadedCubit(repo);
+        addTearDown(cubit.close);
+        await _pumpEditor(tester, cubit);
+
+        // Jump to Step 2 by tapping its header title (stepper navigates via onStepTapped).
+        await tester.tap(find.text('Lịch trình (2)'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byType(TourLegWarningInlineCard),
+            matching: find.textContaining(
+              'Chợ Hàn → Ngũ Hành Sơn cần khoảng 120 phút di chuyển',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('insufficient_travel_time'), findsNothing);
+
+        // Step 5 readiness summary also shows the formatted warning & jump button.
+        await tester.tap(find.text('Xem trước & lưu'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byType(TourReadinessSection),
+            matching: find.textContaining('Thiếu 105 phút'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Sửa lịch trình'), findsOneWidget);
       },
     );
   });

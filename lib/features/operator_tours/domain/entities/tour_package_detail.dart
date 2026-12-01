@@ -189,6 +189,7 @@ final class TourItineraryItemDetail extends Equatable {
     required this.poiId,
     required this.stayDurationMinutes,
     this.plannedTime,
+    this.transportModeToNext,
     this.notes,
   });
   final int dayNo;
@@ -196,6 +197,7 @@ final class TourItineraryItemDetail extends Equatable {
   final int poiId;
   final int stayDurationMinutes;
   final String? plannedTime;
+  final TourTransportMode? transportModeToNext;
   final String? notes;
 
   @override
@@ -205,8 +207,30 @@ final class TourItineraryItemDetail extends Equatable {
     poiId,
     stayDurationMinutes,
     plannedTime,
+    transportModeToNext,
     notes,
   ];
+}
+
+enum TourTransportMode {
+  walking('Walking', 'Đi bộ'),
+  motorbike('Motorbike', 'Xe máy'),
+  car('Car', 'Ô tô / Xe du lịch'),
+  publicTransit('PublicTransit', 'Phương tiện công cộng');
+
+  const TourTransportMode(this.apiName, this.label);
+  final String apiName;
+  final String label;
+
+  static TourTransportMode? tryParse(Object? raw) {
+    if (raw is! String) return null;
+    for (final value in values) {
+      if (value.apiName.toLowerCase() == raw.trim().toLowerCase()) {
+        return value;
+      }
+    }
+    return null;
+  }
 }
 
 /// A non-blocking itinerary feasibility warning computed by the server.
@@ -216,14 +240,58 @@ final class TourWarning extends Equatable {
     this.dayNo,
     this.sequenceNo,
     this.poiId,
+    this.targetSequenceNo,
+    this.targetPoiId,
+    this.fromPoiName,
+    this.toPoiName,
+    this.transportMode,
+    this.requiredTravelMinutes,
+    this.availableMinutes,
+    this.shortfallMinutes,
+    this.durationSource,
+    this.reason,
   });
   final String code;
   final int? dayNo;
   final int? sequenceNo;
   final int? poiId;
+  final int? targetSequenceNo;
+  final int? targetPoiId;
+  final String? fromPoiName;
+  final String? toPoiName;
+  final TourTransportMode? transportMode;
+  final int? requiredTravelMinutes;
+  final int? availableMinutes;
+  final int? shortfallMinutes;
+  final String? durationSource;
+  final String? reason;
+
+  bool get isTravelTimeWarning =>
+      code == 'insufficient_travel_time' ||
+      code == 'travel_time_unreachable' ||
+      code == 'travel_time_unverifiable';
+
+  bool get canRetry =>
+      code == 'travel_time_unverifiable' &&
+      reason == 'route_provider_unavailable';
 
   @override
-  List<Object?> get props => [code, dayNo, sequenceNo, poiId];
+  List<Object?> get props => [
+    code,
+    dayNo,
+    sequenceNo,
+    poiId,
+    targetSequenceNo,
+    targetPoiId,
+    fromPoiName,
+    toPoiName,
+    transportMode,
+    requiredTravelMinutes,
+    availableMinutes,
+    shortfallMinutes,
+    durationSource,
+    reason,
+  ];
 }
 
 final class TourMediaItem extends Equatable {
@@ -268,6 +336,7 @@ final class TourPackageDetail extends Equatable {
     this.highlights,
     this.travellerRequirements,
     this.timeZoneId,
+    this.transportMode,
     this.cancellationPolicyTemplateId,
     this.cancellationFeeRules = const [],
     this.versionNo = 1,
@@ -292,6 +361,7 @@ final class TourPackageDetail extends Equatable {
   final String? highlights;
   final String? travellerRequirements;
   final String? timeZoneId;
+  final TourTransportMode? transportMode;
   final List<int> destinationIds;
   final List<String> destinationNames;
   final int? cancellationPolicyTemplateId;
@@ -332,6 +402,7 @@ final class TourPackageDetail extends Equatable {
         highlights: highlights,
         travellerRequirements: travellerRequirements,
         timeZoneId: timeZoneId,
+        transportMode: transportMode,
         destinationIds: destinationIds,
         destinationNames: destinationNames,
         cancellationPolicyTemplateId: cancellationPolicyTemplateId,
@@ -371,6 +442,7 @@ final class TourPackageDetail extends Equatable {
     highlights,
     travellerRequirements,
     timeZoneId,
+    transportMode,
     destinationIds,
     destinationNames,
     cancellationPolicyTemplateId,

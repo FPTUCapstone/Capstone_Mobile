@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
+import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/operator_tours/domain/entities/tour_package_detail.dart';
 import 'package:trip_mate_mobile/features/operator_tours/presentation/cubit/create_tour_package_state.dart';
 
@@ -27,6 +28,23 @@ const _warningMessages = {
       'Thời gian tham quan dự kiến nằm ngoài giờ mở cửa của địa điểm này.',
   'opening_hours_unknown':
       'Chưa có thông tin giờ mở cửa của ngày này nên chưa thể kiểm tra lịch tham quan.',
+  'insufficient_travel_time':
+      'Thời gian di chuyển giữa hai điểm dừng liên tiếp không đủ.',
+  'travel_time_unreachable':
+      'Không tìm thấy tuyến đường khả thi giữa hai điểm dừng liên tiếp.',
+  'travel_time_unverifiable':
+      'Chưa thể kiểm tra thời gian di chuyển cho chặng này.',
+};
+
+const _unverifiableReasonMessages = {
+  'missing_planned_time': 'vì thiếu giờ tham quan ở một trong hai điểm dừng',
+  'missing_transport_mode':
+      'vì chưa chọn phương tiện di chuyển cho tour hoặc chặng này',
+  'missing_poi_coordinates': 'vì một trong hai điểm dừng chưa có tọa độ',
+  'public_transit_route_unavailable':
+      'vì hệ thống chưa có dữ liệu tuyến phương tiện công cộng phù hợp',
+  'route_provider_unavailable':
+      'vì dịch vụ ước tính đường đi tạm thời gián đoạn, bạn có thể thử kiểm tra lại',
 };
 
 String tourBlockerMessage(String code) =>
@@ -35,6 +53,63 @@ String tourBlockerMessage(String code) =>
 
 String tourWarningMessage(String code) =>
     _warningMessages[code] ?? 'Vui lòng xem lại hoạt động lịch trình này.';
+
+String formatTourWarningDetail(
+  TourWarning warning, {
+  Map<int, String> poiNames = const {},
+}) {
+  final fromName = warning.fromPoiName?.trim().isNotEmpty == true
+      ? warning.fromPoiName!.trim()
+      : (warning.poiId != null ? poiNames[warning.poiId] : null) ??
+            (warning.sequenceNo != null
+                ? 'Điểm dừng #${warning.sequenceNo}'
+                : 'Điểm xuất phát');
+  final toName = warning.toPoiName?.trim().isNotEmpty == true
+      ? warning.toPoiName!.trim()
+      : (warning.targetPoiId != null ? poiNames[warning.targetPoiId] : null) ??
+            (warning.targetSequenceNo != null
+                ? 'Điểm dừng #${warning.targetSequenceNo}'
+                : 'Điểm tiếp theo');
+  final modeSuffix = warning.transportMode != null
+      ? ' (${warning.transportMode!.label})'
+      : '';
+
+  if (warning.code == 'insufficient_travel_time') {
+    final required = warning.requiredTravelMinutes;
+    final available = warning.availableMinutes;
+    final shortfall = warning.shortfallMinutes;
+    if (required != null && available != null && shortfall != null) {
+      if (available < 0) {
+        return '$fromName → $toName cần khoảng $required phút di chuyển$modeSuffix, nhưng giờ đến điểm tiếp theo sớm hơn thời điểm rời điểm trước ${available.abs()} phút. Thiếu $shortfall phút.';
+      }
+      return '$fromName → $toName cần khoảng $required phút di chuyển$modeSuffix, nhưng lịch trình chỉ chừa $available phút. Thiếu $shortfall phút.';
+    }
+    return 'Chặng $fromName → $toName chưa đủ thời gian di chuyển theo lịch trình.';
+  }
+
+  if (warning.code == 'travel_time_unreachable') {
+    return 'Không tìm thấy tuyến đường khả thi cho chặng $fromName → $toName$modeSuffix.';
+  }
+
+  if (warning.code == 'travel_time_unverifiable') {
+    final reasonText = warning.reason != null
+        ? _unverifiableReasonMessages[warning.reason!]
+        : null;
+    if (reasonText != null) {
+      return 'Chưa thể kiểm tra thời gian di chuyển của chặng $fromName → $toName $reasonText.';
+    }
+    return 'Chưa thể kiểm tra thời gian di chuyển của chặng $fromName → $toName.';
+  }
+
+  final stopLabel = [
+    if (warning.dayNo != null) 'Ngày ${warning.dayNo}',
+    if (warning.poiId != null)
+      poiNames[warning.poiId] ?? 'Địa điểm #${warning.poiId}',
+  ].join(', ');
+  return stopLabel.isEmpty
+      ? tourWarningMessage(warning.code)
+      : '$stopLabel: ${tourWarningMessage(warning.code)}';
+}
 
 final class TourPackageBanner extends StatelessWidget {
   const TourPackageBanner({
@@ -360,23 +435,102 @@ final class TourPreviewCard extends StatelessWidget {
   }
 }
 
+/// Inline warning strip shown directly beneath an itinerary stop or leg.
+final class TourLegWarningInlineCard extends StatelessWidget {
+  const TourLegWarningInlineCard({
+    required this.warnings,
+    this.poiNames = const {},
+    super.key,
+  });
+
+  final List<TourWarning> warnings;
+  final Map<int, String> poiNames;
+
+  @override
+  Widget build(BuildContext context) {
+    if (warnings.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final hasShortfall = warnings.any(
+      (w) =>
+          w.code == 'insufficient_travel_time' ||
+          w.code == 'travel_time_unreachable',
+    );
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: hasShortfall
+            ? scheme.errorContainer.withValues(alpha: 0.45)
+            : scheme.secondaryContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: hasShortfall ? scheme.error : scheme.outlineVariant,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final warning in warnings)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    hasShortfall
+                        ? Icons.warning_amber_rounded
+                        : Icons.info_outline,
+                    size: 16,
+                    color: hasShortfall
+                        ? scheme.error
+                        : scheme.onSecondaryContainer,
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      formatTourWarningDetail(warning, poiNames: poiNames),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Server-reported review blockers and non-blocking itinerary warnings.
 final class TourReadinessSection extends StatelessWidget {
   const TourReadinessSection({
     required this.blockers,
     required this.warnings,
     required this.poiNames,
+    this.warningsChecking = false,
+    this.warningsFailure,
+    this.onRetryWarnings,
+    this.onJumpToItinerary,
     super.key,
   });
   final List<String> blockers;
   final List<TourWarning> warnings;
   final Map<int, String> poiNames;
+  final bool warningsChecking;
+  final Failure? warningsFailure;
+  final VoidCallback? onRetryWarnings;
+  final VoidCallback? onJumpToItinerary;
 
   @override
   Widget build(BuildContext context) {
-    if (blockers.isEmpty && warnings.isEmpty) {
+    if (blockers.isEmpty &&
+        warnings.isEmpty &&
+        !warningsChecking &&
+        warningsFailure == null) {
       return const Text('Đã sẵn sàng gửi phê duyệt.');
     }
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -405,7 +559,7 @@ final class TourReadinessSection extends StatelessWidget {
                             TextSpan(
                               text: 'Thiết lập ngay →',
                               style: TextStyle(
-                                color: Theme.of(context).colorScheme.primary,
+                                color: scheme.primary,
                                 decoration: TextDecoration.underline,
                               ),
                             ),
@@ -419,6 +573,41 @@ final class TourReadinessSection extends StatelessWidget {
             else
               Text('• ${tourBlockerMessage(code)}'),
         ],
+        if (warningsChecking) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Đang kiểm tra thời gian di chuyển giữa các điểm dừng...',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        if (warningsFailure != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: scheme.errorContainer.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: scheme.error),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Chưa thể kiểm tra thời gian di chuyển. Bản nháp vẫn có thể lưu, nhưng lịch trình chưa được xác nhận.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                if (onRetryWarnings != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  OutlinedButton(
+                    onPressed: onRetryWarnings,
+                    child: const Text('Kiểm tra lại'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
         if (warnings.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
@@ -426,9 +615,30 @@ final class TourReadinessSection extends StatelessWidget {
             style: Theme.of(context).textTheme.titleSmall,
           ),
           for (final warning in warnings)
-            Text(
-              '• ${[if (warning.dayNo != null) 'Ngày ${warning.dayNo}', if (warning.poiId != null) poiNames[warning.poiId] ?? 'Địa điểm #${warning.poiId}'].join(', ')}: ${tourWarningMessage(warning.code)}',
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Text(
+                '• ${formatTourWarningDetail(warning, poiNames: poiNames)}',
+              ),
             ),
+          if (!warningsChecking &&
+              warningsFailure == null &&
+              warnings.any((warning) => warning.canRetry) &&
+              onRetryWarnings != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            OutlinedButton(
+              onPressed: onRetryWarnings,
+              child: const Text('Kiểm tra lại'),
+            ),
+          ],
+          if (onJumpToItinerary != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            TextButton.icon(
+              onPressed: onJumpToItinerary,
+              icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+              label: const Text('Sửa lịch trình'),
+            ),
+          ],
         ],
       ],
     );

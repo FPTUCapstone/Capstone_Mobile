@@ -165,6 +165,7 @@ TourPackageDetail parseTourPackageDetail(Object? payload) {
     highlights: _optString(json, 'highlights'),
     travellerRequirements: _optString(json, 'travellerRequirements'),
     timeZoneId: _optString(json, 'timeZoneId'),
+    transportMode: TourTransportMode.tryParse(json['transportMode']),
     destinationIds: [
       for (final item in destinations) _int(item, 'destinationId'),
     ],
@@ -190,6 +191,9 @@ TourPackageDetail parseTourPackageDetail(Object? payload) {
             poiId: _int(item, 'poiId'),
             stayDurationMinutes: _int(item, 'stayDurationMinutes'),
             plannedTime: _optString(item, 'plannedTime'),
+            transportModeToNext: TourTransportMode.tryParse(
+              item['transportModeToNext'],
+            ),
             notes: _optString(item, 'notes'),
           );
         })
@@ -257,22 +261,7 @@ TourPackageDetail parseTourPackageDetail(Object? payload) {
       for (final code in (json['reviewBlockers'] as List? ?? const []))
         if (code is String) code,
     ],
-    warnings: _objects(json['warnings'] ?? const [], 'Warnings')
-        .map((item) {
-          return TourWarning(
-            code: _string(item, 'code'),
-            dayNo: item['dayNo'] is num
-                ? (item['dayNo']! as num).toInt()
-                : null,
-            sequenceNo: item['sequenceNo'] is num
-                ? (item['sequenceNo']! as num).toInt()
-                : null,
-            poiId: item['poiId'] is num
-                ? (item['poiId']! as num).toInt()
-                : null,
-          );
-        })
-        .toList(growable: false),
+    warnings: _parseTourWarnings(json['warnings']),
     canSubmitForReview: json['canSubmitForReview'] == true,
     hasPrimaryImage: json['hasPrimaryImage'] == true,
     mediaCount: json['mediaCount'] is num
@@ -355,6 +344,38 @@ TourReviewSubmission parseTourReviewSubmission(Object? payload, int tourId) {
     tourId: tourId,
     submittedAtUtc: _optDate(json, 'submittedAtUtc'),
   );
+}
+
+List<TourWarning> parseTourItineraryWarningsResponse(Object? payload) {
+  final json = _object(payload, 'Warnings response');
+  return _parseTourWarnings(json['warnings']);
+}
+
+List<TourWarning> _parseTourWarnings(Object? rawWarnings) =>
+    _objects(rawWarnings ?? const [], 'Warnings')
+        .map((item) {
+          return TourWarning(
+            code: _string(item, 'code'),
+            dayNo: _optInt(item, 'dayNo'),
+            sequenceNo: _optInt(item, 'sequenceNo'),
+            poiId: _optInt(item, 'poiId'),
+            targetSequenceNo: _optInt(item, 'targetSequenceNo'),
+            targetPoiId: _optInt(item, 'targetPoiId'),
+            fromPoiName: _optString(item, 'fromPoiName'),
+            toPoiName: _optString(item, 'toPoiName'),
+            transportMode: TourTransportMode.tryParse(item['transportMode']),
+            requiredTravelMinutes: _optInt(item, 'requiredTravelMinutes'),
+            availableMinutes: _optInt(item, 'availableMinutes'),
+            shortfallMinutes: _optInt(item, 'shortfallMinutes'),
+            durationSource: _optString(item, 'durationSource'),
+            reason: _optString(item, 'reason'),
+          );
+        })
+        .toList(growable: false);
+
+int? _optInt(Map<String, Object?> json, String key) {
+  final raw = json[key];
+  return raw is num ? raw.toInt() : null;
 }
 
 TourDepartureDetail parseAddedDeparture(Object? payload) {

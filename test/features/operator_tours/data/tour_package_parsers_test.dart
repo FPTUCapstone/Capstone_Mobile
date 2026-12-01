@@ -245,4 +245,71 @@ void main() {
       expect(departure.meetingLatitude, 16.0544);
     },
   );
+
+  test(
+    'parses transport modes and structured travel-time warnings from detail and preview',
+    () {
+      final detail = parseTourPackageDetail({
+        ..._detailJson(),
+        'transportMode': 'Car',
+        'itineraryItems': [
+          {
+            'dayNo': 1,
+            'sequenceNo': 1,
+            'poiId': 11,
+            'plannedTime': '08:00:00',
+            'stayDurationMinutes': 60,
+            'transportModeToNext': 'Motorbike',
+            'notes': null,
+          },
+        ],
+        'warnings': [
+          {
+            'code': 'insufficient_travel_time',
+            'dayNo': 1,
+            'sequenceNo': 1,
+            'poiId': 11,
+            'targetSequenceNo': 2,
+            'targetPoiId': 12,
+            'fromPoiName': 'Chợ Hàn',
+            'toPoiName': 'Ngũ Hành Sơn',
+            'transportMode': 'Motorbike',
+            'requiredTravelMinutes': 120,
+            'availableMinutes': 15,
+            'shortfallMinutes': 105,
+            'durationSource': 'Catalog',
+            'reason': null,
+          },
+        ],
+      });
+
+      expect(detail.transportMode, TourTransportMode.car);
+      expect(
+        detail.itineraryItems.single.transportModeToNext,
+        TourTransportMode.motorbike,
+      );
+      expect(detail.warnings.single.requiredTravelMinutes, 120);
+      expect(detail.warnings.single.shortfallMinutes, 105);
+
+      final preview = parseTourItineraryWarningsResponse({
+        'warnings': [
+          {
+            'code': 'travel_time_unverifiable',
+            'dayNo': 1,
+            'sequenceNo': 1,
+            'targetSequenceNo': 2,
+            'fromPoiName': 'Ngũ Hành Sơn',
+            'toPoiName': 'Hội An',
+            'transportMode': 'PublicTransit',
+            'reason': 'public_transit_route_unavailable',
+          },
+        ],
+      });
+
+      expect(preview, hasLength(1));
+      expect(preview.single.code, 'travel_time_unverifiable');
+      expect(preview.single.transportMode, TourTransportMode.publicTransit);
+      expect(preview.single.reason, 'public_transit_route_unavailable');
+    },
+  );
 }
