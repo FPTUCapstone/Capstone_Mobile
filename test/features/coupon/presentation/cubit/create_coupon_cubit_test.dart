@@ -11,6 +11,7 @@ import 'package:trip_mate_mobile/features/coupon/presentation/cubit/create_coupo
 void main() {
   final draft = CouponDraft(
     code: 'TRIP10',
+    name: 'Ưu đãi mùa hè',
     discountType: CouponDiscountType.percentage,
     discountValue: 10,
     maxDiscountAmount: 100000,

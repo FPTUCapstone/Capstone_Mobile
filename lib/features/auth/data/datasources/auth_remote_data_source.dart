@@ -294,6 +294,8 @@ final class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     'MSG_UNVERIFIED' => 'Vui lòng xác minh email trước khi đăng nhập.',
     'auth.account_locked' =>
       'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ bộ phận hỗ trợ.',
+    'auth.login_temporarily_locked' =>
+      'Quá nhiều lần đăng nhập thất bại. Tài khoản của bạn tạm thời bị khóa trong 15 phút. Vui lòng thử lại sau.',
     'auth.account_inactive' =>
       'Tài khoản của bạn chưa được kích hoạt. Vui lòng liên hệ bộ phận hỗ trợ.',
     'auth.account_state_unresolved' =>

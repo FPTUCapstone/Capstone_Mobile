@@ -6,6 +6,10 @@ import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/core/network/network_info.dart';
 import 'package:trip_mate_mobile/core/push/emergency_push_hint.dart';
 import 'package:trip_mate_mobile/core/push/trip_push_messaging.dart';
+import 'package:trip_mate_mobile/features/offline_sync/domain/entities/offline_sync_models.dart';
+import 'package:trip_mate_mobile/features/offline_sync/domain/services/offline_gps_sampler.dart';
+import 'package:trip_mate_mobile/features/offline_sync/domain/services/offline_session_optimistic_updater.dart';
+import 'package:trip_mate_mobile/features/offline_sync/presentation/cubit/offline_sync_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/trip_alert_model.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/active_trip_maneuver.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
@@ -48,6 +52,9 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
     Stream<EmergencyPushHint>? emergencyHints,
     WeatherAdvisorySessionStore? weatherAdvisoryStore,
     Duration overstayThreshold = defaultOverstayThreshold,
+    OfflineSyncCubit? offlineSyncCubit,
+    OfflineGpsSampler? offlineGpsSampler,
+    String Function()? uuidGenerator,
   }) : _sessionRepository = sessionRepository,
        _networkInfo = networkInfo,
        _alertRepository = alertRepository,
@@ -55,6 +62,9 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
        _weatherAdvisoryStore =
            weatherAdvisoryStore ?? WeatherAdvisorySessionStore(),
        _overstayThreshold = overstayThreshold,
+       _offlineSyncCubit = offlineSyncCubit,
+       _offlineGpsSampler = offlineGpsSampler ?? OfflineGpsSampler(),
+       _uuid = uuidGenerator ?? const Uuid().v4,
        _locationTracker = locationTracker,
        _directionsRepository = directionsRepository,
        _itineraryRepository = itineraryRepository,
@@ -79,6 +89,13 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
     _emergencyHintSubscription = emergencyHints?.listen((hint) {
       if (hint is TravelerBookingHint) unawaited(refreshSession());
     });
+    _syncedSessionSubscription = offlineSyncCubit?.syncedSessions.listen((
+      updated,
+    ) {
+      if (!isClosed && updated.sessionId == state.session?.sessionId) {
+        _applySession(updated, preferredTargetId: state.targetItemId);
+      }
+    });
   }
 
   static const offRouteThresholdMeters = 60.0;
@@ -98,11 +115,15 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
   final NetworkInfo? _networkInfo;
   final TripAlertRepository? _alertRepository;
   final ReroutingProposalRepository? _reroutingRepository;
+  final OfflineSyncCubit? _offlineSyncCubit;
+  final OfflineGpsSampler _offlineGpsSampler;
+  final String Function() _uuid;
   Timer? _rerouteExpiryTimer;
   final WeatherAdvisorySessionStore _weatherAdvisoryStore;
   StreamSubscription<bool>? _connectivitySubscription;
   StreamSubscription<TripPushHint>? _pushHintSubscription;
   StreamSubscription<EmergencyPushHint>? _emergencyHintSubscription;
+  StreamSubscription<NavigationSession>? _syncedSessionSubscription;
 
   /// Set while another confirmation dialog is open, so an arrival question
   /// never stacks on top of it.
@@ -386,7 +407,44 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
     );
 
     _detectArrival(position.coordinate, position.accuracyMeters);
+    _maybeBufferOfflineGps(position);
     _maybeRequestRoute();
+  }
+
+  void _maybeBufferOfflineGps(NavigationPosition position) {
+    final syncCubit = _offlineSyncCubit;
+    final session = state.session;
+    if (syncCubit == null ||
+        session == null ||
+        state.isDemoMode ||
+        state.isOnline ||
+        state.isTerminal) {
+      return;
+    }
+    final capturedAt = position.timestamp.toUtc();
+    if (!_offlineGpsSampler.shouldRecord(
+      sessionId: session.sessionId,
+      coordinate: position.coordinate,
+      timestampUtc: capturedAt,
+    )) {
+      return;
+    }
+    _offlineGpsSampler.markRecorded(
+      sessionId: session.sessionId,
+      coordinate: position.coordinate,
+      timestampUtc: capturedAt,
+    );
+    final record = OfflineSyncRecord.gpsPoint(
+      clientRecordId: _uuid(),
+      sessionId: session.sessionId,
+      itineraryId: session.itineraryId,
+      capturedAtUtc: capturedAt,
+      localVersion: session.itineraryVersion > 0 ? session.itineraryVersion : 1,
+      latitude: position.coordinate.latitude,
+      longitude: position.coordinate.longitude,
+      itineraryTitle: state.itineraryTitle,
+    );
+    unawaited(syncCubit.enqueueRecord(record).catchError((Object _) {}));
   }
 
   ActiveTripState _withProgress(
@@ -636,7 +694,7 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
   Future<void> reachItem(int itemId, {DateTime? occurredAt}) async {
     final item = state.session?.itemById(itemId);
     if (item == null) return;
-    final time = occurredAt ?? _clock();
+    final time = (occurredAt ?? _clock()).toUtc();
     await _mutate(
       (sessionId) => _sessionRepository.reachItem(
         sessionId: sessionId,
@@ -645,13 +703,25 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
       ),
       successMessage: 'Đã đến ${item.poiName}.',
       retry: () => reachItem(itemId, occurredAt: time),
+      offlineRecordBuilder: (session) => OfflineSyncRecord.itemReached(
+        clientRecordId: _uuid(),
+        sessionId: session.sessionId,
+        itineraryId: session.itineraryId,
+        capturedAtUtc: time,
+        localVersion: session.itineraryVersion > 0
+            ? session.itineraryVersion
+            : 1,
+        itemId: itemId,
+        stopName: item.poiName,
+        itineraryTitle: state.itineraryTitle,
+      ),
     );
   }
 
   Future<void> skipItem(int itemId) async {
     final item = state.session?.itemById(itemId);
     if (item == null) return;
-    final time = _clock();
+    final time = _clock().toUtc();
     await _mutate(
       (sessionId) => _sessionRepository.skipItem(
         sessionId: sessionId,
@@ -662,23 +732,61 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
       retry: () => skipItem(itemId),
       // Skipping the stop the Traveler was heading to moves on to the next one.
       keepCurrentTarget: itemId != state.targetItemId,
+      offlineRecordBuilder: (session) => OfflineSyncRecord.itemSkipped(
+        clientRecordId: _uuid(),
+        sessionId: session.sessionId,
+        itineraryId: session.itineraryId,
+        capturedAtUtc: time,
+        localVersion: session.itineraryVersion > 0
+            ? session.itineraryVersion
+            : 1,
+        itemId: itemId,
+        stopName: item.poiName,
+        itineraryTitle: state.itineraryTitle,
+      ),
     );
   }
 
   /// Leaves the current stop and heads to [targetItemId] or the suggested
   /// next stop.
   Future<void> depart({int? targetItemId}) async {
-    final time = _clock();
+    final time = _clock().toUtc();
+    final exploringName = state.exploringItem?.poiName;
     await _mutate(
       (sessionId) =>
           _sessionRepository.depart(sessionId: sessionId, occurredAt: time),
       preferredTargetId: targetItemId,
       retry: () => depart(targetItemId: targetItemId),
+      offlineRecordBuilder: (session) => OfflineSyncRecord.departed(
+        clientRecordId: _uuid(),
+        sessionId: session.sessionId,
+        itineraryId: session.itineraryId,
+        capturedAtUtc: time,
+        localVersion: session.itineraryVersion > 0
+            ? session.itineraryVersion
+            : 1,
+        stopName: exploringName,
+        itineraryTitle: state.itineraryTitle,
+      ),
     );
   }
 
   Future<void> finish() async {
-    await _mutate(_sessionRepository.complete, retry: finish);
+    final time = _clock().toUtc();
+    await _mutate(
+      _sessionRepository.complete,
+      retry: finish,
+      offlineRecordBuilder: (session) => OfflineSyncRecord.finished(
+        clientRecordId: _uuid(),
+        sessionId: session.sessionId,
+        itineraryId: session.itineraryId,
+        capturedAtUtc: time,
+        localVersion: session.itineraryVersion > 0
+            ? session.itineraryVersion
+            : 1,
+        itineraryTitle: state.itineraryTitle,
+      ),
+    );
   }
 
   Future<void> _mutate(
@@ -687,10 +795,25 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
     int? preferredTargetId,
     bool keepCurrentTarget = true,
     Future<void> Function()? retry,
+    OfflineSyncRecord Function(NavigationSession session)? offlineRecordBuilder,
   }) async {
     final session = state.session;
     if (session == null || session.isCompleted || state.isSubmitting) return;
     if (!state.isOnline) {
+      if (_offlineSyncCubit != null &&
+          !state.isDemoMode &&
+          offlineRecordBuilder != null) {
+        await _queueOfflineMutation(
+          session: session,
+          record: offlineRecordBuilder(session),
+          feedbackMessage: successMessage == null
+              ? 'Đã lưu thao tác ngoại tuyến để tự động đồng bộ khi có mạng.'
+              : '$successMessage (Đã lưu ngoại tuyến)',
+          preferredTargetId: preferredTargetId,
+          keepCurrentTarget: keepCurrentTarget,
+        );
+        return;
+      }
       _retryAction = retry;
       _emit(
         state.copyWith(
@@ -736,6 +859,31 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
           ),
         );
       }
+    } on NetworkFailure catch (failure) {
+      if (_offlineSyncCubit != null &&
+          !state.isDemoMode &&
+          offlineRecordBuilder != null) {
+        await _queueOfflineMutation(
+          session: session,
+          record: offlineRecordBuilder(session),
+          feedbackMessage:
+              'Mất kết nối — đã lưu thao tác để tự động đồng bộ khi có mạng.',
+          preferredTargetId: preferredTargetId,
+          keepCurrentTarget: keepCurrentTarget,
+        );
+        return;
+      }
+      _retryAction = retry;
+      _emit(
+        state.copyWith(
+          isSubmitting: false,
+          feedback: _feedback(
+            failure.message,
+            isError: true,
+            canRetry: retry != null,
+          ),
+        ),
+      );
     } on Failure catch (failure) {
       // Transport failures (timeout, no connection) are worth retrying;
       // business rejections are not.
@@ -748,6 +896,35 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
             isError: true,
             canRetry: retry != null,
           ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _queueOfflineMutation({
+    required NavigationSession session,
+    required OfflineSyncRecord record,
+    required String feedbackMessage,
+    required int? preferredTargetId,
+    required bool keepCurrentTarget,
+  }) async {
+    final syncCubit = _offlineSyncCubit;
+    if (syncCubit == null) return;
+    try {
+      await syncCubit.enqueueRecord(record);
+      final optimistic = OfflineSessionOptimisticUpdater.apply(session, record);
+      _applySession(
+        optimistic,
+        feedback: feedbackMessage,
+        preferredTargetId:
+            preferredTargetId ??
+            (keepCurrentTarget ? state.targetItemId : null),
+      );
+    } on Failure catch (failure) {
+      _emit(
+        state.copyWith(
+          isSubmitting: false,
+          feedback: _feedback(failure.message, isError: true),
         ),
       );
     }
@@ -853,12 +1030,16 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
 
   @override
   Future<void> close() async {
+    _trackingGeneration++;
+    _arrivalTimer?.cancel();
+    _arrivalTimer = null;
     _overstayTimer?.cancel();
     _overstayTimer = null;
     _cancelRerouteExpiry();
     await _connectivitySubscription?.cancel();
     await _pushHintSubscription?.cancel();
     await _emergencyHintSubscription?.cancel();
+    await _syncedSessionSubscription?.cancel();
     await _stopTracking(invalidate: true);
     return super.close();
   }

@@ -37,6 +37,7 @@ final class TourScheduleDraft {
     this.meetingPoint,
     this.meetingLatitude,
     this.meetingLongitude,
+    this.scheduleId,
   });
   final DateTime startAtUtc;
   final DateTime endAtUtc;
@@ -49,6 +50,7 @@ final class TourScheduleDraft {
   final String? meetingPoint;
   final double? meetingLatitude;
   final double? meetingLongitude;
+  final int? scheduleId;
 
   Map<String, Object?> toJson() => {
     'startAtUtc': startAtUtc.toUtc().toIso8601String(),
@@ -66,6 +68,11 @@ final class TourScheduleDraft {
         : meetingPoint!.trim(),
     'meetingLatitude': meetingLatitude,
     'meetingLongitude': meetingLongitude,
+  };
+
+  Map<String, Object?> toPendingChangeJson() => {
+    ...toJson(),
+    'scheduleId': scheduleId,
   };
 }
 
@@ -141,6 +148,15 @@ final class TourPackageDraft {
     'itineraryItems': itineraryItems.map((item) => item.toJson()).toList(),
     'schedules': schedules.map((item) => item.toJson()).toList(),
   };
+
+  Map<String, Object?> toPendingChangeJson() => toJson()
+    ..remove('sourceTourId')
+    ..remove('allowDeposit')
+    ..remove('depositPercent')
+    ..remove('balanceDueDaysBeforeDeparture')
+    ..['schedules'] = [
+      for (final schedule in schedules) schedule.toPendingChangeJson(),
+    ];
 }
 
 String? _blankToNull(String? value) {

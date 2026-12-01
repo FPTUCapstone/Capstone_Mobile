@@ -39,6 +39,7 @@ final class ItinerarySummaryPageModel {
     }
     return ItinerarySummary(
       itineraryId: value['itineraryId'] as int,
+      schedulingRequestId: value['schedulingRequestId'] as int?,
       title: value['title'] as String?,
       version: value['version'] as int,
       status: value['status'] as String,

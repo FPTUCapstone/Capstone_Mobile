@@ -24,11 +24,25 @@ final class OperatorTourRepositoryImpl implements OperatorTourRepository {
   }
 
   /// Every remote failure is mapped to a user-safe [Failure]; raw backend text never reaches the UI.
-  Future<T> _guard<T>(Future<T> Function() action) async {
+  Future<T> _guard<T>(
+    Future<T> Function() action, {
+    bool pendingChange = false,
+  }) async {
     try {
       return await action();
     } on DioException catch (error) {
       final errorCode = _extractErrorCode(error);
+      if (pendingChange &&
+          errorCode == 'operator_tour.schedule_has_active_bookings') {
+        throw const ConflictFailure(
+          'Không thể sửa hoặc xóa lịch khởi hành đã có khách đặt.',
+        );
+      }
+      if (pendingChange && error.response?.statusCode == 422) {
+        throw const ConstraintFailure(
+          'Vui lòng hoàn thiện thông tin tour, lịch trình, lịch khởi hành và chính sách hủy trước khi gửi duyệt.',
+        );
+      }
       // Do not display arbitrary backend validation strings or internal field names.
       if (error.response?.statusCode == 400) {
         throw const ValidationFailure(
@@ -81,6 +95,34 @@ final class OperatorTourRepositoryImpl implements OperatorTourRepository {
   @override
   Future<void> updateDraft(int tourId, TourPackageDraft draft) =>
       _guard(() => _remote.updateDraft(tourId, draft));
+
+  @override
+  Future<int> createPendingChange(int tourId) =>
+      _guard(() => _remote.createPendingChange(tourId));
+
+  @override
+  Future<TourPendingChange> getPendingChange(int tourId) =>
+      _guard(() => _remote.getPendingChange(tourId));
+
+  @override
+  Future<void> savePendingChange(
+    int tourId,
+    int changeId,
+    TourPackageDraft draft,
+  ) => _guard(
+    () => _remote.savePendingChange(tourId, changeId, draft),
+    pendingChange: true,
+  );
+
+  @override
+  Future<void> submitPendingChange(int tourId, int changeId) => _guard(
+    () => _remote.submitPendingChange(tourId, changeId),
+    pendingChange: true,
+  );
+
+  @override
+  Future<void> discardPendingChange(int tourId, int changeId) =>
+      _guard(() => _remote.discardPendingChange(tourId, changeId));
 
   @override
   Future<void> deleteTour(int tourId) =>

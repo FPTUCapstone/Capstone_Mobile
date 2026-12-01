@@ -10,10 +10,15 @@ abstract final class AppRoutes {
   static const explore = '/explore';
   static const guestHome = '/guest/home';
   static const poiDetailPattern = '/explore/poi/:id';
+  static const commercialServicesHub = '/traveler/services';
   static const commercialBookingPattern =
       '/traveler/commercial-services/:poiId/book';
   static const commercialBookingRequests =
       '/traveler/commercial-services/requests';
+  static const stays = '/traveler/stays';
+  static const stayDetailPattern = '$stays/:poiId';
+  static const stayRequestsPath = '$stays/requests';
+  static const stayInquiryPattern = '$stayRequestsPath/:inquiryId';
   static const tourSearch = '/explore/tours';
   static const tourDetailPattern = '/explore/tours/:tourId';
   static const bookTourPattern = '/explore/tours/:tourId/book';
@@ -75,6 +80,7 @@ abstract final class AppRoutes {
   static const tripAlertsPattern = '/traveler/trips/:itineraryId/alerts';
   static const offlinePackagePattern = '/traveler/trips/:itineraryId/offline';
   static const offlinePackages = '/traveler/offline-packages';
+  static const offlineSync = '/traveler/offline-sync';
   static const offlineItineraryPattern =
       '/traveler/trips/:itineraryId/offline/view';
   static const offlineMapPattern = '/traveler/trips/:itineraryId/offline/map';
@@ -143,8 +149,10 @@ abstract final class AppRoutes {
       '/traveler/trips/$itineraryId/offline';
   static String offlineItinerary(int itineraryId) =>
       '/traveler/trips/$itineraryId/offline/view';
-  static String offlineMap(int itineraryId) =>
-      '/traveler/trips/$itineraryId/offline/map';
+
+  /// [guidance] starts UC-13 offline guidance as soon as the map opens.
+  static String offlineMap(int itineraryId, {bool guidance = false}) =>
+      '/traveler/trips/$itineraryId/offline/map${guidance ? '?guidance=1' : ''}';
 
   /// UC-29: the e-ticket linked from Trip History (`actions.ticketId`).
   static String eTicket(int ticketId) => '/traveler/tickets/$ticketId';
@@ -169,12 +177,48 @@ abstract final class AppRoutes {
         ? null
         : {'itineraryId': '$itineraryId'},
   ).toString();
-  static String commercialBooking(int poiId, {int? itineraryId}) => Uri(
+  static String commercialBooking(
+    int poiId, {
+    int? itineraryId,
+    int? serviceId,
+  }) => Uri(
     path: '/traveler/commercial-services/$poiId/book',
+    queryParameters: itineraryId == null && serviceId == null
+        ? null
+        : {
+            if (itineraryId != null) 'itineraryId': '$itineraryId',
+            if (serviceId != null) 'serviceId': '$serviceId',
+          },
+  ).toString();
+  static String stayCatalog({int? itineraryId}) =>
+      _withItinerary(stays, itineraryId);
+  static String stayDetail(int poiId, {int? itineraryId}) =>
+      _withItinerary('$stays/$poiId', itineraryId);
+  static String stayRequests({int? itineraryId}) =>
+      _withItinerary(stayRequestsPath, itineraryId);
+  static String serviceRequests({int? itineraryId}) =>
+      _withItinerary(commercialBookingRequests, itineraryId);
+  static String stayInquiry(int inquiryId, {int? itineraryId}) =>
+      _withItinerary('$stayRequestsPath/$inquiryId', itineraryId);
+  static String serviceCatalog({String? tab, int? itineraryId}) => Uri(
+    path: commercialServicesHub,
+    queryParameters: tab == null && itineraryId == null
+        ? null
+        : {'tab': ?tab, if (itineraryId != null) 'itineraryId': '$itineraryId'},
+  ).toString();
+
+  static String planFromStay(int poiId) => Uri(
+    path: createItinerary,
+    queryParameters: {'stayPoiId': '$poiId'},
+  ).toString();
+
+  static String _withItinerary(String path, int? itineraryId) => Uri(
+    path: path,
     queryParameters: itineraryId == null
         ? null
         : {'itineraryId': '$itineraryId'},
   ).toString();
+
   static String tourDetail(
     String tourId, {
     bool demo = false,
@@ -254,6 +298,7 @@ abstract final class AppRouteNames {
   static const tripAlerts = 'trip-alerts';
   static const offlinePackage = 'offline-package';
   static const offlinePackages = 'offline-packages';
+  static const offlineSync = 'offline-sync';
   static const offlineItinerary = 'offline-itinerary';
   static const offlineMap = 'offline-map';
   static const tripHistory = 'trip-history';

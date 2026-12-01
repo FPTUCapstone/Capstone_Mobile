@@ -9,8 +9,10 @@ import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_stat
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_state.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/theme/poi_palette.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/widgets/add_poi_to_itinerary_dialog.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_image.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_status_and_rating.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/usecases/add_poi_to_itinerary_use_case.dart';
 import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
 
 class PoiDetailPage extends StatelessWidget {
@@ -127,30 +129,11 @@ class _PoiDetailContent extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (isTraveler &&
-                          const {
-                            'hotel',
-                            'vehicle rental',
-                            'vehicle',
-                            'restaurant',
-                          }.contains(
-                            detail.categoryName.trim().toLowerCase(),
-                          )) ...[
-                        SizedBox(
-                          width: double.infinity,
-                          height: 44,
-                          child: FilledButton(
-                            onPressed: () => context.push(
-                              AppRoutes.commercialBooking(
-                                detail.id,
-                                itineraryId: itineraryId,
-                              ),
-                            ),
-                            child: const Text('Xem dịch vụ và đặt chỗ'),
-                          ),
+                      if (isTraveler)
+                        _PoiServiceAction(
+                          detail: detail,
+                          itineraryId: itineraryId,
                         ),
-                        const SizedBox(height: 14),
-                      ],
                       Wrap(
                         spacing: 8,
                         runSpacing: 6,
@@ -197,6 +180,14 @@ class _PoiDetailContent extends StatelessWidget {
                           detail.costKind,
                         ),
                       ),
+                      if (isTraveler) ...[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: () => _addToItinerary(context),
+                          icon: const Icon(Icons.playlist_add),
+                          label: const Text('Thêm vào lịch trình'),
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       _SectionCard(
                         title: 'Đặc tính tham quan',
@@ -278,10 +269,69 @@ class _PoiDetailContent extends StatelessWidget {
     'outdoor' => 'Ngoài trời',
     _ => 'Trong & ngoài trời',
   };
+
+  Future<void> _addToItinerary(BuildContext context) async {
+    final useCase = serviceLocator<AddPoiToItineraryUseCase>();
+    final id = await showDialog<int>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) =>
+          AddPoiToItineraryDialog(poiId: detail.id, addPoi: useCase),
+    );
+    if (id != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã thêm địa điểm vào lịch trình.')),
+      );
+      await context.push<void>(AppRoutes.itineraryDetailPath(id));
+    }
+  }
 }
 
 /// The traveler's favorite heart for this place. Hidden when the favorite
 /// feature is not registered (e.g. in widget tests).
+class _PoiServiceAction extends StatelessWidget {
+  const _PoiServiceAction({required this.detail, this.itineraryId});
+
+  final PoiDetail detail;
+  final int? itineraryId;
+
+  @override
+  Widget build(BuildContext context) {
+    final category = detail.categoryName.trim().toLowerCase();
+    final isStay = const {
+      'lưu trú',
+      'hotel',
+      'accommodation',
+      'resort',
+      'homestay',
+      'khách sạn',
+    }.contains(category);
+    final isCommercialService = const {
+      'vehicle rental',
+      'vehicle',
+      'restaurant',
+    }.contains(category);
+    if (!isStay && !isCommercialService) return const SizedBox.shrink();
+
+    final destination = isStay
+        ? AppRoutes.stayDetail(detail.id, itineraryId: itineraryId)
+        : AppRoutes.commercialBooking(detail.id, itineraryId: itineraryId);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: FilledButton(
+          onPressed: () => context.push(destination),
+          child: Text(
+            isStay ? 'Xem chi tiết lưu trú' : 'Xem dịch vụ và đặt chỗ',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FavoriteButton extends StatefulWidget {
   const _FavoriteButton({required this.poiId});
 

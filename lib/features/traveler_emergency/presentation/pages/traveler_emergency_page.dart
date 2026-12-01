@@ -281,6 +281,7 @@ class _TravelerEmergencyPageState extends State<TravelerEmergencyPage>
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: AppCard(
+        borderRadius: 16,
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -296,11 +297,22 @@ class _TravelerEmergencyPageState extends State<TravelerEmergencyPage>
               const SizedBox(height: AppSpacing.sm),
               OutlinedButton.icon(
                 key: const Key('emergency-refund-progress'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(44),
+                  foregroundColor: c.brandTeal,
+                  side: BorderSide(color: c.brandTeal),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
                 onPressed: () => context.push(
                   AppRoutes.bookingRefund('${emergency.bookingId}'),
                 ),
                 icon: const Icon(Icons.currency_exchange_rounded),
-                label: const Text(_Strings.viewRefundProgress),
+                label: const Text(
+                  _Strings.viewRefundProgress,
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ],
           ],
@@ -332,11 +344,18 @@ class _TravelerEmergencyPageState extends State<TravelerEmergencyPage>
               key: const Key('emergency-call'),
               onPressed: () => _call(number),
               style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
                 backgroundColor: c.error,
                 foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
               icon: const Icon(Icons.call_rounded),
-              label: const Text(_Strings.call),
+              label: const Text(
+                _Strings.call,
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ],
           if (_callFailed) ...[
@@ -367,6 +386,7 @@ class _TravelerEmergencyPageState extends State<TravelerEmergencyPage>
       );
     }
     return AppCard(
+      borderRadius: 16,
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -376,13 +396,24 @@ class _TravelerEmergencyPageState extends State<TravelerEmergencyPage>
             style: TextStyle(color: c.textSecondary, height: 1.4),
           ),
           const SizedBox(height: AppSpacing.sm),
-          OutlinedButton.icon(
+          FilledButton.icon(
             key: const Key('emergency-ack'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(46),
+              backgroundColor: c.brandTeal,
+              foregroundColor: c.textOnBrand,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
             onPressed: state.isAcknowledging
                 ? null
                 : context.read<TravelerEmergencyCubit>().acknowledgeNotice,
             icon: const Icon(Icons.done_rounded),
-            label: const Text(_Strings.acknowledge),
+            label: const Text(
+              _Strings.acknowledge,
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),

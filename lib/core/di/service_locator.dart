@@ -101,6 +101,12 @@ import 'package:trip_mate_mobile/features/notifications/data/repositories/in_app
 import 'package:trip_mate_mobile/features/notifications/domain/repositories/in_app_notification_realtime.dart';
 import 'package:trip_mate_mobile/features/notifications/domain/repositories/in_app_notification_repository.dart';
 import 'package:trip_mate_mobile/features/notifications/presentation/cubit/in_app_inbox_cubit.dart';
+import 'package:trip_mate_mobile/features/offline_sync/data/datasources/offline_sync_directory_source.dart';
+import 'package:trip_mate_mobile/features/offline_sync/data/datasources/offline_sync_local_data_source.dart';
+import 'package:trip_mate_mobile/features/offline_sync/data/repositories/offline_sync_queue_repository_impl.dart';
+import 'package:trip_mate_mobile/features/offline_sync/data/repositories/offline_sync_remote_repository_impl.dart';
+import 'package:trip_mate_mobile/features/offline_sync/domain/repositories/offline_sync_repository.dart';
+import 'package:trip_mate_mobile/features/offline_sync/presentation/cubit/offline_sync_cubit.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/data/repositories/demo_operator_bookings_repository.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/data/repositories/operator_bookings_repository_impl.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/domain/repositories/operator_bookings_repository.dart';
@@ -181,6 +187,8 @@ import 'package:trip_mate_mobile/features/post_trip_complaints/domain/repositori
 import 'package:trip_mate_mobile/features/post_trip_complaints/domain/usecases/post_trip_complaint_use_cases.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubit/my_post_trip_complaints_cubit.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubit/post_trip_complaint_cubit.dart';
+import 'package:trip_mate_mobile/features/stays/data/stay_api.dart';
+import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
 import 'package:trip_mate_mobile/features/support_chat/data/datasources/support_chat_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/support_chat/data/repositories/support_chat_repository_impl.dart';
 import 'package:trip_mate_mobile/features/support_chat/domain/repositories/support_chat_repository.dart';
@@ -251,6 +259,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_aler
 import 'package:trip_mate_mobile/features/traveler/domain/services/group_location_publisher.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/navigation_location_tracker.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/weather_advisory_session_store.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/usecases/add_poi_to_itinerary_use_case.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/usecases/rename_travel_group_use_case.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/address_search_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/location_sharing_cubit.dart';
@@ -620,6 +629,7 @@ Future<void> configureDependencies({AppConfig? config}) async {
         loadOptions: serviceLocator(),
         getTour: serviceLocator(),
         updateTour: serviceLocator(),
+        pendingChanges: ManagePendingTourChangeUseCase(serviceLocator()),
         deleteTour: serviceLocator(),
         addDeparture: serviceLocator(),
         submitForReview: serviceLocator(),
@@ -868,6 +878,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
     ..registerFactory<CommercialBookingCubit>(
       () => CommercialBookingCubit(serviceLocator()),
     )
+    ..registerLazySingleton<StayRepository>(
+      () => StayApi(serviceLocator(), serviceLocator()),
+    )
     ..registerLazySingleton<CouponRemoteDataSource>(
       () => DioCouponRemoteDataSource(serviceLocator()),
     )
@@ -888,6 +901,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
     )
     ..registerLazySingleton<ItineraryListRepository>(
       () => ItineraryRepositoryImpl(dioClient: serviceLocator()),
+    )
+    ..registerFactory<AddPoiToItineraryUseCase>(
+      () => AddPoiToItineraryUseCase(serviceLocator(), serviceLocator()),
     )
     ..registerLazySingleton<ItineraryWeatherTipsRepository>(
       () => ItineraryRepositoryImpl(dioClient: serviceLocator()),
@@ -936,6 +952,48 @@ Future<void> configureDependencies({AppConfig? config}) async {
     )
     ..registerLazySingleton<WeatherAdvisorySessionStore>(
       WeatherAdvisorySessionStore.new,
+    )
+    // UC-70 Synchronize Offline Trip Data (mobile-only)
+    ..registerLazySingleton<OfflineSyncDirectorySource>(
+      OfflineSyncDirectorySource.new,
+    )
+    ..registerLazySingleton<OfflineSyncRemoteRepository>(
+      () => OfflineSyncRemoteRepositoryImpl(dioClient: serviceLocator()),
+    )
+    ..registerLazySingleton<OfflineSyncQueueRepository>(() {
+      final dirSource = serviceLocator<OfflineSyncDirectorySource>();
+      final identity = serviceLocator<OfflineAccessIdentity>();
+      final offlineTrips = serviceLocator<OfflineTripRepository>();
+      return OfflineSyncQueueRepositoryImpl(
+        local: () async {
+          final root = await dirSource.resolveRoot();
+          return OfflineSyncLocalDataSource(
+            root,
+            externalOfflineBytes: () async {
+              try {
+                final packages = await offlineTrips.list();
+                var sum = 0;
+                for (final pkg in packages) {
+                  sum += pkg.totalBytes;
+                }
+                return sum;
+              } catch (_) {
+                return 0;
+              }
+            },
+          );
+        },
+        ownerId: identity.currentOwnerId,
+        preferences: serviceLocator(),
+      );
+    })
+    ..registerLazySingleton<OfflineSyncCubit>(
+      () => OfflineSyncCubit(
+        queueRepository: serviceLocator(),
+        remoteRepository: serviceLocator(),
+        networkInfo: serviceLocator(),
+        renewSession: serviceLocator<DioClient>().renewCurrentSession,
+      ),
     )
     ..registerFactory<TravelGroupMembersCubit>(
       () => TravelGroupMembersCubit(

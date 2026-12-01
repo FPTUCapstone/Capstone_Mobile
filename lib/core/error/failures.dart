@@ -216,6 +216,26 @@ final class EmergencyTourFailure extends Failure {
   List<Object?> get props => [message, reason];
 }
 
+/// UC-70 (Synchronize Offline Trip Data): stable error reasons from the
+/// offline-sync endpoints and local storage budget enforcement.
+enum OfflineSyncFailureReason {
+  batchTooLarge,
+  batchIdConflict,
+  conflictNotFound,
+  sessionNotFound,
+  accessDenied,
+  storageLimitExceeded,
+}
+
+final class OfflineSyncFailure extends Failure {
+  const OfflineSyncFailure(super.message, {required this.reason});
+
+  final OfflineSyncFailureReason reason;
+
+  @override
+  List<Object?> get props => [message, reason];
+}
+
 final class UnknownFailure extends Failure {
   const UnknownFailure([super.message = 'Đã có lỗi xảy ra. Vui lòng thử lại.']);
 }

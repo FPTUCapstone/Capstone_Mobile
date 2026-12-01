@@ -56,6 +56,8 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
   var _step = 0;
 
   bool get _isEditing => widget.initial != null;
+  bool get _hasPendingChange =>
+      context.read<CreateTourPackageCubit>().state.pendingChangeId != null;
 
   /// A package that is awaiting review, approved or published cannot be changed.
   bool _confirming = false;
@@ -121,6 +123,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       }
       _departures.add(
         _Departure(
+          scheduleId: departure.id,
           start: departure.startAtUtc.toLocal(),
           end: departure.endAtUtc.toLocal(),
           capacity: departure.totalCapacity,
@@ -352,6 +355,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
   Future<void> _editDeparture(int index) async {
     if (_readOnly) return;
     final old = _departures[index];
+    if (_lockedDeparture(old)) return;
     final now = DateTime.now();
     final date = await showDatePicker(
       context: context,
@@ -371,8 +375,10 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     final minimumCapacity = TextEditingController(
       text: '${old.minimumCapacity}',
     );
+    final usesOptionalPrice = _usesOptionalDeparturePrice(old);
     final adultPrice = TextEditingController(
-      text: old.adultPrice?.toString() ?? _price.text,
+      text:
+          old.adultPrice?.toString() ?? (usesOptionalPrice ? '' : _price.text),
     );
     final childPrice = TextEditingController(
       text: old.childPrice?.toString() ?? '',
@@ -381,8 +387,10 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       text: old.infantPrice?.toString() ?? '',
     );
     DateTime? deadline = old.registrationDeadline;
-    final result = await showDialog<_Departure>(
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<_Departure>(
       context: context,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
           title: const Text('Lịch khởi hành'),
@@ -406,8 +414,11 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                 TextField(
                   controller: adultPrice,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Giá người lớn (VND nguyên)',
+                    hintText: usesOptionalPrice
+                        ? 'Để trống để dùng giá tour'
+                        : null,
                   ),
                 ),
                 TextField(
@@ -498,24 +509,27 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
             ),
             FilledButton(
               onPressed: () {
-                final start = DateTime(
-                  date.year,
-                  date.month,
-                  date.day,
-                  old.start.hour,
-                  old.start.minute,
-                );
+                final adultPriceText = adultPrice.text.trim();
+                final start = DateUtils.isSameDay(old.start, date)
+                    ? old.start
+                    : old.start.copyWith(
+                        year: date.year,
+                        month: date.month,
+                        day: date.day,
+                      );
                 Navigator.pop(
                   dialogContext,
                   _Departure(
+                    scheduleId: old.scheduleId,
                     start: start,
                     end: start.add(old.end.difference(old.start)),
                     capacity: _positiveInt(capacity.text) ?? old.capacity,
                     minimumCapacity:
                         _positiveInt(minimumCapacity.text) ??
                         old.minimumCapacity,
-                    adultPrice:
-                        num.tryParse(adultPrice.text.trim()) ?? old.adultPrice,
+                    adultPrice: usesOptionalPrice && adultPriceText.isEmpty
+                        ? null
+                        : num.tryParse(adultPriceText) ?? old.adultPrice,
                     childPrice: childPrice.text.trim().isEmpty
                         ? null
                         : num.tryParse(childPrice.text.trim()),
@@ -539,6 +553,8 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
         ),
       ),
     );
+    final result = await navigator.push(route);
+    await route.completed;
     capacity.dispose();
     meeting.dispose();
     meetingLat.dispose();
@@ -578,7 +594,10 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       _notice('Mỗi điểm dừng phải nằm trong số ngày của tour.');
       return null;
     }
-    final invalidDeparture = _departures.any(
+    final editableDepartures = _departures.where(
+      (departure) => !_lockedDeparture(departure),
+    );
+    final invalidDeparture = editableDepartures.any(
       (departure) =>
           departure.minimumCapacity > departure.capacity ||
           (departure.adultPrice != null && departure.adultPrice! <= 0) ||
@@ -595,7 +614,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     }
     final prices = [
       price,
-      for (final departure in _departures) ...[
+      for (final departure in editableDepartures) ...[
         departure.adultPrice,
         departure.childPrice,
         departure.infantPrice,
@@ -663,12 +682,15 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       schedules: [
         for (final item in _departures)
           TourScheduleDraft(
+            scheduleId: item.scheduleId,
             startAtUtc: item.start,
             endAtUtc: item.end,
             totalCapacity: item.capacity,
             minimumCapacity: item.minimumCapacity,
             registrationDeadlineAtUtc: item.registrationDeadline,
-            adultPrice: item.adultPrice ?? price,
+            adultPrice: _usesOptionalDeparturePrice(item)
+                ? item.adultPrice
+                : item.adultPrice ?? price,
             childPrice: item.childPrice,
             infantPrice: item.infantPrice,
             meetingPoint: item.meetingPoint,
@@ -692,7 +714,10 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     _confirming = true;
     final confirmed = await showDialog<({String? note})>(
       context: context,
-      builder: (_) => SubmitTourDialog(title: draft.title),
+      builder: (_) => SubmitTourDialog(
+        title: draft.title,
+        pendingChange: _hasPendingChange,
+      ),
     );
     _confirming = false;
     if (confirmed != null && mounted) {
@@ -733,7 +758,9 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Xóa bản nháp tour?'),
         content: Text(
-          'Xóa "${detail.title}"? Bản nháp chưa đăng này sẽ bị xóa vĩnh viễn.',
+          _hasPendingChange
+              ? 'Xóa bản nháp chỉnh sửa của "${detail.title}"?'
+              : 'Xóa "${detail.title}"? Bản nháp chưa đăng này sẽ bị xóa vĩnh viễn.',
         ),
         actions: [
           TextButton(
@@ -748,7 +775,11 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       ),
     );
     if (confirm == true && mounted) {
-      await context.read<CreateTourPackageCubit>().deleteDraft();
+      final pending = _hasPendingChange;
+      final deleted = await context
+          .read<CreateTourPackageCubit>()
+          .deleteDraft();
+      if (mounted && pending && deleted) _notice('Đã xóa bản nháp chỉnh sửa.');
     }
   }
 
@@ -787,7 +818,9 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           }
           if (state.reviewStatus == TourReviewStatus.submitted) {
             _notice('Đã gửi phê duyệt.');
-            if (context.canPop()) context.pop();
+            if (state.pendingChangeId == null && context.canPop()) {
+              context.pop();
+            }
           }
         },
       ),
@@ -824,7 +857,11 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
         return Scaffold(
           backgroundColor: c.canvas,
           appBar: AppCoastalAppBar(
-            title: _isEditing ? 'Chỉnh sửa gói tour' : 'Tạo gói tour',
+            title: _hasPendingChange
+                ? 'Bản nháp chỉnh sửa'
+                : _isEditing
+                ? 'Chỉnh sửa gói tour'
+                : 'Tạo gói tour',
           ),
           body: SafeArea(
             child: Column(
@@ -843,7 +880,14 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                     message:
                         'Bị từ chối: ${activeDetail.rejectionReason}. Vui lòng chỉnh sửa và gửi duyệt lại.',
                   ),
-                if (_readOnly && activeDetail != null)
+                if (_hasPendingChange &&
+                    activeDetail?.status == TourPackageStatus.pending)
+                  const TourPackageBanner(
+                    icon: Icons.lock_outline,
+                    message:
+                        'Bản nháp đang chờ duyệt. Gói tour hiện tại vẫn được giữ nguyên.',
+                  ),
+                if (!_hasPendingChange && _readOnly && activeDetail != null)
                   TourPackageBanner(
                     icon: Icons.lock_outline,
                     message:
@@ -852,7 +896,8 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                 if (activeDetail != null &&
                     (activeDetail.isLivePublished ||
                         activeDetail.canCreateNewVersion ||
-                        activeDetail.status == TourPackageStatus.draft))
+                        activeDetail.status == TourPackageStatus.draft ||
+                        (_hasPendingChange && activeDetail.status.isEditable)))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.md,
@@ -878,7 +923,19 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                                     : 'Mở lịch khởi hành mới',
                               ),
                             ),
-                          if (activeDetail.canCreateNewVersion)
+                          if (!_hasPendingChange &&
+                              activeDetail.status.supportsPendingChange)
+                            OutlinedButton.icon(
+                              onPressed: state.mutationBusy
+                                  ? null
+                                  : context
+                                        .read<CreateTourPackageCubit>()
+                                        .openPendingChange,
+                              icon: const Icon(Icons.edit_outlined),
+                              label: const Text('Mở bản nháp chỉnh sửa'),
+                            ),
+                          if (!_hasPendingChange &&
+                              activeDetail.canCreateNewVersion)
                             OutlinedButton.icon(
                               onPressed: state.mutationBusy
                                   ? null
@@ -891,7 +948,10 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                                 'Tạo bản nháp v${activeDetail.versionNo + 1}',
                               ),
                             ),
-                          if (activeDetail.status == TourPackageStatus.draft)
+                          if ((_hasPendingChange && !_readOnly) ||
+                              (!_hasPendingChange &&
+                                  activeDetail.status ==
+                                      TourPackageStatus.draft))
                             TextButton.icon(
                               onPressed: state.mutationBusy
                                   ? null
@@ -988,7 +1048,9 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
         ),
         Step(
           title: const Text('Hình ảnh'),
-          content: _isEditing
+          content: _hasPendingChange
+              ? const Text('Bản nháp sử dụng ảnh của gói tour hiện tại.')
+              : _isEditing
               ? TourPhotosSection(
                   media: state.media,
                   busy: busy,
@@ -1109,28 +1171,29 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           onRetry: () => context.read<CreateTourPackageCubit>().loadOptions(),
         ),
         const SizedBox(height: AppSpacing.md),
-        TourDepositSettingsSection(
-          allowDeposit: _allowDeposit,
-          depositPercentController: _depositPercent,
-          balanceDueDaysController: _balanceDueDays,
-          basePrice: num.tryParse(_price.text.trim()),
-          enabled: !_readOnly,
-          onAllowDepositChanged: (value) => setState(() {
-            _allowDeposit = value;
-            if (value) {
-              if (_depositPercent.text.trim().isEmpty) {
-                _depositPercent.text = '30';
+        if (!_hasPendingChange)
+          TourDepositSettingsSection(
+            allowDeposit: _allowDeposit,
+            depositPercentController: _depositPercent,
+            balanceDueDaysController: _balanceDueDays,
+            basePrice: num.tryParse(_price.text.trim()),
+            enabled: !_readOnly,
+            onAllowDepositChanged: (value) => setState(() {
+              _allowDeposit = value;
+              if (value) {
+                if (_depositPercent.text.trim().isEmpty) {
+                  _depositPercent.text = '30';
+                }
+                if (_balanceDueDays.text.trim().isEmpty) {
+                  _balanceDueDays.text = '7';
+                }
               }
-              if (_balanceDueDays.text.trim().isEmpty) {
-                _balanceDueDays.text = '7';
-              }
-            }
-          }),
-          onSelectPercentPreset: (percent) =>
-              setState(() => _depositPercent.text = '$percent'),
-          onSelectBalanceDaysPreset: (days) =>
-              setState(() => _balanceDueDays.text = '$days'),
-        ),
+            }),
+            onSelectPercentPreset: (percent) =>
+                setState(() => _depositPercent.text = '$percent'),
+            onSelectBalanceDaysPreset: (days) =>
+                setState(() => _balanceDueDays.text = '$days'),
+          ),
       ],
     ),
   );
@@ -1246,8 +1309,13 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                     '${entry.value.capacity} chỗ · Người lớn ${entry.value.adultPrice ?? _price.text} VND${entry.value.meetingPoint.trim().isEmpty ? '' : ' · ${entry.value.meetingPoint}'}',
                     style: TextStyle(fontSize: 12.5, color: c.textSecondary),
                   ),
-                  onTap: () => _editDeparture(entry.key),
-                  trailing: _readOnly || _departures.length == 1
+                  onTap: _lockedDeparture(entry.value)
+                      ? null
+                      : () => _editDeparture(entry.key),
+                  trailing:
+                      _readOnly ||
+                          _lockedDeparture(entry.value) ||
+                          _departures.length == 1
                       ? null
                       : IconButton(
                           icon: Icon(Icons.delete_outline, color: c.error),
@@ -1264,9 +1332,11 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
               onPressed: () {
-                final start = _departures.last.start.add(
-                  const Duration(days: 7),
-                );
+                final now = DateTime.now();
+                final last = _departures.lastOrNull?.start;
+                final start = last != null && last.isAfter(now)
+                    ? last.add(const Duration(days: 7))
+                    : now.add(const Duration(days: 1));
                 setState(
                   () => _departures.add(
                     _Departure(
@@ -1326,7 +1396,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
-        if (detail != null && !_readOnly) ...[
+        if (detail != null && !_readOnly && !_hasPendingChange) ...[
           TourReadinessSection(
             blockers: detail.reviewBlockers,
             warnings: detail.warnings,
@@ -1334,7 +1404,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           ),
           const SizedBox(height: AppSpacing.sm),
         ],
-        if (detail != null) ...[
+        if (detail != null && !_hasPendingChange) ...[
           TourVersionHistorySection(
             currentDetail: detail,
             statusLabelBuilder: effectiveTourStatusLabel,
@@ -1350,7 +1420,9 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
             'Thời điểm gửi duyệt: ${formatCalendarDateTime(detail!.submittedAtUtc!.toUtc())} (UTC)',
           ),
         Text(
-          state.detail?.status == TourPackageStatus.pending
+          _hasPendingChange
+              ? 'Các chỉnh sửa chỉ xuất hiện trên gói tour sau khi nhân viên phê duyệt.'
+              : state.detail?.status == TourPackageStatus.pending
               ? 'Tour đang chờ duyệt sẽ chưa hiển thị công khai và chưa nhận đặt chỗ cho đến khi được nhân viên phê duyệt và đăng bán.'
               : _isEditing
               ? 'Mức độ sẵn sàng và các cảnh báo phản ánh phiên bản đã lưu gần nhất.'
@@ -1369,6 +1441,13 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       days.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
     );
   }
+
+  bool _usesOptionalDeparturePrice(_Departure departure) =>
+      _hasPendingChange && departure.scheduleId != null;
+
+  bool _lockedDeparture(_Departure departure) =>
+      _usesOptionalDeparturePrice(departure) &&
+      !departure.start.isAfter(DateTime.now());
 }
 
 final class _TourStop {
@@ -1413,6 +1492,7 @@ final class _Departure {
     this.registrationDeadline,
     this.meetingLatitude,
     this.meetingLongitude,
+    this.scheduleId,
   });
   final DateTime start;
   final DateTime end;
@@ -1425,6 +1505,7 @@ final class _Departure {
   final DateTime? registrationDeadline;
   final double? meetingLatitude;
   final double? meetingLongitude;
+  final int? scheduleId;
 }
 
 final class _PoiPickerSheet extends StatefulWidget {

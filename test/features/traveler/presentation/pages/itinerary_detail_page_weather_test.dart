@@ -93,6 +93,7 @@ final class _Repository implements ItineraryRepository {
     required List<ItineraryStop> stops,
     required String idempotencyKey,
     Map<int, StopRemovalReason> removalReasons = const {},
+    bool requireCurrentVersion = false,
   }) => throw UnimplementedError();
 }
 

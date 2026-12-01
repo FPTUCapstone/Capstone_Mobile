@@ -64,11 +64,13 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
     DeviceLocation? near,
     int? radiusKm,
     bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
   }) {
     final targetScope = PoiSearchScope.fromLocation(
       near: near,
       radiusKm: radiusKm,
       excludeFoodAndDrink: excludeFoodAndDrink,
+      excludeAccommodation: excludeAccommodation,
     );
     if (state.scope != targetScope || state.status != PoiSearchStatus.initial) {
       reset(scope: targetScope);
@@ -80,6 +82,7 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
     DeviceLocation? near,
     int? radiusKm,
     bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
   }) async {
     final generation = ++_operationGeneration;
     final parameters = _PoiSearchParameters(
@@ -87,11 +90,13 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
       near: near,
       radiusKm: near == null ? null : radiusKm ?? maxSearchRadiusKm,
       excludeFoodAndDrink: excludeFoodAndDrink,
+      excludeAccommodation: excludeAccommodation,
     );
     final scope = PoiSearchScope.fromLocation(
       near: near,
       radiusKm: radiusKm,
       excludeFoodAndDrink: excludeFoodAndDrink,
+      excludeAccommodation: excludeAccommodation,
     );
     _activeSearch = parameters;
     _isLoadingMore = false;
@@ -181,6 +186,7 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
     radiusKm: parameters.radiusKm,
     page: page,
     excludeFoodAndDrink: parameters.excludeFoodAndDrink,
+    excludeAccommodation: parameters.excludeAccommodation,
   );
 }
 
@@ -190,10 +196,12 @@ final class _PoiSearchParameters {
     this.near,
     this.radiusKm,
     this.excludeFoodAndDrink = false,
+    this.excludeAccommodation = false,
   });
 
   final String? query;
   final DeviceLocation? near;
   final int? radiusKm;
   final bool excludeFoodAndDrink;
+  final bool excludeAccommodation;
 }
