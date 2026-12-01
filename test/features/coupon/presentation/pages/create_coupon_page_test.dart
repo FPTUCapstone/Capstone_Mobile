@@ -9,6 +9,7 @@ import 'package:trip_mate_mobile/features/coupon/domain/repositories/coupon_repo
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/create_coupon_cubit.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/create_coupon_state.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/pages/create_coupon_page.dart';
+import 'package:trip_mate_mobile/features/coupon/resources/coupon_vi.dart';
 
 void main() {
   Widget page(CouponRepository repository) => MaterialApp(
@@ -31,6 +32,10 @@ void main() {
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Mã ưu đãi'),
       'TRIP10',
+    );
+    await tester.enterText(
+      find.byKey(const Key('create_coupon_name_field')),
+      'Ưu đãi mùa hè',
     );
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Mức giảm (%)'),
@@ -67,6 +72,10 @@ void main() {
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Mã ưu đãi'),
         'TRIP10',
+      );
+      await tester.enterText(
+        find.byKey(const Key('create_coupon_name_field')),
+        'Ưu đãi mùa hè',
       );
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Mức giảm (%)'),
@@ -138,6 +147,10 @@ void main() {
       'TRIP10',
     );
     await tester.enterText(
+      find.byKey(const Key('create_coupon_name_field')),
+      'Ưu đãi mùa hè',
+    );
+    await tester.enterText(
       find.widgetWithText(TextFormField, 'Mức giảm (%)'),
       '10',
     );
@@ -205,6 +218,85 @@ void main() {
 
     expect(find.text('Thử lại'), findsOneWidget);
   });
+
+  testWidgets('requires campaign name before submitting coupon creation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repo = _CouponRepository();
+    await tester.pumpWidget(page(repo));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Mã ưu đãi'),
+      'TRIP10',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Mức giảm (%)'),
+      '10',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Mức giảm tối đa (VND)'),
+      '100000',
+    );
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã giảm giá'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(CouponVi.errorNameRequired), findsOneWidget);
+    expect(repo.submittedDrafts, isEmpty);
+  });
+
+  testWidgets('submits trimmed campaign name and clears it on Create another', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repo = _CouponRepository();
+    await tester.pumpWidget(page(repo));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Mã ưu đãi'),
+      'TRIP10',
+    );
+    await tester.enterText(
+      find.byKey(const Key('create_coupon_name_field')),
+      '  Ưu đãi lễ hội 10%  ',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Mức giảm (%)'),
+      '10',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Mức giảm tối đa (VND)'),
+      '100000',
+    );
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã giảm giá'));
+    await tester.pumpAndSettle();
+
+    expect(repo.submittedDrafts, hasLength(1));
+    expect(repo.submittedDrafts.single.name, 'Ưu đãi lễ hội 10%');
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã khác'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<TextFormField>(
+            find.byKey(const Key('create_coupon_name_field')),
+          )
+          .controller!
+          .text,
+      isEmpty,
+    );
+  });
 }
 
 final class _CouponRepository implements CouponRepository {
@@ -212,9 +304,11 @@ final class _CouponRepository implements CouponRepository {
 
   final Failure? failure;
   final Failure? createFailure;
+  final List<CouponDraft> submittedDrafts = [];
 
   @override
   Future<String> createCoupon(CouponDraft draft) async {
+    submittedDrafts.add(draft);
     if (createFailure != null) throw createFailure!;
     return 'TRIP10';
   }
