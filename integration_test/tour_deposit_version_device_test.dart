@@ -655,6 +655,11 @@ final class _E2eOperatorTourRemoteDataSource
   Future<TourPackageDetail> getTour(int tourId) => _inner.getTour(tourId);
 
   @override
+  Future<List<TourWarning>> evaluateItineraryWarnings(
+    TourItineraryWarningsEvaluationRequest request,
+  ) => _inner.evaluateItineraryWarnings(request);
+
+  @override
   Future<TourPackagePage> listTours({
     String? status,
     int page = 1,

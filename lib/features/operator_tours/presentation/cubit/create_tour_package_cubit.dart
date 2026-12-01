@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -29,6 +30,7 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
     ManageTourMediaUseCase? media,
     GetPoiDetailUseCase? getPoiDetail,
     TourImagePicker? imagePicker,
+    EvaluateTourItineraryWarningsUseCase? evaluateWarnings,
   }) : _createTour = createTour,
        _loadOptions = loadOptions,
        _getTour = getTour,
@@ -40,6 +42,7 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
        _media = media,
        _getPoiDetail = getPoiDetail,
        _imagePicker = imagePicker,
+       _evaluateWarnings = evaluateWarnings,
        super(const CreateTourPackageState());
   final CreateTourPackageUseCase _createTour;
   final LoadTourPackageOptionsUseCase _loadOptions;
@@ -52,7 +55,10 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
   final ManageTourMediaUseCase? _media;
   final GetPoiDetailUseCase? _getPoiDetail;
   final TourImagePicker? _imagePicker;
+  final EvaluateTourItineraryWarningsUseCase? _evaluateWarnings;
   int _detailEpoch = 0;
+  int _warningEpoch = 0;
+  Timer? _warningTimer;
   String? _pendingIdempotencyKey;
   String? _pendingPayload;
   String? _pendingUploadKey;
@@ -154,12 +160,17 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
       emit(state.copyWith(detailStatus: TourPackageDetailStatus.ready));
       return;
     }
+    _warningTimer?.cancel();
+    _warningEpoch++;
     emit(
       state.copyWith(
         detailStatus: TourPackageDetailStatus.ready,
         detail: detail,
         media: photos,
         poiNames: names,
+        liveWarnings: detail.warnings,
+        warningsChecking: false,
+        warningsFailure: null,
       ),
     );
   }
@@ -707,5 +718,90 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
       }
       return false;
     }
+  }
+
+  /// Debounces a live itinerary feasibility check while the operator edits stops or transport mode.
+  void scheduleItineraryWarnings(
+    TourItineraryWarningsEvaluationRequest request,
+  ) {
+    if (isClosed || _evaluateWarnings == null) return;
+    _warningTimer?.cancel();
+    // Invalidate the previous request at edit time, before this debounce fires.
+    _warningEpoch++;
+    if (request.itineraryItems.isEmpty) {
+      emit(
+        state.copyWith(
+          liveWarnings: const <TourWarning>[],
+          warningsChecking: false,
+          warningsFailure: null,
+        ),
+      );
+      return;
+    }
+    emit(
+      state.copyWith(
+        liveWarnings: const <TourWarning>[],
+        warningsChecking: true,
+        warningsFailure: null,
+      ),
+    );
+    _warningTimer = Timer(
+      const Duration(milliseconds: 350),
+      () => evaluateItineraryWarningsNow(request),
+    );
+  }
+
+  /// Evaluates itinerary warnings immediately with a monotonic epoch guard against stale responses.
+  Future<void> evaluateItineraryWarningsNow(
+    TourItineraryWarningsEvaluationRequest request,
+  ) async {
+    final evaluator = _evaluateWarnings;
+    if (isClosed || evaluator == null) return;
+    _warningTimer?.cancel();
+    if (request.itineraryItems.isEmpty) {
+      _warningEpoch++;
+      emit(
+        state.copyWith(
+          liveWarnings: const <TourWarning>[],
+          warningsChecking: false,
+          warningsFailure: null,
+        ),
+      );
+      return;
+    }
+    final epoch = ++_warningEpoch;
+    emit(
+      state.copyWith(
+        liveWarnings: const <TourWarning>[],
+        warningsChecking: true,
+        warningsFailure: null,
+      ),
+    );
+    try {
+      final warnings = await evaluator(request);
+      if (isClosed || epoch != _warningEpoch) return;
+      emit(
+        state.copyWith(
+          liveWarnings: warnings,
+          warningsChecking: false,
+          warningsFailure: null,
+        ),
+      );
+    } on Object catch (error) {
+      if (isClosed || epoch != _warningEpoch) return;
+      emit(
+        state.copyWith(
+          liveWarnings: const <TourWarning>[],
+          warningsChecking: false,
+          warningsFailure: ErrorMapper.toFailure(error),
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<void> close() {
+    _warningTimer?.cancel();
+    return super.close();
   }
 }

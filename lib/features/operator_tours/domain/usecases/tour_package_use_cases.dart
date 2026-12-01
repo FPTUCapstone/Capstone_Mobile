@@ -106,3 +106,12 @@ final class ManageTourMediaUseCase {
   Future<void> delete(int tourId, int mediaId) =>
       _repository.deleteMedia(tourId, mediaId);
 }
+
+final class EvaluateTourItineraryWarningsUseCase {
+  const EvaluateTourItineraryWarningsUseCase(this._repository);
+  final OperatorTourRepository _repository;
+
+  Future<List<TourWarning>> call(
+    TourItineraryWarningsEvaluationRequest request,
+  ) => _repository.evaluateItineraryWarnings(request);
+}

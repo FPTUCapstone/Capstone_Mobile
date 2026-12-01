@@ -44,6 +44,9 @@ abstract interface class OperatorTourRemoteDataSource {
   });
   Future<void> setPrimaryMedia(int tourId, int mediaId);
   Future<void> deleteMedia(int tourId, int mediaId);
+  Future<List<TourWarning>> evaluateItineraryWarnings(
+    TourItineraryWarningsEvaluationRequest request,
+  );
 }
 
 final class DioOperatorTourRemoteDataSource
@@ -250,5 +253,16 @@ final class DioOperatorTourRemoteDataSource
   @override
   Future<void> deleteMedia(int tourId, int mediaId) async {
     await _dio.delete<Object?>('$_toursPath/$tourId/media/$mediaId');
+  }
+
+  @override
+  Future<List<TourWarning>> evaluateItineraryWarnings(
+    TourItineraryWarningsEvaluationRequest request,
+  ) async {
+    final response = await _dio.post<Object?>(
+      '$_toursPath/itinerary-warnings',
+      data: request.toJson(),
+    );
+    return parseTourItineraryWarningsResponse(response.data);
   }
 }

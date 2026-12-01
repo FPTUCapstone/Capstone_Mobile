@@ -1,3 +1,5 @@
+import 'package:trip_mate_mobile/features/operator_tours/domain/entities/tour_package_detail.dart';
+
 final class TourItineraryStopDraft {
   const TourItineraryStopDraft({
     required this.poiId,
@@ -5,6 +7,7 @@ final class TourItineraryStopDraft {
     required this.sequenceNo,
     required this.stayDurationMinutes,
     this.plannedTime,
+    this.transportModeToNext,
     this.notes,
   });
   final int poiId;
@@ -12,6 +15,7 @@ final class TourItineraryStopDraft {
   final int sequenceNo;
   final int stayDurationMinutes;
   final String? plannedTime;
+  final TourTransportMode? transportModeToNext;
   final String? notes;
 
   Map<String, Object?> toJson() => {
@@ -20,6 +24,7 @@ final class TourItineraryStopDraft {
     'sequenceNo': sequenceNo,
     'stayDurationMinutes': stayDurationMinutes,
     'plannedTime': plannedTime,
+    'transportModeToNext': transportModeToNext?.apiName,
     'notes': notes,
   };
 }
@@ -92,6 +97,7 @@ final class TourPackageDraft {
     this.highlights,
     this.travellerRequirements,
     this.timeZoneId,
+    this.transportMode,
     this.sourceTourId,
     this.allowDeposit = false,
     this.depositPercent,
@@ -109,6 +115,7 @@ final class TourPackageDraft {
 
   /// Preserved from the loaded package; the backend defaults it when null.
   final String? timeZoneId;
+  final TourTransportMode? transportMode;
 
   /// Approved/Published/Inactive tour being superseded when creating v2+.
   final int? sourceTourId;
@@ -137,6 +144,7 @@ final class TourPackageDraft {
     'highlights': _blankToNull(highlights),
     'travellerRequirements': _blankToNull(travellerRequirements),
     'timeZoneId': timeZoneId,
+    'transportMode': transportMode?.apiName,
     if (sourceTourId != null) 'sourceTourId': sourceTourId,
     'allowDeposit': allowDeposit,
     'depositPercent': allowDeposit ? depositPercent : null,
@@ -157,6 +165,42 @@ final class TourPackageDraft {
     ..['schedules'] = [
       for (final schedule in schedules) schedule.toPendingChangeJson(),
     ];
+}
+
+final class TourItineraryWarningsEvaluationRequest {
+  const TourItineraryWarningsEvaluationRequest({
+    required this.itineraryItems,
+    required this.durationDays,
+    this.transportMode,
+    this.timeZoneId,
+    this.firstDepartureStartAtUtc,
+  });
+
+  final List<TourItineraryStopDraft> itineraryItems;
+  final int durationDays;
+  final TourTransportMode? transportMode;
+  final String? timeZoneId;
+  final DateTime? firstDepartureStartAtUtc;
+
+  Map<String, Object?> toJson() => {
+    'itineraryItems': [
+      for (final item in itineraryItems)
+        {
+          'dayNo': item.dayNo,
+          'sequenceNo': item.sequenceNo,
+          'poiId': item.poiId,
+          'plannedTime': item.plannedTime,
+          'stayDurationMinutes': item.stayDurationMinutes,
+          'transportModeToNext': item.transportModeToNext?.apiName,
+        },
+    ],
+    'transportMode': transportMode?.apiName,
+    'timeZoneId': timeZoneId,
+    'firstDepartureStartAtUtc': firstDepartureStartAtUtc
+        ?.toUtc()
+        .toIso8601String(),
+    'durationDays': durationDays,
+  };
 }
 
 String? _blankToNull(String? value) {

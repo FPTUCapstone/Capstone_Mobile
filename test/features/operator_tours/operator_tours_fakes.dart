@@ -65,6 +65,7 @@ TourPackageDetail sampleDetail({
       departures ??
       [
         TourDepartureDetail(
+          status: 'Scheduled',
           startAtUtc: DateTime.utc(2027, 3, 1, 1),
           endAtUtc: DateTime.utc(2027, 3, 1, 9),
           minimumCapacity: 4,
@@ -328,6 +329,26 @@ final class FakeOperatorTourRepository implements OperatorTourRepository {
   Future<void> deleteMedia(int tourId, int mediaId) async {
     deleteCalls.add(mediaId);
     media = media.where((item) => item.id != mediaId).toList();
+  }
+
+  final List<TourItineraryWarningsEvaluationRequest> evaluatedWarningRequests =
+      [];
+  List<TourWarning>? evaluatedWarningsResult;
+  Object? failWarningEvaluationWith;
+  Completer<List<TourWarning>>? warningEvaluationGate;
+
+  @override
+  Future<List<TourWarning>> evaluateItineraryWarnings(
+    TourItineraryWarningsEvaluationRequest request,
+  ) async {
+    evaluatedWarningRequests.add(request);
+    if (warningEvaluationGate != null) {
+      return warningEvaluationGate!.future;
+    }
+    if (failWarningEvaluationWith != null) {
+      throw failWarningEvaluationWith!;
+    }
+    return evaluatedWarningsResult ?? detail.warnings;
   }
 }
 
