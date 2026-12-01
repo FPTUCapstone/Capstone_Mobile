@@ -32,16 +32,35 @@ abstract final class PartialRefundProposalStrings {
   // Screen
   static const String title = 'Đề xuất hoàn tiền một phần';
   static const String bookingLabel = 'MÃ ĐẶT TOUR';
-  static const String proposedAmount = 'Số tiền đề xuất';
+  static const String proposedAmount = 'Số tiền nhà điều hành đề xuất hoàn';
   static const String refundableAmount = 'Mức hoàn tối đa';
-  static const String proposalReason = 'Lý do đề xuất';
+  static const String proposalReason = 'Lý do đề xuất từ nhà điều hành';
   static const String responseDeadline = 'Hạn phản hồi';
+  static const String negotiationRound = 'Lượt thương lượng';
   static const String accept = 'Chấp nhận';
   static const String counterOffer = 'Đề xuất mức khác';
   static const String decline = 'Từ chối';
   static const String submitCounterOffer = 'Gửi đề xuất';
   static const String cancel = 'Hủy';
   static const String retry = 'Thử lại';
+
+  static String roundBadge(int round) => 'Vòng $round/2';
+  static String maxPercentBadge(int percent) => '$percent% tối đa';
+  static String roundDetailOpen(int round) =>
+      round == 2 ? 'Đề xuất cuối (Vòng 2)' : 'Còn 1 phản đề xuất';
+  static const String roundDetailReconsideration = 'Đã gửi phản đề xuất';
+  static String roundDetailApproved(int round) => 'Đã chốt (Vòng $round/2)';
+  static String roundDetailStaff(int round) => 'Đã chuyển nhân viên';
+  static String roundDetailOverdue(int round) => 'Đã quá hạn (Vòng $round/2)';
+  static String roundDetailClosed(int round) => 'Đã kết thúc (Vòng $round/2)';
+
+  // Stepper
+  static const String stepRound1 = 'Vòng 1';
+  static const String stepReconsider = 'Xem xét lại';
+  static const String stepRound2 = 'Vòng 2';
+  static const String stepRefund = 'Hoàn tiền';
+  static const String stepStaff = 'Nhân viên';
+  static const String stepDone = 'Kết thúc';
 
   // Dialog inputs
   static const String counterAmountLabel = 'Số tiền mong muốn (VND)';
@@ -61,15 +80,26 @@ abstract final class PartialRefundProposalStrings {
       'Khiếu nại sẽ được chuyển cho nhân viên TripMate xem xét và đưa ra quyết định cuối cùng.';
 
   // Status
-  static const String statusAwaitingTraveler = 'Chờ phản hồi của bạn';
+  static const String statusAwaitingTraveler =
+      'Chờ phản hồi của bạn (Vòng 1/2)';
+  static const String statusAwaitingTravelerFinal =
+      'Chờ phản hồi (Vòng 2 — Đề xuất cuối)';
   static const String descriptionAwaitingTraveler =
       'Nhà điều hành tour đã đề xuất hoàn tiền một phần cho khiếu nại của bạn. '
-      'Hãy phản hồi trước hạn phản hồi.';
+      'Hãy chấp nhận hoặc gửi 1 lần đề xuất mức khác trước hạn phản hồi.';
+  static const String descriptionAwaitingTravelerFinal =
+      'Nhà điều hành đã gửi đề xuất hoàn tiền cuối cùng. '
+      'Bạn có thể chấp nhận hoặc từ chối để chuyển nhân viên TripMate xem xét.';
+  static const String statusOverdue = 'Quá hạn phản hồi';
+  static const String descriptionOverdue =
+      'Đã qua thời hạn 72 giờ phản hồi của bạn. '
+      'Đề xuất không còn có thể trả lời và khiếu nại sẽ được xử lý theo hợp đồng hợp tác.';
   static const String statusAwaitingReconsideration =
       'Chờ nhà điều hành xem xét lại';
   static const String descriptionAwaitingReconsideration =
-      'Bạn đã gửi đề xuất mức hoàn tiền khác. Vui lòng chờ nhà điều hành tour phản hồi lại.';
-  static const String statusApproved = 'Đã chấp nhận';
+      'Đề xuất mức hoàn tiền khác của bạn đã được gửi. '
+      'Nhà điều hành có 72 giờ để xem xét và phản hồi đề xuất cuối cùng (Vòng 2).';
+  static const String statusApproved = 'Đã duyệt hoàn tiền';
   static const String descriptionApproved =
       'Bạn đã chấp nhận mức tiền đề xuất. Khoản hoàn tiền sẽ được chi trả '
       'sau khi nhà điều hành tour xác nhận.';
@@ -89,7 +119,8 @@ abstract final class PartialRefundProposalStrings {
       'theo hợp đồng hợp tác.';
   static const String statusAwaitingStaffReview = 'Chờ nhân viên xem xét';
   static const String descriptionAwaitingStaffReview =
-      'Bạn đã từ chối đề xuất cuối cùng. Nhân viên TripMate đang xem xét và sẽ đưa ra quyết định.';
+      'Thương lượng 2 vòng kết thúc chưa đạt thỏa thuận. '
+      'Nhân viên TripMate đang xem xét hồ sơ và căn cứ hợp đồng trước khi ra quyết định.';
   static const String statusAwaitingStaffEvidence = 'Chờ bổ sung bằng chứng';
   static const String descriptionAwaitingStaffEvidence =
       'Nhân viên TripMate yêu cầu bổ sung thêm bằng chứng để tiếp tục xử lý khiếu nại.';
