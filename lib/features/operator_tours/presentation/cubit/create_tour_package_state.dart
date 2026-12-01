@@ -36,6 +36,9 @@ final class CreateTourPackageState extends Equatable {
     this.deleted = false,
     this.deleteFailure,
     this.poiNames = const {},
+    this.liveWarnings,
+    this.warningsChecking = false,
+    this.warningsFailure,
   });
   final CreateTourPackageStatus status;
   final Failure? failure;
@@ -62,6 +65,12 @@ final class CreateTourPackageState extends Equatable {
 
   /// Display names for the POIs already in the loaded itinerary (best effort).
   final Map<int, String> poiNames;
+  final List<TourWarning>? liveWarnings;
+  final bool warningsChecking;
+  final Failure? warningsFailure;
+
+  List<TourWarning> get effectiveWarnings =>
+      liveWarnings ?? detail?.warnings ?? const [];
 
   bool get mutationBusy =>
       detailStatus == TourPackageDetailStatus.loading ||
@@ -99,6 +108,9 @@ final class CreateTourPackageState extends Equatable {
     bool? deleted,
     Object? deleteFailure = _keep,
     Map<int, String>? poiNames,
+    Object? liveWarnings = _keep,
+    bool? warningsChecking,
+    Object? warningsFailure = _keep,
   }) => CreateTourPackageState(
     status: status ?? this.status,
     failure: identical(failure, _keep) ? this.failure : failure as Failure?,
@@ -135,6 +147,13 @@ final class CreateTourPackageState extends Equatable {
         ? this.deleteFailure
         : deleteFailure as Failure?,
     poiNames: poiNames ?? this.poiNames,
+    liveWarnings: identical(liveWarnings, _keep)
+        ? this.liveWarnings
+        : liveWarnings as List<TourWarning>?,
+    warningsChecking: warningsChecking ?? this.warningsChecking,
+    warningsFailure: identical(warningsFailure, _keep)
+        ? this.warningsFailure
+        : warningsFailure as Failure?,
   );
 
   @override
@@ -160,5 +179,8 @@ final class CreateTourPackageState extends Equatable {
     deleted,
     deleteFailure,
     poiNames,
+    liveWarnings,
+    warningsChecking,
+    warningsFailure,
   ];
 }
