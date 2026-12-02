@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "105500206516-711gdui9r1rosuqa27dg2m7mc8erabsp.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.tripmate.trip_mate_mobile",
+            "certificate_hash": "9d584a266e7729b973c9dba5b5fdbf9214d2c920"
+          }
+        },
+        {
           "client_id": "105500206516-r6hkpmf0tf48h189pj0m224rf6cpdlia.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
@@ -37,6 +45,13 @@
             {
               "client_id": "105500206516-7vsqkiqpm1sfllf8i48sq8jv3kpvd3si.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "105500206516-0gpp41pb1cirbs93cvub53kqsv1o7phi.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "tripmate"
+              }
             }
           ]
         }
