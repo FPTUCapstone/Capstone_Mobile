@@ -273,7 +273,7 @@ class _ReviewCard extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-          if (review.eventType case final event?) ...[
+          if (_Strings.eventTypeLabel(review.eventType) case final event?) ...[
             const SizedBox(height: 4),
             Text(
               [event, ?severityLabel(review.severity)].join(' · '),

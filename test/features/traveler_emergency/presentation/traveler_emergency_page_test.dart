@@ -200,6 +200,27 @@ void main() {
   });
 
   group('refund progress button', () {
+    // Audit 2026-12-02 bug #2: the Tour Operator refunds an OperatorDirect booking
+    // itself; the platform refund progress page has nothing to show for it.
+    testWidgets('is hidden when the Tour Operator refunds directly', (
+      tester,
+    ) async {
+      repository.status = TravelerEmergencyFixture.build(
+        action: EmergencyAction.cancelBeforeDeparture,
+        refundHandling: RefundHandling.refundSubmitted,
+        directRefund: true,
+      );
+      await pump(tester);
+
+      expect(
+        find.text(
+          'Bạn sẽ được hoàn 100% số tiền đã thanh toán. Yêu cầu hoàn tiền đã được tạo.',
+        ),
+        findsOneWidget,
+      );
+      expect(refundButton, findsNothing);
+    });
+
     testWidgets('opens the refund progress of this booking', (tester) async {
       repository.status = TravelerEmergencyFixture.build(
         action: EmergencyAction.cancelBeforeDeparture,

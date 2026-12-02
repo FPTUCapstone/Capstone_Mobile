@@ -39,6 +39,71 @@ OperatorCoupon _coupon({
 );
 
 void main() {
+  // Audit 2026-12-02 bug #15: the code/status and validity/usage rows overflowed.
+  testWidgets('a coupon card fits a narrow phone with enlarged text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repo = _FakeRepo([
+      _coupon(id: 10, code: 'TETNGUYENDAN2027SALE', usageLimit: 100000),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: OperatorCouponsView(repository: repo),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('TETNGUYENDAN2027SALE'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Audit 2026-12-02 bug #4: the status changed on the edit page stayed stale in the list.
+  testWidgets(
+    'a status toggled on the edit page shows in the list after going back',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = _FakeRepo([_coupon(id: 10)]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: OperatorCouponsView(repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('edit_coupon_10')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const Key('update_coupon_deactivate_button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm_deactivate_coupon')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Hủy'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(UpdateCouponPage), findsNothing);
+      expect(find.text('TẠM NGƯNG'), findsOneWidget);
+      expect(find.byKey(const Key('activate_coupon_10')), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'OperatorCouponsView lists owned coupons, deactivates with confirmation, reactivates, and opens UpdateCouponPage',
     (tester) async {

@@ -6,6 +6,7 @@ import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/operator_application_cubit.dart';
+import 'package:trip_mate_mobile/features/auth/presentation/widgets/confirm_sign_out_dialog.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_button.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_page_scaffold.dart';
@@ -285,7 +286,7 @@ class _SignOutButton extends StatelessWidget {
   const _SignOutButton();
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
-    onPressed: () => context.read<AuthSessionCubit>().signOut(),
+    onPressed: () => confirmSignOut(context, context.read<AuthSessionCubit>()),
     icon: const Icon(Icons.logout),
     label: const Text('Đăng xuất'),
   );

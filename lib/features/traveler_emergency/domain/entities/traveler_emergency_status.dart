@@ -70,6 +70,7 @@ final class TravelerEmergencyStatus extends Equatable {
     this.emergencyContact,
     this.acknowledgedAtUtc,
     this.refundHandling = RefundHandling.unknown,
+    this.directRefund = false,
     this.tourId,
   });
 
@@ -94,6 +95,10 @@ final class TravelerEmergencyStatus extends Equatable {
 
   final RefundHandling refundHandling;
 
+  /// The Tour Operator refunds this booking itself (OperatorDirect), outside the
+  /// platform refund progress page; absent (false) on an older Backend.
+  final bool directRefund;
+
   /// The tour of the cancelled departure; absent on an older Backend.
   final int? tourId;
 
@@ -101,6 +106,9 @@ final class TravelerEmergencyStatus extends Equatable {
   bool get isAcknowledged => acknowledgedAtUtc != null;
 
   bool get hasRefundRequest => refundHandling == RefundHandling.refundSubmitted;
+
+  /// Only a platform refund has a progress page to open.
+  bool get canOpenRefundProgress => hasRefundRequest && !directRefund;
 
   /// The first phone number in the free-text contact, ready for a `tel:` link.
   String? get dialableContact {
@@ -124,6 +132,7 @@ final class TravelerEmergencyStatus extends Equatable {
     emergencyContact: emergencyContact,
     acknowledgedAtUtc: at,
     refundHandling: refundHandling,
+    directRefund: directRefund,
     tourId: tourId,
   );
 
@@ -144,6 +153,7 @@ final class TravelerEmergencyStatus extends Equatable {
     emergencyContact,
     acknowledgedAtUtc,
     refundHandling,
+    directRefund,
     tourId,
   ];
 }

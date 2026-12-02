@@ -136,7 +136,6 @@ import 'package:trip_mate_mobile/features/traveler/presentation/pages/travel_pre
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/traveler_profile_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/traveler_settings_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/traveler_shell_page.dart';
-import 'package:trip_mate_mobile/features/traveler/presentation/pages/trip_alerts_page.dart';
 import 'package:trip_mate_mobile/features/traveler_emergency/presentation/cubit/traveler_emergency_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler_emergency/presentation/cubit/traveler_emergency_notices_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler_emergency/presentation/pages/traveler_emergency_page.dart';
@@ -758,19 +757,6 @@ GoRouter createAppRouter(
               state.uri.queryParameters['incidentId'] ?? '',
             ),
           );
-        },
-      ),
-      GoRoute(
-        path: AppRoutes.tripAlertsPattern,
-        name: AppRouteNames.tripAlerts,
-        builder: (_, state) {
-          final itineraryId = int.tryParse(
-            state.pathParameters['itineraryId'] ?? '',
-          );
-          if (itineraryId == null || itineraryId <= 0) {
-            return const ErrorView(message: 'Không tìm thấy trang.');
-          }
-          return TripAlertsPage(itineraryId: itineraryId);
         },
       ),
       GoRoute(

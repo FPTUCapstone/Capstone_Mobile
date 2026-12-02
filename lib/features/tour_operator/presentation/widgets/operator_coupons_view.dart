@@ -109,8 +109,12 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
         ),
       );
     }
-    if (mounted && updated != null) {
+    if (!mounted) return;
+    if (updated != null) {
       _cubit?.replaceCoupon(updated);
+    } else {
+      // Leaving without saving can still follow an activate/deactivate on the edit page.
+      await _cubit?.load();
     }
   }
 
@@ -432,8 +436,11 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -451,6 +458,8 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
                 ),
                 child: Text(
                   coupon.code,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: 'monospace',
                     fontWeight: FontWeight.w800,
@@ -481,8 +490,11 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // Wraps on narrow phones or enlarged text instead of overflowing.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: AppSpacing.sm,
+            runSpacing: 2,
             children: [
               Text(
                 validUntil,
@@ -513,8 +525,9 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
             ),
           ],
           Divider(height: 20, color: tm.borderSubtle),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          Wrap(
+            alignment: WrapAlignment.end,
+            runSpacing: AppSpacing.xs,
             children: [
               OutlinedButton.icon(
                 key: Key('edit_coupon_${coupon.couponId}'),

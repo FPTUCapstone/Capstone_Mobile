@@ -80,6 +80,21 @@ void main() {
       expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
     });
 
+    // Audit 2026-12-02 bug #12: the raw provider code (e.g. CustomInsight) was shown.
+    testWidgets('names the weather event in Vietnamese, like the web inbox', (
+      tester,
+    ) async {
+      repository.reviews = [review(id: 3, eventType: 'CustomInsight')];
+
+      await pump(tester);
+
+      expect(
+        find.textContaining('Cảnh báo thời tiết cực đoan'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('CustomInsight'), findsNothing);
+    });
+
     testWidgets('filters by status', (tester) async {
       repository.reviews = [
         review(id: 2, status: WeatherSafetyReviewStatus.escalated),

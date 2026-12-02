@@ -293,7 +293,7 @@ class _TravelerEmergencyPageState extends State<TravelerEmergencyPage>
               ),
               style: TextStyle(color: c.textPrimary, height: 1.4),
             ),
-            if (emergency.hasRefundRequest) ...[
+            if (emergency.canOpenRefundProgress) ...[
               const SizedBox(height: AppSpacing.sm),
               OutlinedButton.icon(
                 key: const Key('emergency-refund-progress'),

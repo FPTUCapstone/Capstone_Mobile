@@ -7,6 +7,7 @@ import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_state.dart';
+import 'package:trip_mate_mobile/features/auth/presentation/widgets/confirm_sign_out_dialog.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/traveler_profile_cubit.dart';
 import 'package:trip_mate_mobile/features/trip_history/resources/trip_history_en.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
@@ -224,7 +225,7 @@ class TravelerProfileView extends StatelessWidget {
           key: const Key('traveler-profile-sign-out-button'),
           onPressed: state.operation == AuthSessionOperation.signOut
               ? null
-              : () => _confirmSignOut(context, session),
+              : () => confirmSignOut(context, session),
           icon: const Icon(Icons.logout, size: 18, color: AppColors.error),
           label: const Text(
             'Đăng xuất',
@@ -246,32 +247,6 @@ class TravelerProfileView extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-
-  void _confirmSignOut(BuildContext context, AuthSessionCubit session) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Xác nhận đăng xuất'),
-        content: const Text(
-          'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản TripMate không?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              session.signOut();
-            },
-            child: const Text('Đăng xuất'),
-          ),
-        ],
-      ),
     );
   }
 }

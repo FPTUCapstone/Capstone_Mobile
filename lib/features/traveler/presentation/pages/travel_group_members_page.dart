@@ -906,7 +906,7 @@ final class _RenameTravelGroupDialogState
     if (trimmed.isEmpty ||
         trimmed.length > RenameTravelGroupUseCase.maxNameLength) {
       setState(() {
-        _error = 'Group name must be between 1 and 150 characters.';
+        _error = 'Tên nhóm cần có từ 1 đến 150 ký tự.';
       });
       return;
     }
@@ -932,7 +932,7 @@ final class _RenameTravelGroupDialogState
       canPop: !_submitting,
       child: AlertDialog(
         key: const Key('rename_travel_group_dialog'),
-        title: const Text('Rename travel group'),
+        title: const Text('Đổi tên nhóm'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -945,7 +945,7 @@ final class _RenameTravelGroupDialogState
                 maxLength: RenameTravelGroupUseCase.maxNameLength,
                 autofocus: true,
                 decoration: InputDecoration(
-                  labelText: 'Group name',
+                  labelText: 'Tên nhóm',
                   border: const OutlineInputBorder(),
                   errorText: _error,
                 ),
@@ -964,12 +964,12 @@ final class _RenameTravelGroupDialogState
           TextButton(
             key: const Key('rename_travel_group_cancel'),
             onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: const Text('Hủy'),
           ),
           FilledButton(
             key: const Key('rename_travel_group_save'),
             onPressed: _submitting ? null : _save,
-            child: const Text('Save'),
+            child: const Text('Lưu'),
           ),
         ],
       ),
