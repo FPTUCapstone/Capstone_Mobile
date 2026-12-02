@@ -2,6 +2,19 @@ import 'package:equatable/equatable.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_participant.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/participant_type.dart';
 
+enum BookingPaymentPlan {
+  full('Full'),
+  deposit('Deposit');
+
+  const BookingPaymentPlan(this.wireValue);
+  final String wireValue;
+
+  static BookingPaymentPlan parse(String? value) {
+    if (value?.toLowerCase() == 'deposit') return BookingPaymentPlan.deposit;
+    return BookingPaymentPlan.full;
+  }
+}
+
 /// One line of POST .../tour-bookings/quote's priceBreakdown. BR-63: the app never computes
 /// unitPrice or lineAmount itself — every value here is read verbatim from the response.
 final class QuotePriceLine extends Equatable {
@@ -35,7 +48,17 @@ final class BookingQuote extends Equatable {
     required this.totalAmount,
     required this.remainingSlots,
     this.appliedVoucherCode,
-  });
+    this.allowDeposit = false,
+    this.depositEligible = false,
+    this.depositIneligibleReason,
+    this.depositPercent,
+    this.balanceDueDaysBeforeDeparture,
+    this.balanceDueAtUtc,
+    this.selectedPaymentPlan = BookingPaymentPlan.full,
+    int? amountDueNow,
+    this.depositAmount,
+    this.balanceAmount = 0,
+  }) : amountDueNow = amountDueNow ?? totalAmount;
 
   final String tourId;
   final String tourScheduleId;
@@ -47,6 +70,16 @@ final class BookingQuote extends Equatable {
   final int totalAmount;
   final int remainingSlots;
   final String? appliedVoucherCode;
+  final bool allowDeposit;
+  final bool depositEligible;
+  final String? depositIneligibleReason;
+  final double? depositPercent;
+  final int? balanceDueDaysBeforeDeparture;
+  final DateTime? balanceDueAtUtc;
+  final BookingPaymentPlan selectedPaymentPlan;
+  final int amountDueNow;
+  final int? depositAmount;
+  final int balanceAmount;
 
   QuotePriceLine? lineFor(ParticipantType type) {
     for (final line in priceBreakdown) {
@@ -67,6 +100,16 @@ final class BookingQuote extends Equatable {
     totalAmount,
     remainingSlots,
     appliedVoucherCode,
+    allowDeposit,
+    depositEligible,
+    depositIneligibleReason,
+    depositPercent,
+    balanceDueDaysBeforeDeparture,
+    balanceDueAtUtc,
+    selectedPaymentPlan,
+    amountDueNow,
+    depositAmount,
+    balanceAmount,
   ];
 }
 
@@ -84,7 +127,13 @@ final class TourBooking extends Equatable {
     required this.totalAmount,
     required this.paymentExpiresAt,
     required this.createdAt,
-  });
+    this.paymentPlan = BookingPaymentPlan.full,
+    int? amountDueNow,
+    this.depositAmount,
+    this.balanceAmount = 0,
+    this.paidAmount = 0,
+    this.balanceDueAtUtc,
+  }) : amountDueNow = amountDueNow ?? totalAmount;
 
   final String bookingId;
   final String bookingCode;
@@ -96,6 +145,12 @@ final class TourBooking extends Equatable {
   final int totalAmount;
   final DateTime paymentExpiresAt;
   final DateTime createdAt;
+  final BookingPaymentPlan paymentPlan;
+  final int amountDueNow;
+  final int? depositAmount;
+  final int balanceAmount;
+  final int paidAmount;
+  final DateTime? balanceDueAtUtc;
 
   @override
   List<Object?> get props => [
@@ -109,5 +164,11 @@ final class TourBooking extends Equatable {
     totalAmount,
     paymentExpiresAt,
     createdAt,
+    paymentPlan,
+    amountDueNow,
+    depositAmount,
+    balanceAmount,
+    paidAmount,
+    balanceDueAtUtc,
   ];
 }

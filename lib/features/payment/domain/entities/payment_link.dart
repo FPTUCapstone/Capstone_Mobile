@@ -13,6 +13,8 @@ final class PaymentLink extends Equatable {
     this.qrCode,
     required this.expiresAt,
     required this.status,
+    this.installmentType,
+    this.balanceDueAtUtc,
   });
 
   final int paymentId;
@@ -24,6 +26,8 @@ final class PaymentLink extends Equatable {
   final String? qrCode;
   final DateTime expiresAt;
   final PaymentTransactionStatus status;
+  final String? installmentType;
+  final DateTime? balanceDueAtUtc;
 
   @override
   List<Object?> get props => [
@@ -36,6 +40,8 @@ final class PaymentLink extends Equatable {
     qrCode,
     expiresAt,
     status,
+    installmentType,
+    balanceDueAtUtc,
   ];
 }
 
@@ -81,6 +87,14 @@ final class BookingPaymentStatus extends Equatable {
     required this.paymentStatus,
     required this.paymentExpiresAt,
     this.activePayment,
+    this.paymentPlan,
+    this.installmentType,
+    this.depositAmount,
+    this.balanceAmount,
+    this.paidAmount,
+    this.remainingAmount,
+    this.balanceDueAtUtc,
+    this.canPayBalance = false,
   });
 
   final String bookingId;
@@ -89,12 +103,28 @@ final class BookingPaymentStatus extends Equatable {
   final String paymentStatus;
   final DateTime paymentExpiresAt;
   final ActivePaymentInfo? activePayment;
+  final String? paymentPlan;
+  final String? installmentType;
+  final int? depositAmount;
+  final int? balanceAmount;
+  final int? paidAmount;
+  final int? remainingAmount;
+  final DateTime? balanceDueAtUtc;
+  final bool canPayBalance;
 
-  bool get isPaid => bookingStatus == 'Confirmed' || paymentStatus == 'Paid';
+  bool get isDepositPaid =>
+      bookingStatus == 'DepositPaid' || paymentStatus == 'DepositPaid';
+  bool get isPaid =>
+      !isDepositPaid &&
+      (bookingStatus == 'Confirmed' || paymentStatus == 'Paid');
   bool get isExpired => bookingStatus == 'Expired';
   bool get isPending => bookingStatus == 'PendingPayment';
   bool get isCancelledTx =>
       activePayment?.status == PaymentTransactionStatus.cancelled;
+
+  bool get hasPendingBalanceCheckout =>
+      isDepositPaid &&
+      activePayment?.status == PaymentTransactionStatus.pending;
 
   @override
   List<Object?> get props => [
@@ -104,5 +134,13 @@ final class BookingPaymentStatus extends Equatable {
     paymentStatus,
     paymentExpiresAt,
     activePayment,
+    paymentPlan,
+    installmentType,
+    depositAmount,
+    balanceAmount,
+    paidAmount,
+    remainingAmount,
+    balanceDueAtUtc,
+    canPayBalance,
   ];
 }
