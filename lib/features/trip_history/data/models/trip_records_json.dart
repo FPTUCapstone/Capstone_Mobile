@@ -80,6 +80,13 @@ abstract final class TripRecordsJson {
         id: id,
       ),
       review: _review(source['review']),
+      paymentPlan: _optionalText(source['paymentPlan']),
+      paymentStatus: _optionalText(source['paymentStatus']),
+      depositAmount: _optionalMoney(source['depositAmount']),
+      balanceAmount: _optionalMoney(source['balanceAmount']),
+      paidAmount: _optionalMoney(source['paidAmount']),
+      remainingAmount: _optionalMoney(source['remainingAmount']),
+      balanceDueAtUtc: _optionalInstant(source['balanceDueAtUtc']),
     );
   }
 
@@ -112,6 +119,9 @@ abstract final class TripRecordsJson {
       canViewETicket: _bool(source['canViewETicket']),
       ticketId: ticketId == null ? null : _id(ticketId),
       canViewRefund: _bool(source['canViewRefund']),
+      canPayBalance: source['canPayBalance'] is bool
+          ? source['canPayBalance'] as bool
+          : false,
     );
   }
 
@@ -246,6 +256,9 @@ abstract final class TripRecordsJson {
     if (value is! num || value < 0 || !value.isFinite) _fail();
     return value.round();
   }
+
+  static int? _optionalMoney(Object? value) =>
+      value == null ? null : _money(value);
 
   static DateTime _instant(Object? value) =>
       DateTime.parse(_text(value)).toUtc();

@@ -42,6 +42,16 @@ abstract final class ErrorMapper {
           'Đơn đặt tour đã hết hạn thanh toán. Vui lòng đặt chuyến khởi hành mới.',
         );
       }
+      if (code == 'PAYMENT_BOOKING_CUTOFF_REACHED') {
+        return const ValidationFailure(
+          'Chuyến khởi hành đã qua hạn chốt thanh toán trước 72 giờ.',
+        );
+      }
+      if (code == 'PAYMENT_BALANCE_DEADLINE_PASSED') {
+        return const ValidationFailure(
+          'Đã quá hạn tất toán số dư cho đơn đặt cọc này.',
+        );
+      }
       if (code == 'PAYMENT_MOCK_DISABLED') {
         return const ValidationFailure(
           'Thanh toán mô phỏng không khả dụng trong môi trường này.',
@@ -141,6 +151,11 @@ abstract final class ErrorMapper {
           'Chuyến khởi hành này đã ngừng nhận đặt chỗ.',
         );
       }
+      if (operatorTourCode == 'tour_booking.booking_cutoff_reached') {
+        return const ConflictFailure(
+          'Chuyến khởi hành đã đóng đặt chỗ (trong vòng 72 giờ trước giờ khởi hành).',
+        );
+      }
       if (operatorTourCode == 'tour_booking.insufficient_capacity') {
         return const ConflictFailure(
           'Không đủ chỗ trống cho chuyến khởi hành này. Vui lòng giảm số lượng khách.',
@@ -200,6 +215,16 @@ abstract final class ErrorMapper {
       }
       if (errorCode == 'tour_booking.participants_required') {
         return const ConstraintFailure('Cần ít nhất một du khách.');
+      }
+      if (errorCode == 'tour_booking.booking_cutoff_reached') {
+        return const ConstraintFailure(
+          'Chuyến khởi hành đã đóng đặt chỗ (trong vòng 72 giờ trước giờ khởi hành).',
+        );
+      }
+      if (errorCode == 'tour_booking.deposit_not_eligible') {
+        return const ConstraintFailure(
+          'Chuyến khởi hành này không còn đủ điều kiện đặt cọc. Vui lòng chọn thanh toán toàn bộ.',
+        );
       }
       return const ConstraintFailure();
     }

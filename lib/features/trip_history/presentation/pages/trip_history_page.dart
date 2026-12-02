@@ -372,6 +372,16 @@ class _TripHistoryPageState extends State<TripHistoryPage>
                 onViewReview: (r) => _openReview(context, r),
                 onViewRefund: (r) => _openRefund(context, r),
                 onViewDetails: (r) => _showDetail(context, r),
+                onPayBalance: widget.isDemoMode
+                    ? null
+                    : (r) => context.push(
+                        AppRoutes.payment(
+                          '${r.id}',
+                          bookingCode: r.bookingCode,
+                          amount: r.remainingAmount ?? r.balanceAmount,
+                          currency: 'VND',
+                        ),
+                      ),
                 hasEmergencyNotice: hasNotice,
                 onViewEmergencyNotice: widget.isDemoMode
                     ? null
