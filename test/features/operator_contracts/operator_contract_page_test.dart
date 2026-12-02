@@ -125,4 +125,19 @@ void main() {
       expect(find.text('Cập nhật phiên đăng nhập'), findsNothing);
     },
   );
+  testWidgets('sign out from the contract page asks for confirmation first', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      OperatorContractDto.fromJson(contractPayload()).toDomain(),
+    );
+    final session = tester
+        .element(find.byType(OperatorContractPage))
+        .read<AuthSessionCubit>();
+    await tester.tap(find.byTooltip('Đăng xuất'));
+    await tester.pumpAndSettle();
+    expect(find.text('Xác nhận đăng xuất'), findsOneWidget);
+    expect(session.state.isAuthenticated, isTrue);
+  });
 }

@@ -41,15 +41,15 @@ final class TravelGroupMembersCubit extends Cubit<TravelGroupMembersState> {
         _removing ||
         isClosed ||
         state is! TravelGroupMembersSuccess) {
-      return 'Unable to rename right now.';
+      return 'Hiện chưa thể đổi tên nhóm.';
     }
     final current = (state as TravelGroupMembersSuccess).members;
     if (current.groupId != groupId) {
-      return 'This travel group is no longer active.';
+      return 'Nhóm du lịch này không còn hoạt động.';
     }
     final useCase = _renameUseCase;
     if (useCase == null) {
-      return 'Renaming is unavailable right now.';
+      return 'Hiện chưa thể đổi tên nhóm.';
     }
     _renaming = true;
     try {
@@ -64,29 +64,29 @@ final class TravelGroupMembersCubit extends Cubit<TravelGroupMembersState> {
       emit(
         TravelGroupMembersSuccess(
           updated,
-          renamedNotice: 'Group name updated to "${result.name}".',
+          renamedNotice: 'Đã đổi tên nhóm thành "${result.name}".',
         ),
       );
       return null;
     } on AuthenticationFailure {
       if (!isClosed) emit(const TravelGroupMembersAuthenticationRequired());
-      return 'Please sign in to continue.';
+      return 'Vui lòng đăng nhập để tiếp tục.';
     } on PermissionFailure {
       if (!isClosed) emit(const TravelGroupMembersPermissionDenied());
-      return 'Only the active Host can rename this travel group.';
+      return 'Chỉ trưởng nhóm đang hoạt động mới được đổi tên nhóm.';
     } on NotFoundFailure {
       if (!isClosed) emit(const TravelGroupMembersNotFound());
-      return 'This travel group could not be found.';
+      return 'Không tìm thấy nhóm du lịch này.';
     } on ValidationFailure catch (failure) {
       return failure.message;
     } on ConflictFailure {
-      return 'This travel group is closed or changed. Please refresh and try again.';
+      return 'Nhóm đã đóng hoặc đã thay đổi. Vui lòng tải lại rồi thử lại.';
     } on NetworkFailure {
-      return 'Connection lost. Please try again.';
+      return 'Mất kết nối. Vui lòng thử lại.';
     } on Failure {
-      return 'Unable to rename this travel group. Please try again.';
+      return 'Không thể đổi tên nhóm. Vui lòng thử lại.';
     } catch (_) {
-      return 'Unable to rename this travel group. Please try again.';
+      return 'Không thể đổi tên nhóm. Vui lòng thử lại.';
     } finally {
       _renaming = false;
     }

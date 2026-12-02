@@ -52,6 +52,12 @@ void main() {
       expect(find.text('Bị từ chối'), findsNothing);
       expect(find.text('Nộp lại hồ sơ'), findsNothing);
       expect(find.text('Operator workspace'), findsNothing);
+
+      // Audit 2026-12-02 bug #3 follow-up: onboarding sign-out confirms first.
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Đăng xuất'));
+      await tester.pumpAndSettle();
+      expect(find.text('Xác nhận đăng xuất'), findsOneWidget);
+      expect(session.state.isAuthenticated, isTrue);
     },
   );
 }

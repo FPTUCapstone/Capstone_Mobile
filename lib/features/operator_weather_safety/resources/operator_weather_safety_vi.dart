@@ -169,6 +169,29 @@ abstract final class OperatorWeatherSafetyStringsVi {
   static const evidenceSaved = 'Đã lưu bằng chứng.';
   static const evidenceWithdrawn = 'Đã rút lại bằng chứng.';
 
+  /// Same labels as the web inbox (`weatherLabels.ts`); an unknown code is shown as-is.
+  static String? eventTypeLabel(String? eventType) {
+    final trimmed = eventType?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return switch (trimmed) {
+      'StormWarning' => 'Cảnh báo bão',
+      'SevereTropicalStorm' => 'Bão nhiệt đới mạnh',
+      'TropicalStorm' => 'Bão nhiệt đới',
+      'TropicalDepression' => 'Áp thấp nhiệt đới',
+      'Typhoon' => 'Bão lớn',
+      'FlashFlood' => 'Lũ quét & sạt lở',
+      'FloodAlert' => 'Cảnh báo ngập lụt',
+      'Flood' => 'Ngập lụt',
+      'HeavyRain' => 'Mưa rất to',
+      'Rain' => 'Mưa lớn',
+      'HighWind' => 'Gió giật mạnh',
+      'StrongWind' => 'Gió mạnh',
+      'Thunderstorm' => 'Dông lốc',
+      'CustomInsight' => 'Cảnh báo thời tiết cực đoan',
+      _ => trimmed,
+    };
+  }
+
   static String? directiveLabel(String? directive) {
     final trimmed = directive?.trim();
     if (trimmed == null || trimmed.isEmpty) return null;

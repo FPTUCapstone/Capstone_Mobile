@@ -14,6 +14,7 @@ WeatherSafetyReview review({
       WeatherSafetyReviewStatus.pendingAcknowledgement,
   String scheduleStatus = 'Scheduled',
   String? immediateInstructions,
+  String eventType = 'Storm',
 }) => WeatherSafetyReview(
   id: id,
   tourScheduleId: 31,
@@ -26,7 +27,7 @@ WeatherSafetyReview review({
   urgentNoticeSentAtUtc: DateTime.utc(2026, 11, 9, 8),
   acknowledgementDeadlineUtc: DateTime.utc(2026, 11, 9, 9),
   isWithdrawn: false,
-  eventType: 'Storm',
+  eventType: eventType,
   severity: 'Severe',
   immediateInstructions: immediateInstructions,
 );
