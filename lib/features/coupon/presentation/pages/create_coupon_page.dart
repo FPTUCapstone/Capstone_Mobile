@@ -125,12 +125,17 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
   String? _positiveNumber(
     TextEditingController controller,
     String label, {
+    num? min,
     num? max,
   }) {
     final value = _number(controller);
     if (!_isSupportedMoney(controller) ||
         value == null ||
+        (min != null && value < min) ||
         (max != null && value > max)) {
+      if (min != null && max != null) {
+        return '$label phải nằm trong khoảng từ $min đến $max.';
+      }
       return max == null
           ? '$label phải lớn hơn 0.'
           : '$label phải nằm trong khoảng từ 1 đến $max.';
@@ -144,6 +149,20 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
     if (_endsAt.compareTo(_startsAt) <= 0 || !_endsAt.isAfter(DateTime.now())) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text(CouponVi.errorInvalidDateRange)),
+      );
+      return;
+    }
+    final usageLimit = _optionalLimit(_usageLimit);
+    final perUserLimit = _optionalLimit(_perUserLimit);
+    if (usageLimit != null &&
+        perUserLimit != null &&
+        perUserLimit > usageLimit) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Giới hạn mỗi khách không thể vượt quá tổng số lượt dùng.',
+          ),
+        ),
       );
       return;
     }
@@ -361,6 +380,9 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
                       validator: (_) => _positiveNumber(
                         _discount,
                         'Mức giảm',
+                        min: _discountType == CouponDiscountType.percentage
+                            ? 1
+                            : null,
                         max: _discountType == CouponDiscountType.percentage
                             ? 100
                             : null,
