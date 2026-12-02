@@ -10,6 +10,7 @@ import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/app/theme/app_typography.dart';
 import 'package:trip_mate_mobile/core/utils/calendar_date_format.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
+import 'package:trip_mate_mobile/features/auth/presentation/widgets/confirm_sign_out_dialog.dart';
 import 'package:trip_mate_mobile/features/operator_contracts/domain/entities/operator_contract.dart';
 import 'package:trip_mate_mobile/features/operator_contracts/presentation/cubit/operator_contract_cubit.dart';
 import 'package:trip_mate_mobile/features/operator_contracts/presentation/widgets/contract_pdf_view.dart';
@@ -173,7 +174,10 @@ class _OperatorContractPageState extends State<OperatorContractPage>
               tooltip: 'Đăng xuất',
               onPressed: state.busy
                   ? null
-                  : context.read<AuthSessionCubit>().signOut,
+                  : () => confirmSignOut(
+                      context,
+                      context.read<AuthSessionCubit>(),
+                    ),
               icon: const Icon(Icons.logout),
             ),
           ],

@@ -9,6 +9,7 @@ import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_state.dart';
+import 'package:trip_mate_mobile/features/auth/presentation/widgets/confirm_sign_out_dialog.dart';
 import 'package:trip_mate_mobile/features/tour_operator/domain/entities/operator_profile.dart';
 import 'package:trip_mate_mobile/features/tour_operator/presentation/cubit/operator_profile_cubit.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
@@ -496,7 +497,7 @@ class _OperatorProfileViewState extends State<OperatorProfileView> {
           key: const Key('operator-profile-sign-out-button'),
           onPressed: authState.operation == AuthSessionOperation.signOut
               ? null
-              : session.signOut,
+              : () => confirmSignOut(context, session),
           icon: const Icon(Icons.logout, size: 18, color: AppColors.error),
           label: const Text(
             'Đăng xuất đối tác',

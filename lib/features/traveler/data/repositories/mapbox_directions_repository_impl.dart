@@ -61,7 +61,8 @@ final class MapboxDirectionsRepositoryImpl
           'geometries': 'geojson',
           'overview': 'full',
           'steps': 'true',
-          'language': 'en',
+          // Turn instructions are shown to Vietnamese travelers, live and offline.
+          'language': 'vi',
           'access_token': _accessToken,
         },
         cancelToken: _cancelToken,

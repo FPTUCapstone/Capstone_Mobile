@@ -75,6 +75,14 @@ void main() {
       });
     }
 
+    test('reads whether the Tour Operator refunds directly', () async {
+      http.reply(200, stoppedStatusJson()..['directRefund'] = true);
+
+      final status = await repository.getStatus(42);
+
+      expect(status.directRefund, isTrue);
+    });
+
     test('an older Backend without the new fields still parses', () async {
       http.reply(
         200,

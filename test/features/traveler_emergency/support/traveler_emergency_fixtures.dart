@@ -27,6 +27,7 @@ extension TravelerEmergencyFixture on TravelerEmergencyStatus {
     String? immediateInstructions = 'Stay at the shelter.',
     DateTime? acknowledgedAtUtc,
     RefundHandling refundHandling = RefundHandling.unknown,
+    bool directRefund = false,
     int? tourId,
   }) => TravelerEmergencyStatus(
     bookingId: 42,
@@ -46,6 +47,7 @@ extension TravelerEmergencyFixture on TravelerEmergencyStatus {
     committedAtUtc: DateTime.utc(2026, 11, 10, 2),
     acknowledgedAtUtc: acknowledgedAtUtc,
     refundHandling: refundHandling,
+    directRefund: directRefund,
     tourId: tourId,
   );
 }

@@ -284,10 +284,16 @@ void main() {
     await tester.tap(signOutButton);
     await tester.pumpAndSettle();
 
+    // Audit 2026-12-02 bug #3: confirm first, like the Traveler profile.
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Xác nhận đăng xuất'), findsOneWidget);
+    expect(repository.logoutCalls, 0);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Đăng xuất'));
+    await tester.pumpAndSettle();
+
     expect(repository.logoutCalls, 1);
     expect(cubit.state.status, AuthSessionStatus.unauthenticated);
-    // The existing one-tap UX stays unchanged: no confirmation step.
-    expect(find.byType(AlertDialog), findsNothing);
   });
 
   testWidgets('operator Profile tab still offers the change-password entry', (
@@ -337,6 +343,8 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     await tester.tap(signOutButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Đăng xuất'));
     await tester.pump();
 
     // Busy state is derived from the approved Cubit marker, not a page flag.
