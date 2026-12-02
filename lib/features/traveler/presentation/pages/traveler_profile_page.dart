@@ -265,11 +265,13 @@ class _TravelerProfilePageState extends State<TravelerProfilePage> {
                                 color: c.textMuted,
                               ),
                               onTap: () async {
-                                final now = DateTime.now();
+                                final nowVn = DateTime.now()
+                                    .toUtc()
+                                    .add(const Duration(hours: 7));
                                 final limit = DateTime(
-                                  now.year - 16,
-                                  now.month,
-                                  now.day,
+                                  nowVn.year - 16,
+                                  nowVn.month,
+                                  nowVn.day,
                                 );
                                 final parsed = selectedBirth;
                                 final selected = await showDatePicker(

@@ -297,6 +297,58 @@ void main() {
       isEmpty,
     );
   });
+
+  testWidgets(
+    'rejects percentage discount below 1 and per-customer limit exceeding total',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(page(_CouponRepository()));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Code'),
+        'TRIP10',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Discount (%)'),
+        '0.5',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Maximum discount (VND)'),
+        '100000',
+      );
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.tap(find.widgetWithText(FilledButton, 'Create coupon'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Discount must be between 1 and 100.'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Discount (%)'),
+        '10',
+      );
+      await tester.tap(find.text('Optional usage limits'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Total redemptions'),
+        '5',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Per customer'),
+        '10',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Create coupon'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Per-customer limit cannot exceed total redemptions.'),
+        findsOneWidget,
+      );
+    },
+  );
 }
 
 final class _CouponRepository implements CouponRepository {
