@@ -154,6 +154,7 @@ void main() {
         'sort': 'rating',
         'page': 2,
         'pageSize': 20,
+        'bookableOnly': true,
       });
     });
 

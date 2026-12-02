@@ -39,7 +39,7 @@ final class TourSearchQuery extends Equatable {
 
   Map<String, Object> toPublicQueryParameters() {
     final parameters = toV2QueryParameters()..remove('mode');
-    return parameters;
+    return {...parameters, 'bookableOnly': true};
   }
 
   Map<String, Object> toV2QueryParameters() {
