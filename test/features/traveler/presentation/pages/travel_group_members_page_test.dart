@@ -588,16 +588,18 @@ void main() {
 
       await tester.tap(find.byKey(const Key('rename_travel_group_button')));
       await tester.pumpAndSettle();
+      // Audit 2026-12-02 bug #8: the dialog was English on the Vietnamese UC-20 screen.
+      expect(find.text('Đổi tên nhóm'), findsOneWidget);
+      expect(find.text('Lưu'), findsOneWidget);
+      expect(find.text('Hủy'), findsOneWidget);
+      expect(find.text('Rename travel group'), findsNothing);
       await tester.enterText(
         find.byKey(const Key('rename_travel_group_input')),
         '   ',
       );
       await tester.tap(find.byKey(const Key('rename_travel_group_save')));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Group name must be between 1 and 150 characters.'),
-        findsOneWidget,
-      );
+      expect(find.text('Tên nhóm cần có từ 1 đến 150 ký tự.'), findsOneWidget);
 
       await tester.enterText(
         find.byKey(const Key('rename_travel_group_input')),

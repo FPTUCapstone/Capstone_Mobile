@@ -191,7 +191,7 @@ class _OperatorSafetyReviewDetailPageState
               icon: Icons.thunderstorm_outlined,
               title: _Strings.sectionWeather,
               rows: {
-                _Strings.eventType: review.eventType,
+                _Strings.eventType: _Strings.eventTypeLabel(review.eventType),
                 _Strings.severity: severityLabel(review.severity),
                 _Strings.description: review.description,
                 _Strings.authority: review.originalAuthority,

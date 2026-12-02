@@ -26,6 +26,7 @@ abstract final class TravelerEmergencyStatusModel {
       // Added later by the Backend: an older one omits both, which must not
       // hide the safety content.
       refundHandling: RefundHandling.fromWire(raw['refundHandling']),
+      directRefund: raw['directRefund'] == true,
       tourId: _optionalId(raw['tourId']),
     );
   }
