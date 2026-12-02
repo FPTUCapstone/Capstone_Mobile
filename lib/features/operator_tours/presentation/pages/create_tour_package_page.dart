@@ -500,6 +500,8 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.sm,
               children: [
                 Text(MaterialLocalizations.of(context).formatMediumDate(date)),
                 TextField(
@@ -542,36 +544,26 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                   controller: meeting,
                   decoration: const InputDecoration(labelText: 'Điểm đón'),
                 ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: meetingLat,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                          signed: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Vĩ độ (tùy chọn)',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: TextField(
-                        controller: meetingLng,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                          signed: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Kinh độ (tùy chọn)',
-                        ),
-                      ),
-                    ),
-                  ],
+                TextField(
+                  controller: meetingLat,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Vĩ độ (tùy chọn)',
+                  ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
+                TextField(
+                  controller: meetingLng,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Kinh độ (tùy chọn)',
+                  ),
+                ),
                 Row(
                   children: [
                     Expanded(
