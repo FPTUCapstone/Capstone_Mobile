@@ -31,12 +31,7 @@ Future<AppInitializationStatus> bootstrap({
   var isGoogleSignInAvailable = false;
   String? googleSignInError;
   try {
-    // Android needs the Web client ID (client_type 3 in google-services.json)
-    // as serverClientId, otherwise authenticate() returns no idToken.
-    await GoogleSignIn.instance.initialize(
-      serverClientId:
-          '105500206516-7vsqkiqpm1sfllf8i48sq8jv3kpvd3si.apps.googleusercontent.com',
-    );
+    await GoogleSignIn.instance.initialize();
     isGoogleSignInAvailable = true;
   } catch (e) {
     googleSignInError = 'GoogleSignIn unavailable: ${e.runtimeType}';
