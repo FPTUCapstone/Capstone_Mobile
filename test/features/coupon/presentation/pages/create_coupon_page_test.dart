@@ -309,42 +309,49 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Code'),
+        find.widgetWithText(TextFormField, 'Mã ưu đãi'),
         'TRIP10',
       );
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Discount (%)'),
+        find.byKey(const Key('create_coupon_name_field')),
+        'Ưu đãi mùa hè',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Mức giảm (%)'),
         '0.5',
       );
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Maximum discount (VND)'),
+        find.widgetWithText(TextFormField, 'Mức giảm tối đa (VND)'),
         '100000',
       );
       await tester.tap(find.byType(CheckboxListTile));
-      await tester.tap(find.widgetWithText(FilledButton, 'Create coupon'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Discount must be between 1 and 100.'), findsOneWidget);
-
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Discount (%)'),
-        '10',
-      );
-      await tester.tap(find.text('Optional usage limits'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Total redemptions'),
-        '5',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Per customer'),
-        '10',
-      );
-      await tester.tap(find.widgetWithText(FilledButton, 'Create coupon'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã giảm giá'));
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Per-customer limit cannot exceed total redemptions.'),
+        find.text('Mức giảm phải nằm trong khoảng từ 1 đến 100.'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Mức giảm (%)'),
+        '10',
+      );
+      await tester.tap(find.text('Giới hạn lượt sử dụng (tùy chọn)'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Tổng số lượt dùng'),
+        '5',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Giới hạn mỗi khách'),
+        '10',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã giảm giá'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Giới hạn mỗi khách không thể vượt quá tổng số lượt dùng.'),
         findsOneWidget,
       );
     },

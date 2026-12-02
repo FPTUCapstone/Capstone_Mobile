@@ -265,9 +265,9 @@ class _TravelerProfilePageState extends State<TravelerProfilePage> {
                                 color: c.textMuted,
                               ),
                               onTap: () async {
-                                final nowVn = DateTime.now()
-                                    .toUtc()
-                                    .add(const Duration(hours: 7));
+                                final nowVn = DateTime.now().toUtc().add(
+                                  const Duration(hours: 7),
+                                );
                                 final limit = DateTime(
                                   nowVn.year - 16,
                                   nowVn.month,
