@@ -233,8 +233,9 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
         if ((state.status == CreateCouponStatus.tourLoadFailure ||
                 state.status == CreateCouponStatus.submissionFailure) &&
             state.failure != null) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(state.failure!.message)));
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(state.failure!.message)));
         }
         if (state.status == CreateCouponStatus.success &&
             state.createdCode != null) {
@@ -289,8 +290,9 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
                 children: [
                   Text(
                     'Tạo ưu đãi rõ ràng cho các tour đã được duyệt của bạn.',
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: c.textSecondary),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(color: c.textSecondary),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   _section(context, 'Mã giảm giá', Icons.local_offer_outlined, [
@@ -306,8 +308,9 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
                             ),
                             validator: (value) =>
                                 value == null ||
-                                    !RegExp(r'^[A-Za-z0-9-]{3,30}$')
-                                        .hasMatch(value.trim())
+                                    !RegExp(
+                                      r'^[A-Za-z0-9-]{3,30}$',
+                                    ).hasMatch(value.trim())
                                 ? 'Dùng 3–30 chữ cái, chữ số hoặc dấu gạch ngang.'
                                 : null,
                             onChanged: (_) => setState(() {}),
