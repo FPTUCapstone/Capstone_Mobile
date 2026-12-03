@@ -190,11 +190,13 @@ class CheckInResultBanner extends StatelessWidget {
                       color: Color(0xFFB91C1C),
                     ),
                   ),
-                  ..._failureFields(
-                    fail,
-                    ticketStatus: 'Không xác định',
-                    result: uncertain ? 'Chưa xác nhận' : 'Từ chối',
-                  ),
+                  ...uncertain
+                      ? _uncertainFailureHint()
+                      : _failureFields(
+                          fail,
+                          ticketStatus: 'Không xác định',
+                          result: 'Từ chối',
+                        ),
                 ],
               ),
             ),
@@ -205,6 +207,15 @@ class CheckInResultBanner extends StatelessWidget {
 
     return const SizedBox.shrink();
   }
+
+  List<Widget> _uncertainFailureHint() => const [
+    Text(
+      'Không thể xác định trạng thái vé do sự cố hệ thống/kết nối. Vui lòng '
+      'thử quét lại; nếu vé đã được dùng trước đó, lần quét tiếp theo sẽ báo '
+      '"đã sử dụng".',
+      style: TextStyle(fontSize: 12, color: Color(0xFFB91C1C)),
+    ),
+  ];
 
   List<Widget> _failureFields(
     CheckInFailure failure, {
