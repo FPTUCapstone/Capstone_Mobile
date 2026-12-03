@@ -155,6 +155,7 @@ enum NavigationFailureReason {
   activeSessionExists,
   outsideTripWindow,
   itineraryNotActive,
+  tripAlreadyFinished,
   noNavigableItems,
   itineraryScheduleIncomplete,
   sessionCompleted,

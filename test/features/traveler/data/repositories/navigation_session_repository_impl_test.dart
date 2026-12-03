@@ -151,6 +151,11 @@ void main() {
           NavigationFailureReason.outsideTripWindow,
         ),
         (
+          'navigation.trip_already_finished',
+          409,
+          NavigationFailureReason.tripAlreadyFinished,
+        ),
+        (
           'navigation.itinerary_not_active',
           409,
           NavigationFailureReason.itineraryNotActive,

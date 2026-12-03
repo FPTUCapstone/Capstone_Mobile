@@ -283,6 +283,7 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
     NavigationFailureReason.sessionInterrupted,
     NavigationFailureReason.outsideTripWindow,
     NavigationFailureReason.itineraryNotActive,
+    NavigationFailureReason.tripAlreadyFinished,
     NavigationFailureReason.noNavigableItems,
     NavigationFailureReason.itineraryScheduleIncomplete,
     NavigationFailureReason.accessDenied,
