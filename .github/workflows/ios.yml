@@ -5,13 +5,34 @@ name: iOS build
 on:
   workflow_dispatch:
   push:
-    branches: [ci/ios-build]
+    # feature/ios-offline-parity is temporary: remove before opening its PR.
+    branches: [ci/ios-build, feature/ios-offline-parity]
 
 permissions:
   contents: read
 
 jobs:
+  core-tests:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Test the Swift core on an iOS simulator
+        working-directory: packages/tripmate_native/core_tests
+        run: |
+          mkdir -p Sources
+          cp -R ../ios/tripmate_native/Sources/tripmate_native/Core Sources/TripMateOfflineCore
+          UDID=$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid // empty')
+          if [ -z "$UDID" ]; then
+            echo "No available iPhone simulator."
+            exit 1
+          fi
+          xcodebuild test -scheme TripMateOfflineCore -destination "id=$UDID" CODE_SIGNING_ALLOWED=NO
+
   build-ipa:
+    needs: core-tests
     runs-on: macos-latest
     timeout-minutes: 60
     steps:

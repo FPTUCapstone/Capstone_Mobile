@@ -60,3 +60,7 @@ app.*.map.json
 mapbox.local.json
 
 /config/mapbox.local.json
+
+# CI copies the Swift Core sources here to test them without Flutter
+/packages/tripmate_native/core_tests/Sources/
+/packages/tripmate_native/core_tests/.build/
