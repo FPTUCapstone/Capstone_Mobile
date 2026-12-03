@@ -4,7 +4,6 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get_it/get_it.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -15,6 +14,7 @@ import 'package:trip_mate_mobile/core/network/dio_client.dart';
 import 'package:trip_mate_mobile/core/network/network_info.dart';
 import 'package:trip_mate_mobile/core/network/session_coordinator.dart';
 import 'package:trip_mate_mobile/core/platform/device_window.dart';
+import 'package:trip_mate_mobile/core/platform/offline_map_support.dart';
 import 'package:trip_mate_mobile/core/push/dio_push_device_repository.dart';
 import 'package:trip_mate_mobile/core/push/push_device_coordinator.dart';
 import 'package:trip_mate_mobile/core/push/push_device_repository.dart';
@@ -344,10 +344,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
         ownerId: identity.currentOwnerId,
         onlineOwnerId: identity.currentOnlineOwnerId,
         sessionKey: identity.currentSessionKey,
-        isMapConfigured: () =>
-            !kIsWeb &&
-            defaultTargetPlatform == TargetPlatform.android &&
-            serviceLocator<AppConfig>().mapboxAccessToken != null,
+        isMapConfigured: () => isOfflineMapConfigured(
+          token: serviceLocator<AppConfig>().mapboxAccessToken,
+        ),
       );
     })
     ..registerLazySingleton<Connectivity>(Connectivity.new)
