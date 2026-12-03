@@ -77,26 +77,25 @@ void main() {
     },
   );
 
-  testWidgets(
-    'network failure reports uncertainty rather than invalid ticket',
-    (tester) async {
-      await _pump(
-        tester,
-        const CheckInResultBanner(
-          failure: CheckInFailure(kind: CheckInFailureKind.network),
-        ),
-      );
-      expect(find.text('Mã đơn đặt tour: Không có thông tin'), findsOneWidget);
-      expect(find.text('Tên hành khách: Không có thông tin'), findsOneWidget);
-      expect(
-        find.text('Số lượng hành khách: Không có thông tin'),
-        findsOneWidget,
-      );
-      expect(find.text('Trạng thái vé: Không xác định'), findsOneWidget);
-      expect(find.text('Kết quả điểm danh: Chưa xác nhận'), findsOneWidget);
-      expect(find.textContaining('từ chối'), findsNothing);
-    },
-  );
+  testWidgets('network failure reports uncertainty rather than invalid ticket, '
+      'without inventing unresolved ticket fields', (tester) async {
+    await _pump(
+      tester,
+      const CheckInResultBanner(
+        failure: CheckInFailure(kind: CheckInFailureKind.network),
+      ),
+    );
+    // The server never read the ticket/booking for this failure (see
+    // CheckInTravelerCommandHandler's durable-admission gate), so these
+    // fields were never resolved — they must not be rendered as if the
+    // server looked and found nothing.
+    expect(find.textContaining('Mã đơn đặt tour'), findsNothing);
+    expect(find.textContaining('Tên hành khách'), findsNothing);
+    expect(find.textContaining('Số lượng hành khách'), findsNothing);
+    expect(find.textContaining('Trạng thái vé'), findsNothing);
+    expect(find.text('Chưa thể xác nhận điểm danh'), findsOneWidget);
+    expect(find.textContaining('từ chối'), findsNothing);
+  });
 
   testWidgets('cancelled booking does not invent a ticket state', (
     tester,
