@@ -326,6 +326,13 @@ class TripMapState extends State<TripMap> {
   Widget build(BuildContext context) {
     return MapWidget(
       key: widget.mapWidgetKey,
+      // Android: the default hybrid-composition SurfaceView ignores Flutter
+      // clips, so a map inside a scroll view painted over the app bar. A
+      // TextureView under TLHC is composited by Flutter and clipped.
+      textureView: true,
+      // The only switch to TLHC; re-check on Mapbox SDK upgrades.
+      // ignore: experimental_member_use
+      androidHostingMode: AndroidPlatformViewHostingMode.TLHC_HC,
       styleUri: widget.styleUri ?? MapboxStyles.STANDARD,
       viewport: _initialViewport,
       viewportController: _viewportController,
