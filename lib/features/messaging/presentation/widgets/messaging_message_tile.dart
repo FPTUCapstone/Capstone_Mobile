@@ -17,6 +17,10 @@ class MessagingMessageTile extends StatelessWidget {
     this.onOpenQr,
     this.onEdit,
     this.onVoters,
+    this.showReadReceiptAvatar = false,
+    this.otherAvatarUrl,
+    this.searchQuery = '',
+    this.isActiveSearchMatch = false,
   });
 
   final ChatMessage message;
@@ -28,6 +32,10 @@ class MessagingMessageTile extends StatelessWidget {
   final void Function(ChatMessage message)? onOpenQr;
   final void Function(ChatMessage message)? onEdit;
   final void Function(ChatMessage message)? onVoters;
+  final bool showReadReceiptAvatar;
+  final String? otherAvatarUrl;
+  final String searchQuery;
+  final bool isActiveSearchMatch;
 
   bool get _isMine => message.senderUserId == userId;
 
@@ -39,63 +47,107 @@ class MessagingMessageTile extends StatelessWidget {
         : CrossAxisAlignment.start;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Column(
-        crossAxisAlignment: align,
-        children: [
-          if (!_isMine || isStructured || thread.kind != ChatKind.direct)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4, left: 4, right: 4),
-              child: Text(
-                _senderHeader(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: AppColors.muted,
-                  fontWeight: FontWeight.w600,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: align,
+          children: [
+            if (!_isMine || isStructured || thread.kind != ChatKind.direct)
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: 4,
+                  left: _isMine ? 0 : 4,
+                  right: _isMine ? 4 : 0,
+                ),
+                child: Text(
+                  _senderHeader(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: AppColors.muted,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: isStructured
+                    ? 520
+                    : MediaQuery.sizeOf(context).width * 0.75,
+              ),
+              child: switch (message.type) {
+                ChatMessageType.text => _buildTextCard(context),
+                ChatMessageType.poll => _buildPollCard(context),
+                ChatMessageType.broadcast => _buildBroadcastCard(context),
+                ChatMessageType.rollCall => _buildRollCallCard(context),
+                ChatMessageType.splitBill => _buildSplitBillCard(context),
+              },
             ),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: isStructured
-                  ? 520
-                  : MediaQuery.sizeOf(context).width * 0.78,
-            ),
-            child: switch (message.type) {
-              ChatMessageType.text => _buildTextCard(context),
-              ChatMessageType.poll => _buildPollCard(context),
-              ChatMessageType.broadcast => _buildBroadcastCard(context),
-              ChatMessageType.rollCall => _buildRollCallCard(context),
-              ChatMessageType.splitBill => _buildSplitBillCard(context),
-            },
-          ),
-          if (isStructured)
-            Wrap(
-              spacing: 8,
-              children: [
-                if (message.type == ChatMessageType.poll && onVoters != null)
-                  TextButton(
-                    onPressed: () => onVoters!(message),
-                    child: const Text('Xem người bình chọn'),
-                  ),
-                if (_isMine &&
-                    message.metadata != null &&
-                    !thread.isReadOnly &&
-                    onEdit != null &&
-                    [
-                      ChatMessageType.poll,
-                      ChatMessageType.broadcast,
-                      ChatMessageType.splitBill,
-                    ].contains(message.type))
-                  TextButton(
-                    onPressed: busy ? null : () => onEdit!(message),
-                    child: const Text('Chỉnh sửa'),
-                  ),
-              ],
-            ),
-        ],
+            if (isStructured)
+              Wrap(
+                spacing: 8,
+                children: [
+                  if (message.type == ChatMessageType.poll && onVoters != null)
+                    TextButton(
+                      onPressed: () => onVoters!(message),
+                      child: const Text('Xem người bình chọn'),
+                    ),
+                  if (_isMine &&
+                      message.metadata != null &&
+                      !thread.isReadOnly &&
+                      onEdit != null &&
+                      [
+                        ChatMessageType.poll,
+                        ChatMessageType.broadcast,
+                        ChatMessageType.splitBill,
+                      ].contains(message.type))
+                    TextButton(
+                      onPressed: busy ? null : () => onEdit!(message),
+                      child: const Text('Chỉnh sửa'),
+                    ),
+                ],
+              ),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _buildHighlightedText(BuildContext context, String text, Color fg) {
+    final q = searchQuery.toLowerCase();
+    final lower = text.toLowerCase();
+    final base =
+        Theme.of(context).textTheme.bodyMedium?.copyWith(color: fg) ??
+        TextStyle(color: fg);
+    final spans = <TextSpan>[];
+    int start = 0;
+    while (start < text.length) {
+      final idx = lower.indexOf(q, start);
+      if (idx < 0) {
+        spans.add(TextSpan(text: text.substring(start)));
+        break;
+      }
+      if (idx > start) spans.add(TextSpan(text: text.substring(start, idx)));
+      spans.add(
+        TextSpan(
+          text: text.substring(idx, idx + q.length),
+          style: TextStyle(
+            backgroundColor: isActiveSearchMatch
+                ? const Color(0xFFFF6D00)
+                : const Color(0xFFFFE082),
+            color: Colors.black,
+            fontWeight: isActiveSearchMatch
+                ? FontWeight.bold
+                : FontWeight.normal,
+          ),
+        ),
+      );
+      start = idx + q.length;
+    }
+    return RichText(
+      text: TextSpan(style: base, children: spans),
+      softWrap: true,
     );
   }
 
@@ -134,57 +186,41 @@ class MessagingMessageTile extends StatelessWidget {
     }
     final bg = _isMine ? AppColors.primary : AppColors.cardBackground;
     final fg = _isMine ? Colors.white : AppColors.ink;
-    final metaColor = _isMine ? Colors.white70 : AppColors.muted;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.only(
-          topLeft: const Radius.circular(16),
-          topRight: const Radius.circular(16),
-          bottomLeft: Radius.circular(_isMine ? 16 : 4),
-          bottomRight: Radius.circular(_isMine ? 4 : 16),
-        ),
-        border: _isMine ? null : Border.all(color: AppColors.line),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              message.content,
-              softWrap: true,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: fg),
+    return Column(
+      crossAxisAlignment: _isMine
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(16),
+              topRight: const Radius.circular(16),
+              bottomLeft: Radius.circular(_isMine ? 16 : 4),
+              bottomRight: Radius.circular(_isMine ? 4 : 16),
             ),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _formatTime(message.createdAtUtc),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelSmall?.copyWith(color: metaColor),
-                ),
-                if (thread.kind == ChatKind.direct &&
-                    _isMine &&
-                    message.isReadByOther == true) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    'Đã xem',
+            border: _isMine ? null : Border.all(color: AppColors.line),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: searchQuery.isEmpty
+                ? Text(
+                    message.content,
+                    softWrap: true,
                     style: Theme.of(
                       context,
-                    ).textTheme.labelSmall?.copyWith(color: metaColor),
-                  ),
-                ],
-              ],
-            ),
-          ],
+                    ).textTheme.bodyMedium?.copyWith(color: fg),
+                  )
+                : _buildHighlightedText(context, message.content, fg),
+          ),
         ),
-      ),
+        if (showReadReceiptAvatar) ...[
+          const SizedBox(height: 2),
+          _ReadReceiptAvatar(avatarUrl: otherAvatarUrl),
+        ],
+      ],
     );
   }
 
@@ -542,4 +578,28 @@ String _formatTime(DateTime utc) {
   final hh = local.hour.toString().padLeft(2, '0');
   final mm = local.minute.toString().padLeft(2, '0');
   return '$hh:$mm';
+}
+
+class _ReadReceiptAvatar extends StatelessWidget {
+  const _ReadReceiptAvatar({this.avatarUrl});
+  final String? avatarUrl;
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Đã xem',
+      child: CircleAvatar(
+        radius: 9,
+        backgroundColor: AppColors.primarySoft,
+        backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl!) : null,
+        onBackgroundImageError: avatarUrl != null ? (_, _) {} : null,
+        child: avatarUrl == null
+            ? const Icon(
+                Icons.person_outline,
+                size: 11,
+                color: AppColors.primary,
+              )
+            : null,
+      ),
+    );
+  }
 }

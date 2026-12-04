@@ -104,7 +104,8 @@ void main() {
   test(
     'token rotation registers and logout removes the same installation',
     () async {
-      final repository = _FakeRepository();
+      final removal = Completer<void>();
+      final repository = _FakeRepository()..removalStarted = removal;
       final messaging = _FakeMessaging(token: 'first-token');
       final coordinator = PushDeviceCoordinator(
         repository: repository,
@@ -118,10 +119,10 @@ void main() {
       await coordinator.onBeforeLogout();
 
       expect(repository.registrations.last.token, 'rotated-token');
-      expect(
-        repository.removals.single,
+      await removal.future.timeout(const Duration(seconds: 5));
+      expect(repository.removals, [
         repository.registrations.first.installationId,
-      );
+      ]);
       await coordinator.close();
     },
   );
@@ -190,6 +191,7 @@ final class _FakeRepository implements PushDeviceRepository {
   final registrations = <_Registration>[];
   final removals = <String>[];
   Completer<void>? firstRegistration;
+  Completer<void>? removalStarted;
 
   @override
   Future<void> register({
@@ -203,6 +205,10 @@ final class _FakeRepository implements PushDeviceRepository {
   @override
   Future<void> remove(String installationId) async {
     removals.add(installationId);
+    final started = removalStarted;
+    if (started != null && !started.isCompleted) {
+      started.complete();
+    }
   }
 }
 

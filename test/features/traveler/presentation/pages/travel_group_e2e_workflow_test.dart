@@ -6,6 +6,8 @@ import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/messenger_cubit.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/pages/messenger_page.dart';
 
+const _hostPhone = '0900000041';
+
 void main() {
   Widget buildWorkflowPage({
     required _WorkflowRepository repo,
@@ -81,9 +83,9 @@ void main() {
 
       await tester.enterText(
         find.byKey(const Key('dm_user_search_input')),
-        'Host QA',
+        _hostPhone,
       );
-      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.widgetWithText(FilledButton, 'Tìm'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('dm_user_41')));
@@ -312,9 +314,9 @@ class _WorkflowRepository implements MessagingRepository {
   Future<void> markRead(ChatThreadRef thread, int throughMessageId) async {}
 
   @override
-  Future<List<ChatUser>> searchUsers(String query) async => const [
-    ChatUser(userId: 41, displayName: 'Host QA'),
-  ];
+  Future<List<ChatUser>> searchUsers(String query) async => query == _hostPhone
+      ? const [ChatUser(userId: 41, displayName: 'Host QA')]
+      : const [];
 
   @override
   Future<ChatThread> startDirect(int otherUserId) async => const ChatThread(
