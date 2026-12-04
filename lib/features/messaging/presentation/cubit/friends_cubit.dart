@@ -110,16 +110,17 @@ final class FriendsCubit extends Cubit<FriendsState> {
   Future<void> search(String query) async {
     if (!_alive) return;
     final epoch = ++_searchEpoch;
-    final text = query.trim();
+    final text = query.trim().replaceAll(RegExp(r'\s'), '');
+    final validPhone = RegExp(r'^\d{10,11}$').hasMatch(text);
     emit(
       state.copyWith(
         query: text,
-        searching: text.length >= 2,
+        searching: validPhone,
         results: [],
         clearSearchError: true,
       ),
     );
-    if (text.length < 2) return;
+    if (!validPhone) return;
     try {
       final rows = await _messaging.searchUsers(text);
       if (_alive && epoch == _searchEpoch) {

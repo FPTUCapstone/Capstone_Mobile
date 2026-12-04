@@ -148,16 +148,31 @@ class _FriendsPanelState extends State<FriendsPanel> {
                       ),
                       if (_tab == _FriendsTab.discover)
                         Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: TextField(
-                            key: const Key('friend_search'),
-                            controller: _searchController,
-                            decoration: const InputDecoration(
-                              prefixIcon: Icon(Icons.search),
-                              hintText: 'Tìm theo tên (ít nhất 2 ký tự)',
-                              border: OutlineInputBorder(),
-                            ),
-                            onChanged: cubit.search,
+                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('friend_search'),
+                                  controller: _searchController,
+                                  keyboardType: TextInputType.phone,
+                                  decoration: const InputDecoration(
+                                    prefixIcon: Icon(Icons.phone_outlined),
+                                    hintText: 'Nhập số điện thoại…',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  onSubmitted: (_) =>
+                                      cubit.search(_searchController.text),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton(
+                                onPressed: state.searching
+                                    ? null
+                                    : () => cubit.search(_searchController.text),
+                                child: const Text('Tìm'),
+                              ),
+                            ],
                           ),
                         ),
                       if (state.error != null || state.actionError != null)
@@ -211,9 +226,9 @@ class _FriendsPanelState extends State<FriendsPanel> {
                             _FriendsTab.incoming => 'Chưa có lời mời kết bạn.',
                             _FriendsTab.outgoing => 'Chưa có lời mời đã gửi.',
                             _FriendsTab.discover =>
-                              state.query.length < 2
-                                  ? 'Tìm người dùng theo tên để kết bạn hoặc nhắn tin.'
-                                  : 'Không tìm thấy người dùng phù hợp.',
+                              !RegExp(r'^\d{10,11}$').hasMatch(state.query)
+                                  ? 'Nhập số điện thoại 10–11 chữ số để tìm bạn.'
+                                  : 'Không tìm thấy người dùng với số điện thoại này.',
                           }, style: Theme.of(context).textTheme.bodyMedium),
                         ),
                       for (final user in users)

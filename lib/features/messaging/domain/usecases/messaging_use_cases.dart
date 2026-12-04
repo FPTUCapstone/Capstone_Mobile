@@ -25,16 +25,11 @@ class MessagingUseCases {
   }
 
   Future<List<ChatUser>> searchUsers(String query) async {
-    final name = query.trim();
-    if (name.length < 2) return const [];
-    if (name.length > 100 ||
-        name.contains('@') ||
-        RegExp(r'^\+?[\d\s().-]{7,}$').hasMatch(name)) {
-      throw const ValidationFailure(
-        'Tìm kiếm theo tên hiển thị từ 2 đến 100 ký tự.',
-      );
+    final phone = query.trim().replaceAll(RegExp(r'\s'), '');
+    if (!RegExp(r'^\d{10,11}$').hasMatch(phone)) {
+      throw const ValidationFailure('Nhập đúng số điện thoại 10–11 chữ số.');
     }
-    return repository.searchUsers(name);
+    return repository.searchUsers(phone);
   }
 
   Future<ChatThread> startDirect({
