@@ -145,6 +145,8 @@ class _MessengerPageState extends State<MessengerPage>
   String _messageQuery = '';
   bool _showMessageSearch = false;
   late bool _showThreadOnlyOnMobile = widget.initialGroupId != null;
+  int _currentSearchMatch = 0;
+  final Map<int, GlobalKey> _msgKeys = {};
 
   MessengerCubit get _cubit => context.read<MessengerCubit>();
 
@@ -187,10 +189,45 @@ class _MessengerPageState extends State<MessengerPage>
     }).toList();
   }
 
-  List<ChatMessage> _filteredMessages(List<ChatMessage> all) {
+  List<ChatMessage> _filteredMessages(List<ChatMessage> all) => all;
+
+  List<int> _computeMatchIndices(List<ChatMessage> messages) {
     final q = _messageQuery.trim().toLowerCase();
-    if (q.isEmpty) return all;
-    return all.where((m) => m.content.toLowerCase().contains(q)).toList();
+    if (q.isEmpty) return const [];
+    return [
+      for (int i = 0; i < messages.length; i++)
+        if (messages[i].content.toLowerCase().contains(q)) i,
+    ];
+  }
+
+  void _navigateToMatch(List<int> matchIndices, int targetIndex) {
+    if (matchIndices.isEmpty) return;
+    final clamped = targetIndex.clamp(0, matchIndices.length - 1);
+    setState(() => _currentSearchMatch = clamped);
+    final msgId = _cubit.state.messages[matchIndices[clamped]].id;
+    final key = _msgKeys[msgId];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = key?.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
+          alignment: 0.5,
+        );
+      } else if (_scrollController.hasClients) {
+        // Item not yet built — scroll toward its estimated position.
+        // In reversed ListView oldest=top=maxScrollExtent, newest=bottom=0.
+        final msgs = _cubit.state.messages;
+        final fraction =
+            msgs.isEmpty ? 0.0 : matchIndices[clamped] / msgs.length;
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent * fraction,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
+        );
+      }
+    });
   }
 
   bool _canManageNotices(ChatThread selected) {
@@ -829,6 +866,56 @@ class _MessengerPageState extends State<MessengerPage>
     );
   }
 
+  int _lastReadMessageIndex(List<ChatMessage> messages) {
+    for (var i = messages.length - 1; i >= 0; i--) {
+      final m = messages[i];
+      if (m.senderUserId == widget.userId && m.isReadByOther == true) return i;
+    }
+    return -1;
+  }
+
+  bool _showTimeSeparator(List<ChatMessage> messages, int msgIndex) {
+    if (msgIndex == 0) return true;
+    final curr = messages[msgIndex];
+    final older = messages[msgIndex - 1];
+    return curr.createdAtUtc.difference(older.createdAtUtc) >
+        const Duration(minutes: 5);
+  }
+
+  String _formatSeparatorTime(DateTime utc) {
+    final local = utc.toLocal();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final msgDay = DateTime(local.year, local.month, local.day);
+    final hhmm =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    if (msgDay == today) return 'Hôm nay $hhmm';
+    final yesterday = today.subtract(const Duration(days: 1));
+    if (msgDay == yesterday) return 'Hôm qua $hhmm';
+    return '${local.day}/${local.month}/${local.year} $hhmm';
+  }
+
+  Widget _buildSeparator(BuildContext context, DateTime utc) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          const Expanded(child: Divider()),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              _formatSeparatorTime(utc),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: AppColors.muted,
+              ),
+            ),
+          ),
+          const Expanded(child: Divider()),
+        ],
+      ),
+    );
+  }
+
   Future<void> _sendTextDraft() async {
     final text = _draftController.text;
     final ok = await _cubit.send(ChatMessageType.text, text);
@@ -1122,12 +1209,20 @@ class _MessengerPageState extends State<MessengerPage>
                                 selected: selected,
                                 leading: CircleAvatar(
                                   backgroundColor: AppColors.primarySoft,
-                                  child: Icon(
-                                    t.kind == ChatKind.direct
-                                        ? Icons.person_outline
-                                        : Icons.groups_outlined,
-                                    color: AppColors.primary,
-                                  ),
+                                  backgroundImage: t.avatarUrl != null
+                                      ? NetworkImage(t.avatarUrl!)
+                                      : null,
+                                  onBackgroundImageError: t.avatarUrl != null
+                                      ? (_, _) {}
+                                      : null,
+                                  child: t.avatarUrl == null
+                                      ? Icon(
+                                          t.kind == ChatKind.direct
+                                              ? Icons.person_outline
+                                              : Icons.groups_outlined,
+                                          color: AppColors.primary,
+                                        )
+                                      : null,
                                 ),
                                 title: Text(
                                   t.title,
@@ -1363,6 +1458,7 @@ class _MessengerPageState extends State<MessengerPage>
               if (!_showMessageSearch) {
                 _messageSearchController.clear();
                 _messageQuery = '';
+                _currentSearchMatch = 0;
               }
             }),
           ),
@@ -1389,17 +1485,88 @@ class _MessengerPageState extends State<MessengerPage>
             ),
           if (_showMessageSearch)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: TextField(
-                key: const Key('message_search_input'),
-                controller: _messageSearchController,
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Tìm trong các tin đã tải…',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (v) => setState(() => _messageQuery = v),
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+              child: Builder(
+                builder: (ctx) {
+                  final matchIndices = _computeMatchIndices(state.messages);
+                  final count = matchIndices.length;
+                  final cur = count == 0 ? 0 : _currentSearchMatch + 1;
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const Key('message_search_input'),
+                          controller: _messageSearchController,
+                          autofocus: true,
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(Icons.search, size: 18),
+                            hintText: 'Tìm trong tin nhắn…',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(
+                              vertical: 8,
+                              horizontal: 8,
+                            ),
+                          ),
+                          onChanged: (v) {
+                            setState(() {
+                              _messageQuery = v;
+                              _currentSearchMatch = 0;
+                            });
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              final idx = _computeMatchIndices(
+                                _cubit.state.messages,
+                              );
+                              if (idx.isNotEmpty) _navigateToMatch(idx, 0);
+                            });
+                          },
+                        ),
+                      ),
+                      if (_messageQuery.trim().isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        Text(
+                          '$cur/$count',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Tin nhắn trước',
+                          icon: const Icon(Icons.keyboard_arrow_up),
+                          iconSize: 20,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          onPressed: count == 0
+                              ? null
+                              : () => _navigateToMatch(
+                                    matchIndices,
+                                    _currentSearchMatch - 1,
+                                  ),
+                        ),
+                        IconButton(
+                          tooltip: 'Tin nhắn tiếp theo',
+                          icon: const Icon(Icons.keyboard_arrow_down),
+                          iconSize: 20,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          onPressed: count == 0
+                              ? null
+                              : () => _navigateToMatch(
+                                    matchIndices,
+                                    _currentSearchMatch + 1,
+                                  ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
               ),
             ),
           if (selected.isReadOnly)
@@ -1443,9 +1610,7 @@ class _MessengerPageState extends State<MessengerPage>
                 : messages.isEmpty
                 ? Center(
                     child: Text(
-                      _messageQuery.trim().isNotEmpty
-                          ? 'Không có tin nhắn phù hợp trong các tin đã tải.'
-                          : 'Chưa có tin nhắn. Hãy bắt đầu cuộc trò chuyện.',
+                      'Chưa có tin nhắn. Hãy bắt đầu cuộc trò chuyện.',
                       style: const TextStyle(color: AppColors.muted),
                     ),
                   )
@@ -1472,29 +1637,53 @@ class _MessengerPageState extends State<MessengerPage>
                           ),
                         );
                       }
-                      final msg = messages[messages.length - 1 - index];
-                      return MessagingMessageTile(
-                        message: msg,
-                        onEdit: _openCardEditor,
-                        onVoters: _openVoters,
-                        thread: selected,
-                        userId: widget.userId,
-                        busy: state.busy || state.blocked,
-                        onOpenQr: (m) =>
-                            _openVietQrSheet(m, selected.isReadOnly),
-                        onInteract: (action, optionIndex) async {
-                          final ok = await _cubit.interact(
-                            msg,
-                            action,
-                            optionIndex: optionIndex,
-                            isPaid: action == ChatInteraction.togglePayment
-                                ? true
-                                : null,
-                          );
-                          if (ok) return null;
-                          return _cubit.state.error ??
-                              'Không thể hoàn tất thao tác.';
-                        },
+                      final msgIndex = messages.length - 1 - index;
+                      final msg = messages[msgIndex];
+                      final lastReadIdx = selected.kind == ChatKind.direct
+                          ? _lastReadMessageIndex(messages)
+                          : -1;
+                      final showReceipt =
+                          selected.kind == ChatKind.direct &&
+                          msgIndex == lastReadIdx;
+                      final showSep = _showTimeSeparator(messages, msgIndex);
+                      final tileKey =
+                          _msgKeys[msg.id] ??= GlobalKey();
+                      final matchIndices = _computeMatchIndices(messages);
+                      final isActiveMatch = matchIndices.isNotEmpty &&
+                          matchIndices[_currentSearchMatch] == msgIndex;
+                      return Column(
+                        key: tileKey,
+                        children: [
+                          if (showSep)
+                            _buildSeparator(context, msg.createdAtUtc),
+                          MessagingMessageTile(
+                            message: msg,
+                            onEdit: _openCardEditor,
+                            onVoters: _openVoters,
+                            thread: selected,
+                            userId: widget.userId,
+                            busy: state.busy || state.blocked,
+                            showReadReceiptAvatar: showReceipt,
+                            otherAvatarUrl: selected.avatarUrl,
+                            searchQuery: _messageQuery.trim(),
+                            isActiveSearchMatch: isActiveMatch,
+                            onOpenQr: (m) =>
+                                _openVietQrSheet(m, selected.isReadOnly),
+                            onInteract: (action, optionIndex) async {
+                              final ok = await _cubit.interact(
+                                msg,
+                                action,
+                                optionIndex: optionIndex,
+                                isPaid: action == ChatInteraction.togglePayment
+                                    ? true
+                                    : null,
+                              );
+                              if (ok) return null;
+                              return _cubit.state.error ??
+                                  'Không thể hoàn tất thao tác.';
+                            },
+                          ),
+                        ],
                       );
                     },
                   ),
@@ -1572,25 +1761,17 @@ class _NewDirectSheet extends StatefulWidget {
 
 class _NewDirectSheetState extends State<_NewDirectSheet> {
   final _controller = TextEditingController();
-  Timer? _debounce;
   bool _opening = false;
 
   @override
   void dispose() {
-    _debounce?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
-  void _onQueryChanged(String value) {
-    _debounce?.cancel();
+  void _search() {
     context.read<MessengerCubit>().cancelContactSearch();
-    setState(() {});
-    _debounce = Timer(const Duration(milliseconds: 300), () {
-      if (mounted) {
-        unawaited(context.read<MessengerCubit>().searchUsers(value));
-      }
-    });
+    unawaited(context.read<MessengerCubit>().searchUsers(_controller.text));
   }
 
   @override
@@ -1616,16 +1797,28 @@ class _NewDirectSheetState extends State<_NewDirectSheet> {
                   ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 12),
-                TextField(
-                  key: const Key('dm_user_search_input'),
-                  controller: _controller,
-                  enabled: !_opening,
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Nhập ít nhất 2 ký tự tên…',
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: _onQueryChanged,
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('dm_user_search_input'),
+                        controller: _controller,
+                        enabled: !_opening,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.phone_outlined),
+                          hintText: 'Nhập số điện thoại…',
+                          border: OutlineInputBorder(),
+                        ),
+                        onSubmitted: (_) => _search(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _opening || state.searching ? null : _search,
+                      child: const Text('Tìm'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 if (state.searching)
@@ -1645,11 +1838,11 @@ class _NewDirectSheetState extends State<_NewDirectSheet> {
                       ),
                     ],
                   )
-                else if (_controller.text.trim().length >= 2 &&
-                    state.searchResults.isEmpty)
+                else if (state.searchResults.isEmpty &&
+                    _controller.text.trim().isNotEmpty)
                   const Padding(
                     padding: EdgeInsets.all(12),
-                    child: Text('Không tìm thấy người dùng phù hợp.'),
+                    child: Text('Không tìm thấy người dùng với số điện thoại này.'),
                   )
                 else
                   ConstrainedBox(
@@ -1661,8 +1854,17 @@ class _NewDirectSheetState extends State<_NewDirectSheet> {
                         final user = state.searchResults[index];
                         return ListTile(
                           key: Key('dm_user_${user.userId}'),
-                          leading: const CircleAvatar(
-                            child: Icon(Icons.person_outline),
+                          leading: CircleAvatar(
+                            backgroundColor: AppColors.primarySoft,
+                            backgroundImage: user.avatarUrl != null
+                                ? NetworkImage(user.avatarUrl!)
+                                : null,
+                            onBackgroundImageError: user.avatarUrl != null
+                                ? (_, _) {}
+                                : null,
+                            child: user.avatarUrl == null
+                                ? const Icon(Icons.person_outline)
+                                : null,
                           ),
                           title: Text(user.displayName),
                           trailing: const Text('Nhắn tin'),

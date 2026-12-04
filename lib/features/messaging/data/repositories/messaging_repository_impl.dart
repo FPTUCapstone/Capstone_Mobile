@@ -134,7 +134,7 @@ final class MessagingRepositoryImpl implements MessagingRepository {
     final users = chatArray(
       await _remote.get(
         '$_direct/users',
-        query: {'search': query, 'limit': 20},
+        query: {'phone': query},
       ),
     ).map((v) => ChatUserDto.fromJson(v).toDomain()).toList();
     if (users.length > 20 ||
