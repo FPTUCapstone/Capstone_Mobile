@@ -649,6 +649,19 @@ void main() {
       expect(cubit.state.canRetryLoad, isFalse);
       await cubit.close();
     });
+    test('a start on a trip already finished cannot be retried', () async {
+      repository.startFailure = const NavigationFailure(
+        'You have already completed this trip.',
+        reason: NavigationFailureReason.tripAlreadyFinished,
+      );
+      final cubit = createCubit();
+
+      await cubit.start();
+
+      expect(cubit.state.loadStatus, ActiveTripLoadStatus.failed);
+      expect(cubit.state.canRetryLoad, isFalse);
+      await cubit.close();
+    });
   });
 
   group('Guidance', () {

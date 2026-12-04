@@ -283,6 +283,8 @@ final class NavigationSessionRepositoryImpl
     'navigation.active_session_exists':
         NavigationFailureReason.activeSessionExists,
     'navigation.outside_trip_window': NavigationFailureReason.outsideTripWindow,
+    'navigation.trip_already_finished':
+        NavigationFailureReason.tripAlreadyFinished,
     'navigation.itinerary_not_active':
         NavigationFailureReason.itineraryNotActive,
     'navigation.no_navigable_items': NavigationFailureReason.noNavigableItems,
@@ -307,6 +309,8 @@ final class NavigationSessionRepositoryImpl
         'Chỉ có thể dẫn đường chuyến đi này trong khung giờ đã lên lịch.',
     NavigationFailureReason.itineraryNotActive:
         'Chỉ có thể dẫn đường lịch trình đang hoạt động. Vui lòng chấp nhận lịch trình trước.',
+    NavigationFailureReason.tripAlreadyFinished:
+        'Bạn đã hoàn thành chuyến đi này nên không thể dẫn đường lại.',
     NavigationFailureReason.noNavigableItems:
         'Lịch trình này không có điểm dừng nào để dẫn đường.',
     NavigationFailureReason.itineraryScheduleIncomplete:
