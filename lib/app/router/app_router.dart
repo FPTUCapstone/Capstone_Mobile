@@ -46,6 +46,10 @@ import 'package:trip_mate_mobile/features/e_ticket/presentation/cubit/e_ticket_c
 import 'package:trip_mate_mobile/features/e_ticket/presentation/pages/e_ticket_page.dart';
 import 'package:trip_mate_mobile/features/e_ticket/resources/e_ticket_en.dart';
 import 'package:trip_mate_mobile/features/guest/presentation/pages/guest_landing_page.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/chat.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/location_share.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/cubit/conversation_location_cubit.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/pages/conversation_location_page.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/pages/messenger_page.dart';
 import 'package:trip_mate_mobile/features/notifications/presentation/cubit/in_app_inbox_cubit.dart';
 import 'package:trip_mate_mobile/features/notifications/presentation/pages/in_app_inbox_page.dart';
@@ -704,12 +708,36 @@ GoRouter createAppRouter(
       GoRoute(
         path: AppRoutes.travelerMessages,
         name: AppRouteNames.travelerMessages,
-        builder: (_, _) => const MessengerRoutePage(),
+        builder: (_, state) =>
+            MessengerRoutePage(initialThread: _parseThreadQuery(state)),
       ),
       GoRoute(
         path: AppRoutes.operatorMessages,
         name: AppRouteNames.operatorMessages,
-        builder: (_, _) => const MessengerRoutePage(),
+        builder: (_, state) =>
+            MessengerRoutePage(initialThread: _parseThreadQuery(state)),
+      ),
+      GoRoute(
+        path: AppRoutes.conversationLocationPattern,
+        name: AppRouteNames.conversationLocation,
+        builder: (_, state) {
+          final kind = parseConversationKindApiName(
+            state.pathParameters['kind'],
+          );
+          final conversationId = int.tryParse(
+            state.pathParameters['conversationId'] ?? '',
+          );
+          if (kind == null || conversationId == null || conversationId <= 0) {
+            return const ErrorView(message: 'Không tìm thấy trang.');
+          }
+          final ref = ChatThreadRef(kind: kind, id: conversationId);
+          final title = state.extra is String ? state.extra as String : null;
+          return BlocProvider<ConversationLocationCubit>(
+            create: (_) =>
+                serviceLocator<ConversationLocationCubit>()..load(ref),
+            child: ConversationLocationPage(conversation: ref, title: title),
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.groupLocationSharing,
@@ -1327,4 +1355,11 @@ Widget _eTicketRoute(String? rawId, ETicketKey Function(int id) toKey) {
     create: (_) => serviceLocator<ETicketCubit>(param1: toKey(id))..start(),
     child: const ETicketPage(),
   );
+}
+
+ChatThreadRef? _parseThreadQuery(GoRouterState state) {
+  final kind = parseConversationKindApiName(state.uri.queryParameters['kind']);
+  final id = int.tryParse(state.uri.queryParameters['threadId'] ?? '');
+  if (kind == null || id == null || id <= 0) return null;
+  return ChatThreadRef(kind: kind, id: id);
 }

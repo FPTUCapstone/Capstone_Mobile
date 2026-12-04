@@ -88,11 +88,14 @@ import 'package:trip_mate_mobile/features/messaging/data/datasources/messaging_r
 import 'package:trip_mate_mobile/features/messaging/data/realtime/signalr_chat_realtime.dart';
 import 'package:trip_mate_mobile/features/messaging/data/repositories/friendship_repository_impl.dart';
 import 'package:trip_mate_mobile/features/messaging/data/repositories/itinerary_share_repository_impl.dart';
+import 'package:trip_mate_mobile/features/messaging/data/repositories/location_share_repository_impl.dart';
 import 'package:trip_mate_mobile/features/messaging/data/repositories/messaging_repository_impl.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/friendship_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/itinerary_share_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/location_share_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/usecases/friendship_use_cases.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/cubit/conversation_location_cubit.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/friends_cubit.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/itinerary_share_retry_store.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/messenger_cubit.dart';
@@ -840,6 +843,7 @@ Future<void> configureDependencies({AppConfig? config}) async {
       () => ForegroundGroupLocationPublisher(
         repository: serviceLocator(),
         device: serviceLocator(),
+        conversationRepository: serviceLocator(),
       ),
     )
     ..registerFactory<LocationSharingCubit>(
@@ -1013,6 +1017,15 @@ Future<void> configureDependencies({AppConfig? config}) async {
     )
     ..registerLazySingleton<ItineraryShareRepository>(
       () => ItineraryShareRepositoryImpl(serviceLocator()),
+    )
+    ..registerLazySingleton<LocationShareRepository>(
+      () => LocationShareRepositoryImpl(serviceLocator()),
+    )
+    ..registerFactory<ConversationLocationCubit>(
+      () => ConversationLocationCubit(
+        repository: serviceLocator(),
+        publisher: serviceLocator(),
+      ),
     )
     ..registerLazySingleton<ItineraryShareRetryStore>(
       ItineraryShareRetryStore.new,
@@ -1286,6 +1299,8 @@ Future<void> configureDependencies({AppConfig? config}) async {
           messaging: serviceLocator(),
           emergencyMessaging:
               serviceLocator<TripPushMessaging>() as EmergencyPushMessaging,
+          chatMessaging:
+              serviceLocator<TripPushMessaging>() as ChatPushMessaging,
           clearDisplayed: () =>
               serviceLocator<DeviceWindow>().clearNotifications(),
         ),

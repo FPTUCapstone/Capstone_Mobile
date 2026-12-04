@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/entities/itinerary_share.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/location_share.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/itinerary_share_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/location_share_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/itinerary_share_sheet.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/location_share_card.dart';
 
 class MessagingMessageTile extends StatelessWidget {
   const MessagingMessageTile({
@@ -15,6 +18,9 @@ class MessagingMessageTile extends StatelessWidget {
     required this.busy,
     required this.onInteract,
     this.onOpenQr,
+    this.onOpenLocationMap,
+    this.locationShareRepository,
+    this.mapboxAccessToken,
     this.onEdit,
     this.onVoters,
     this.showReadReceiptAvatar = false,
@@ -30,6 +36,9 @@ class MessagingMessageTile extends StatelessWidget {
   final Future<String?> Function(ChatInteraction action, int? optionIndex)
   onInteract;
   final void Function(ChatMessage message)? onOpenQr;
+  final VoidCallback? onOpenLocationMap;
+  final LocationShareRepository? locationShareRepository;
+  final String? mapboxAccessToken;
   final void Function(ChatMessage message)? onEdit;
   final void Function(ChatMessage message)? onVoters;
   final bool showReadReceiptAvatar;
@@ -160,67 +169,88 @@ class MessagingMessageTile extends StatelessWidget {
     return message.senderName;
   }
 
+  Widget _withOptionalReadReceipt(Widget bubble) {
+    if (!showReadReceiptAvatar) return bubble;
+    return Column(
+      crossAxisAlignment: _isMine
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        bubble,
+        const SizedBox(height: 2),
+        _ReadReceiptAvatar(avatarUrl: otherAvatarUrl),
+      ],
+    );
+  }
+
   Widget _buildTextCard(BuildContext context) {
     final shareId = itineraryShareId(message.content);
     if (shareId != null) {
-      return Card(
-        child: ListTile(
-          key: Key('itinerary_share_${message.id}'),
-          leading: const Icon(Icons.route_outlined),
-          title: const Text('Lịch trình được chia sẻ'),
-          subtitle: Text(
-            'Xem bản chỉ đọc · ${_formatTime(message.createdAtUtc)}',
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            useSafeArea: true,
-            builder: (_) => ItinerarySnapshotSheet(
-              shareId: shareId,
-              repository: serviceLocator<ItineraryShareRepository>(),
+      return _withOptionalReadReceipt(
+        Card(
+          child: ListTile(
+            key: Key('itinerary_share_${message.id}'),
+            leading: const Icon(Icons.route_outlined),
+            title: const Text('Lịch trình được chia sẻ'),
+            subtitle: Text(
+              'Xem bản chỉ đọc · ${_formatTime(message.createdAtUtc)}',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              useSafeArea: true,
+              builder: (_) => ItinerarySnapshotSheet(
+                shareId: shareId,
+                repository: serviceLocator<ItineraryShareRepository>(),
+              ),
             ),
           ),
+        ),
+      );
+    }
+    final locShareId = locationShareId(message.content);
+    if (locShareId != null) {
+      return _withOptionalReadReceipt(
+        LocationShareCard(
+          shareId: locShareId,
+          messageId: message.id,
+          fallbackSenderName: message.senderName,
+          timeLabel: _formatTime(message.createdAtUtc),
+          repository: locationShareRepository,
+          mapboxAccessToken: mapboxAccessToken,
+          onTap: () => onOpenLocationMap?.call(),
         ),
       );
     }
     final bg = _isMine ? AppColors.primary : AppColors.cardBackground;
     final fg = _isMine ? Colors.white : AppColors.ink;
 
-    return Column(
-      crossAxisAlignment: _isMine
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(16),
-              topRight: const Radius.circular(16),
-              bottomLeft: Radius.circular(_isMine ? 16 : 4),
-              bottomRight: Radius.circular(_isMine ? 4 : 16),
-            ),
-            border: _isMine ? null : Border.all(color: AppColors.line),
+    return _withOptionalReadReceipt(
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(20),
+            topRight: const Radius.circular(20),
+            bottomLeft: Radius.circular(_isMine ? 20 : 6),
+            bottomRight: Radius.circular(_isMine ? 6 : 20),
           ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: searchQuery.isEmpty
-                ? Text(
-                    message.content,
-                    softWrap: true,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: fg),
-                  )
-                : _buildHighlightedText(context, message.content, fg),
-          ),
+          border: _isMine ? null : Border.all(color: AppColors.line),
         ),
-        if (showReadReceiptAvatar) ...[
-          const SizedBox(height: 2),
-          _ReadReceiptAvatar(avatarUrl: otherAvatarUrl),
-        ],
-      ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: searchQuery.isEmpty
+              ? Text(
+                  message.content,
+                  softWrap: true,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: fg),
+                )
+              : _buildHighlightedText(context, message.content, fg),
+        ),
+      ),
     );
   }
 

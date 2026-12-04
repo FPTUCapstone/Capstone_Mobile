@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/chat.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/group_location.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/group_location_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/group_location_publisher.dart';
@@ -67,9 +68,16 @@ final class _Publisher implements GroupLocationPublisher {
   @override
   Future<bool> ensurePermission({bool request = false}) async => false;
   @override
+  Future<DeviceGroupLocation> currentPosition() async =>
+      const DeviceGroupLocation(latitude: 16.0544, longitude: 108.2022);
+  @override
   Future<void> start(int groupId) async {}
   @override
   Future<void> stop(int groupId) async {}
+  @override
+  Future<void> startConversation(ChatThreadRef conversation) async {}
+  @override
+  Future<void> stopConversation(ChatThreadRef conversation) async {}
   @override
   Future<void> suspend() async {}
   @override
