@@ -169,7 +169,8 @@ class _FriendsPanelState extends State<FriendsPanel> {
                               FilledButton(
                                 onPressed: state.searching
                                     ? null
-                                    : () => cubit.search(_searchController.text),
+                                    : () =>
+                                          cubit.search(_searchController.text),
                                 child: const Text('Tìm'),
                               ),
                             ],

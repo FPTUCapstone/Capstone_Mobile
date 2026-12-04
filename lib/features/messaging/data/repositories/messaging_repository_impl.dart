@@ -132,10 +132,7 @@ final class MessagingRepositoryImpl implements MessagingRepository {
   @override
   Future<List<ChatUser>> searchUsers(String query) => _safe(() async {
     final users = chatArray(
-      await _remote.get(
-        '$_direct/users',
-        query: {'phone': query},
-      ),
+      await _remote.get('$_direct/users', query: {'phone': query}),
     ).map((v) => ChatUserDto.fromJson(v).toDomain()).toList();
     if (users.length > 20 ||
         users.map((u) => u.userId).toSet().length != users.length) {

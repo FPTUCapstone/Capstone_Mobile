@@ -137,7 +137,9 @@ class MessagingMessageTile extends StatelessWidget {
                 ? const Color(0xFFFF6D00)
                 : const Color(0xFFFFE082),
             color: Colors.black,
-            fontWeight: isActiveSearchMatch ? FontWeight.bold : FontWeight.normal,
+            fontWeight: isActiveSearchMatch
+                ? FontWeight.bold
+                : FontWeight.normal,
           ),
         ),
       );
@@ -186,8 +188,9 @@ class MessagingMessageTile extends StatelessWidget {
     final fg = _isMine ? Colors.white : AppColors.ink;
 
     return Column(
-      crossAxisAlignment:
-          _isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      crossAxisAlignment: _isMine
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
@@ -590,7 +593,11 @@ class _ReadReceiptAvatar extends StatelessWidget {
         backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl!) : null,
         onBackgroundImageError: avatarUrl != null ? (_, _) {} : null,
         child: avatarUrl == null
-            ? const Icon(Icons.person_outline, size: 11, color: AppColors.primary)
+            ? const Icon(
+                Icons.person_outline,
+                size: 11,
+                color: AppColors.primary,
+              )
             : null,
       ),
     );

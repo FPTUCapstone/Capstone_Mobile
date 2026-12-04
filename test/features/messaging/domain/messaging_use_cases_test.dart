@@ -34,9 +34,12 @@ void main() {
     },
   );
   test(
-    'short searches do not enumerate users and self DM is rejected',
+    'invalid phones do not enumerate users and self DM is rejected',
     () async {
-      expect(await cases.searchUsers(' A '), isEmpty);
+      await expectLater(
+        cases.searchUsers(' 0999 '),
+        throwsA(isA<ValidationFailure>()),
+      );
       await expectLater(
         cases.startDirect(otherUserId: 42, currentUserId: 42),
         throwsA(isA<ValidationFailure>()),

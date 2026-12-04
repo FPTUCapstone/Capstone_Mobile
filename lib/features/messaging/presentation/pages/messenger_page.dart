@@ -219,8 +219,9 @@ class _MessengerPageState extends State<MessengerPage>
         // Item not yet built — scroll toward its estimated position.
         // In reversed ListView oldest=top=maxScrollExtent, newest=bottom=0.
         final msgs = _cubit.state.messages;
-        final fraction =
-            msgs.isEmpty ? 0.0 : matchIndices[clamped] / msgs.length;
+        final fraction = msgs.isEmpty
+            ? 0.0
+            : matchIndices[clamped] / msgs.length;
         _scrollController.animateTo(
           _scrollController.position.maxScrollExtent * fraction,
           duration: const Duration(milliseconds: 300),
@@ -905,9 +906,9 @@ class _MessengerPageState extends State<MessengerPage>
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Text(
               _formatSeparatorTime(utc),
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: AppColors.muted,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall?.copyWith(color: AppColors.muted),
             ),
           ),
           const Expanded(child: Divider()),
@@ -1543,9 +1544,9 @@ class _MessengerPageState extends State<MessengerPage>
                           onPressed: count == 0
                               ? null
                               : () => _navigateToMatch(
-                                    matchIndices,
-                                    _currentSearchMatch - 1,
-                                  ),
+                                  matchIndices,
+                                  _currentSearchMatch - 1,
+                                ),
                         ),
                         IconButton(
                           tooltip: 'Tin nhắn tiếp theo',
@@ -1559,9 +1560,9 @@ class _MessengerPageState extends State<MessengerPage>
                           onPressed: count == 0
                               ? null
                               : () => _navigateToMatch(
-                                    matchIndices,
-                                    _currentSearchMatch + 1,
-                                  ),
+                                  matchIndices,
+                                  _currentSearchMatch + 1,
+                                ),
                         ),
                       ],
                     ],
@@ -1646,10 +1647,10 @@ class _MessengerPageState extends State<MessengerPage>
                           selected.kind == ChatKind.direct &&
                           msgIndex == lastReadIdx;
                       final showSep = _showTimeSeparator(messages, msgIndex);
-                      final tileKey =
-                          _msgKeys[msg.id] ??= GlobalKey();
+                      final tileKey = _msgKeys[msg.id] ??= GlobalKey();
                       final matchIndices = _computeMatchIndices(messages);
-                      final isActiveMatch = matchIndices.isNotEmpty &&
+                      final isActiveMatch =
+                          matchIndices.isNotEmpty &&
                           matchIndices[_currentSearchMatch] == msgIndex;
                       return Column(
                         key: tileKey,
@@ -1842,7 +1843,9 @@ class _NewDirectSheetState extends State<_NewDirectSheet> {
                     _controller.text.trim().isNotEmpty)
                   const Padding(
                     padding: EdgeInsets.all(12),
-                    child: Text('Không tìm thấy người dùng với số điện thoại này.'),
+                    child: Text(
+                      'Không tìm thấy người dùng với số điện thoại này.',
+                    ),
                   )
                 else
                   ConstrainedBox(

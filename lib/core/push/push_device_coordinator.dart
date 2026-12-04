@@ -104,11 +104,14 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
     await _clearDisplayed?.call();
     // Fire-and-forget: device removal is best effort and must not block logout.
     unawaited(
-      _storage.read(AppConstants.pushInstallationIdKey).then((id) {
-        if (id != null && id.isNotEmpty) {
-          unawaited(_repository.remove(id).catchError((_) {}));
-        }
-      }).catchError((_) {}),
+      _storage
+          .read(AppConstants.pushInstallationIdKey)
+          .then((id) {
+            if (id != null && id.isNotEmpty) {
+              unawaited(_repository.remove(id).catchError((_) {}));
+            }
+          })
+          .catchError((_) {}),
     );
   }
 
