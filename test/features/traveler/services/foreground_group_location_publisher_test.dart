@@ -308,6 +308,10 @@ final class _Device implements GroupLocationDevice {
   Future<bool> ensurePermission({bool request = false}) async => permission;
 
   @override
+  Future<DeviceGroupLocation> currentPosition() async =>
+      const DeviceGroupLocation(latitude: 16.0544, longitude: 108.2022);
+
+  @override
   Stream<DeviceGroupLocation> positionStream() => positions.stream;
 
   @override

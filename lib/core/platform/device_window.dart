@@ -50,4 +50,23 @@ final class ChannelDeviceWindow implements DeviceWindow {
       return false;
     }
   }
+
+  /// Displays a heads-up chat notification in the Android system tray.
+  static Future<void> showChatNotification({
+    required String title,
+    required String body,
+    required String tag,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('showChatNotification', {
+        'title': title,
+        'body': body,
+        'tag': tag,
+      });
+    } on PlatformException {
+      // Best-effort tray notification.
+    } on MissingPluginException {
+      // Non-Android / unit tests.
+    }
+  }
 }

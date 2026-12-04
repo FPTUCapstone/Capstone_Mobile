@@ -7,9 +7,11 @@ import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/platform/device_window.dart';
+import 'package:trip_mate_mobile/core/push/chat_push_hint.dart';
 import 'package:trip_mate_mobile/core/push/push_device_coordinator.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_state.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
 import 'package:trip_mate_mobile/features/notifications/domain/repositories/in_app_notification_realtime.dart';
 import 'package:trip_mate_mobile/features/notifications/domain/repositories/in_app_notification_repository.dart';
 import 'package:trip_mate_mobile/features/offline_sync/presentation/cubit/offline_sync_cubit.dart';
@@ -89,10 +91,17 @@ class _TravelerShellPageState extends State<TravelerShellPage>
       locateOptional<InAppNotificationRepository>();
   final InAppNotificationRealtime? _inboxRealtime =
       locateOptional<InAppNotificationRealtime>();
+  final MessagingRepository? _messagingRepository =
+      locateOptional<MessagingRepository>();
+  final PushDeviceCoordinator? _pushCoordinator =
+      locateOptional<PushDeviceCoordinator>();
   StreamSubscription<void>? _inboxRealtimeSub;
+  StreamSubscription<ChatPushHint>? _chatPushSub;
   var _unreadInboxCount = 0;
   var _unreadInboxHasMore = false;
   var _inboxRequestEpoch = 0;
+  var _unreadChatCount = 0;
+  var _chatRequestEpoch = 0;
   late final AuthSessionCubit _session = context.read<AuthSessionCubit>();
 
   @override
@@ -101,6 +110,7 @@ class _TravelerShellPageState extends State<TravelerShellPage>
       unawaited(_notices?.refresh());
       unawaited(_offlineSync?.reload());
       unawaited(_refreshUnreadInbox());
+      unawaited(_refreshUnreadChats());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       unawaited(_inboxRealtime?.stop());
@@ -128,6 +138,30 @@ class _TravelerShellPageState extends State<TravelerShellPage>
     }
   }
 
+  Future<void> _refreshUnreadChats() async {
+    final repository = _messagingRepository;
+    if (repository == null || !_session.state.isAuthenticated) return;
+    final epoch = ++_chatRequestEpoch;
+    try {
+      final pages = await Future.wait(
+        ChatKind.values.map((kind) => repository.listThreads(kind)),
+      );
+      if (!mounted || epoch != _chatRequestEpoch) return;
+      final total = pages
+          .expand((page) => page.items)
+          .fold<int>(0, (sum, thread) => sum + thread.unreadCount);
+      setState(() => _unreadChatCount = total);
+    } catch (_) {
+      // Keep the Home shell quiet if unread chat counts cannot be loaded.
+    }
+  }
+
+  Future<void> _openMessages() async {
+    await context.push(AppRoutes.travelerMessages);
+    if (!mounted) return;
+    await _refreshUnreadChats();
+  }
+
   Future<void> _openInbox() async {
     await context.pushNamed(AppRouteNames.inAppInbox);
     if (!mounted) return;
@@ -153,7 +187,13 @@ class _TravelerShellPageState extends State<TravelerShellPage>
         (_) => unawaited(_refreshUnreadInbox()),
       );
     }
+    if (_pushCoordinator case final push?) {
+      _chatPushSub = push.chatHints.listen(
+        (_) => unawaited(_refreshUnreadChats()),
+      );
+    }
     unawaited(_refreshUnreadInbox());
+    unawaited(_refreshUnreadChats());
     _exploreCubit = serviceLocator<PoiListCubit>();
     _myTripsCubit = serviceLocator<MyTripsCubit>();
     _selectedIndex = widget.initialSection.index;
@@ -169,6 +209,7 @@ class _TravelerShellPageState extends State<TravelerShellPage>
   void _selectSection(int index) {
     if (index == 0) {
       unawaited(_refreshUnreadInbox());
+      unawaited(_refreshUnreadChats());
     }
     if (index == 1) {
       // Reloaded on every visit: trips change in pushed routes.
@@ -188,6 +229,7 @@ class _TravelerShellPageState extends State<TravelerShellPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_inboxRealtimeSub?.cancel());
+    unawaited(_chatPushSub?.cancel());
     unawaited(_inboxRealtime?.dispose());
     // Sign-out and account changes leave the shell: nothing may survive them.
     // A route replacing the shell mid-session must keep the list, which Trip
@@ -229,8 +271,24 @@ class _TravelerShellPageState extends State<TravelerShellPage>
                 IconButton(
                   key: const Key('traveler_messages_nav_button'),
                   tooltip: 'Tin nhắn',
-                  icon: const Icon(Icons.chat_bubble_outline, size: 21),
-                  onPressed: () => context.push(AppRoutes.travelerMessages),
+                  icon: _unreadChatCount > 0
+                      ? Badge(
+                          label: Text(
+                            _unreadChatCount > 99 ? '99+' : '$_unreadChatCount',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                          backgroundColor: const Color(0xFFD92D20),
+                          child: const Icon(
+                            Icons.chat_bubble_outline,
+                            size: 21,
+                          ),
+                        )
+                      : const Icon(Icons.chat_bubble_outline, size: 21),
+                  onPressed: () => unawaited(_openMessages()),
                 ),
                 IconButton(
                   tooltip: 'Hỗ trợ',

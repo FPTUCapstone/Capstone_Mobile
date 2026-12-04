@@ -166,6 +166,10 @@ abstract final class AppRoutes {
       '/traveler/reviews/$kind/$id';
   static String groupLocationSharingPath(int groupId) =>
       '/traveler/groups/$groupId/location-sharing';
+  static String conversationLocationPath(String kind, int conversationId) =>
+      '/traveler/messages/$kind/$conversationId/location';
+  static const conversationLocationPattern =
+      '/traveler/messages/:kind/:conversationId/location';
   static String travelGroupChatPath(int groupId) =>
       '/traveler/groups/$groupId/chat';
   static String poiDetail(int id, {int? itineraryId}) => Uri(
@@ -291,6 +295,7 @@ abstract final class AppRouteNames {
   static const travelerMessages = 'traveler-messages';
   static const operatorMessages = 'operator-messages';
   static const groupLocationSharing = 'group-location-sharing';
+  static const conversationLocation = 'conversation-location';
   static const activeTripLive = 'active-trip-live';
   static const offlinePackage = 'offline-package';
   static const offlinePackages = 'offline-packages';

@@ -66,7 +66,10 @@ final class MessengerCubit extends Cubit<MessengerState> {
       _activityEpoch == activity &&
       state.selected?.ref == thread.ref;
 
-  Future<void> initialize({int? initialGroupId}) async {
+  Future<void> initialize({
+    int? initialGroupId,
+    ChatThreadRef? initialThread,
+  }) async {
     if (!_authorized || _initialized) return;
     _initialized = true;
     _subscription = _realtime.invalidations.listen(
@@ -77,19 +80,23 @@ final class MessengerCubit extends Cubit<MessengerState> {
     );
     await _list(false);
     if (!_active) return;
-    if (initialGroupId != null && initialGroupId > 0) {
-      final matches = state.threads.where(
-        (thread) =>
-            thread.kind == ChatKind.group && thread.id == initialGroupId,
-      );
+    final targetRef =
+        initialThread ??
+        (initialGroupId != null && initialGroupId > 0
+            ? ChatThreadRef(kind: ChatKind.group, id: initialGroupId)
+            : null);
+    if (targetRef != null) {
+      final matches = state.threads.where((thread) => thread.ref == targetRef);
       // A deep link still performs an authorized history/membership read. No
       // membership, title, host, or user identity is fabricated here.
       await select(
         matches.isNotEmpty
             ? matches.first
             : ChatThread(
-                ref: ChatThreadRef(kind: ChatKind.group, id: initialGroupId),
-                title: 'Trò chuyện nhóm',
+                ref: targetRef,
+                title: targetRef.kind == ChatKind.direct
+                    ? 'Tin nhắn riêng'
+                    : 'Trò chuyện nhóm',
                 unreadCount: 0,
               ),
       );
@@ -98,6 +105,52 @@ final class MessengerCubit extends Cubit<MessengerState> {
       _startPolling();
       await _syncRealtime();
     }
+  }
+
+  /// Clears the currently open thread (e.g. when returning to the thread list
+  /// on mobile) so it is neither highlighted nor silently marked read on
+  /// background refreshes.
+  void clearSelection() {
+    if (!_alive || state.selected == null) return;
+    ++_selectionEpoch;
+    _continuation?.cancel();
+    _gap = null;
+    _historyAnchor = 0;
+    _historyInitialized = false;
+    _membersInitialized = false;
+    _olderCursor = null;
+    _importantCursor = null;
+    _importantOpened = false;
+    _importantInitialized = false;
+    _historyFlight = null;
+    _interactionChanges.clear();
+    emit(
+      state.copyWith(
+        selected: null,
+        messages: [],
+        members: [],
+        membersError: null,
+        loadingMembers: false,
+        groupActionError: null,
+        managingGroup: false,
+        importantMessages: [],
+        importantError: null,
+        loadingImportant: false,
+        hasMoreImportant: false,
+        pollVoters: [],
+        loadingVoters: false,
+        votersError: null,
+        draft: '',
+        error: null,
+        busy: false,
+        blocked: false,
+        accessRevoked: false,
+        loadingMessages: false,
+        loadingOlder: false,
+        hasOlder: false,
+      ),
+    );
+    unawaited(_syncRealtime());
   }
 
   void _startPolling() {
