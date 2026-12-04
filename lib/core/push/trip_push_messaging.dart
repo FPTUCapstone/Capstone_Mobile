@@ -1,4 +1,5 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:trip_mate_mobile/core/push/chat_push_hint.dart';
 import 'package:trip_mate_mobile/core/push/emergency_push_hint.dart';
 
 final class TripPushHint {
@@ -47,13 +48,21 @@ abstract interface class EmergencyPushMessaging {
   Future<EmergencyPushHint?> getInitialEmergencyHint();
 }
 
+abstract interface class ChatPushMessaging {
+  Stream<ChatPushHint> get foregroundChatHints;
+  Stream<ChatPushHint> get openedChatHints;
+
+  Future<ChatPushHint?> getInitialChatHint();
+}
+
 final class FirebaseTripPushMessaging
-    implements TripPushMessaging, EmergencyPushMessaging {
+    implements TripPushMessaging, EmergencyPushMessaging, ChatPushMessaging {
   FirebaseTripPushMessaging(this._messaging);
 
   final FirebaseMessaging _messaging;
   Future<RemoteMessage?>? _initialMessage;
   bool _initialEmergencyRead = false;
+  bool _initialChatRead = false;
 
   /// The plugin answers getInitialMessage once, so every reader shares this read.
   Future<RemoteMessage?> _readInitialMessage() =>
@@ -114,6 +123,32 @@ final class FirebaseTripPushMessaging
       )
       .where((hint) => hint != null)
       .cast<EmergencyPushHint>();
+
+  @override
+  Stream<ChatPushHint> get foregroundChatHints =>
+      _chat(FirebaseMessaging.onMessage, opened: false);
+
+  @override
+  Stream<ChatPushHint> get openedChatHints =>
+      _chat(FirebaseMessaging.onMessageOpenedApp, opened: true);
+
+  @override
+  Future<ChatPushHint?> getInitialChatHint() async {
+    if (_initialChatRead) return null;
+    _initialChatRead = true;
+    final message = await _readInitialMessage();
+    return message == null
+        ? null
+        : ChatPushHint.tryParse(message.data, opened: true);
+  }
+
+  static Stream<ChatPushHint> _chat(
+    Stream<RemoteMessage> messages, {
+    required bool opened,
+  }) => messages
+      .map((message) => ChatPushHint.tryParse(message.data, opened: opened))
+      .where((hint) => hint != null)
+      .cast<ChatPushHint>();
 
   @override
   Future<String?> getToken() => _messaging.getToken();

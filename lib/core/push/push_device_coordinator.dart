@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:trip_mate_mobile/core/constants/app_constants.dart';
+import 'package:trip_mate_mobile/core/push/chat_push_hint.dart';
 import 'package:trip_mate_mobile/core/push/emergency_push_hint.dart';
 import 'package:trip_mate_mobile/core/push/push_device_repository.dart';
 import 'package:trip_mate_mobile/core/push/trip_push_messaging.dart';
@@ -19,26 +20,32 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
     required SecureStorageService storage,
     required TripPushMessaging messaging,
     EmergencyPushMessaging? emergencyMessaging,
+    ChatPushMessaging? chatMessaging,
     Future<void> Function()? clearDisplayed,
   }) : _repository = repository,
        _storage = storage,
        _messaging = messaging,
        _emergencyMessaging = emergencyMessaging,
+       _chatMessaging = chatMessaging,
        _clearDisplayed = clearDisplayed;
 
   final PushDeviceRepository _repository;
   final SecureStorageService _storage;
   final TripPushMessaging _messaging;
   final EmergencyPushMessaging? _emergencyMessaging;
+  final ChatPushMessaging? _chatMessaging;
   final Future<void> Function()? _clearDisplayed;
   final _hints = StreamController<TripPushHint>.broadcast();
   final _emergencyHints = StreamController<EmergencyPushHint>.broadcast();
+  final _chatHints = StreamController<ChatPushHint>.broadcast();
   final _handledEmergencyKeys = <String>{};
+  final _handledChatKeys = <String>{};
   final _permissionDenied = ValueNotifier<bool>(false);
 
   /// A tap made while signed out: only route identifiers, held in memory until
   /// sign-in, where the route guards and REST decide what may be shown.
   EmergencyPushHint? _pendingEmergencyTap;
+  ChatPushHint? _pendingChatTap;
   final List<StreamSubscription<Object?>> _subscriptions = [];
   bool _authenticated = false;
   bool _listening = false;
@@ -50,6 +57,9 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
   /// UC-70 hints, once per logical notice. A hint only asks for a REST refresh.
   Stream<EmergencyPushHint> get emergencyHints => _emergencyHints.stream;
 
+  /// Chat message push hints (foreground arrival or notification tap).
+  Stream<ChatPushHint> get chatHints => _chatHints.stream;
+
   /// True when notifications are off; the app keeps working through REST.
   ValueListenable<bool> get permissionDenied => _permissionDenied;
 
@@ -60,6 +70,10 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
     if (_pendingEmergencyTap case final tap?) {
       _pendingEmergencyTap = null;
       _forwardEmergency(tap);
+    }
+    if (_pendingChatTap case final chatTap?) {
+      _pendingChatTap = null;
+      _forwardChat(chatTap);
     }
     await _forwardInitialHints();
     try {
@@ -91,6 +105,8 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
       final initialEmergency = await _emergencyMessaging
           ?.getInitialEmergencyHint();
       if (initialEmergency != null) _forwardEmergency(initialEmergency);
+      final initialChat = await _chatMessaging?.getInitialChatHint();
+      if (initialChat != null) _forwardChat(initialChat);
     } catch (_) {
       // The tap is lost, and alert history remains the recovery path.
     }
@@ -100,6 +116,7 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
   Future<void> onBeforeLogout() async {
     _authenticated = false;
     _handledEmergencyKeys.clear();
+    _handledChatKeys.clear();
     // Nothing shown to this account may stay behind for the next one.
     await _clearDisplayed?.call();
     // Fire-and-forget: device removal is best effort and must not block logout.
@@ -138,6 +155,10 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
     if (_handledEmergencyKeys.add(hint.dedupeKey)) _emergencyHints.add(hint);
   }
 
+  void _forwardChat(ChatPushHint hint) {
+    if (_handledChatKeys.add(hint.dedupeKey)) _chatHints.add(hint);
+  }
+
   void _listenOnce() {
     if (_listening) return;
     _listening = true;
@@ -154,6 +175,23 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
               _forwardEmergency(hint);
             } else {
               _pendingEmergencyTap = hint;
+            }
+          }),
+        );
+    }
+    if (_chatMessaging case final chat?) {
+      _subscriptions
+        ..add(
+          chat.foregroundChatHints.listen((hint) {
+            if (_authenticated) _forwardChat(hint);
+          }),
+        )
+        ..add(
+          chat.openedChatHints.listen((hint) {
+            if (_authenticated) {
+              _forwardChat(hint);
+            } else {
+              _pendingChatTap = hint;
             }
           }),
         );
@@ -209,6 +247,7 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
     }
     await _hints.close();
     await _emergencyHints.close();
+    await _chatHints.close();
     _permissionDenied.dispose();
   }
 }

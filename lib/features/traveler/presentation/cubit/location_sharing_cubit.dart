@@ -8,6 +8,8 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/group_loc
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_group_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/group_location_publisher.dart';
 
+const _locationUnchanged = Object();
+
 enum LocationSharingStatus {
   initial,
   loading,
@@ -46,7 +48,7 @@ final class LocationSharingState extends Equatable {
     bool? permissionGranted,
     bool? saving,
     List<GroupLocation>? locations,
-    String? message,
+    Object? message = _locationUnchanged,
     DateTime? updatedAtUtc,
     Map<int, String>? memberNames,
     bool? membersUnavailable,
@@ -56,7 +58,9 @@ final class LocationSharingState extends Equatable {
     permissionGranted: permissionGranted ?? this.permissionGranted,
     saving: saving ?? this.saving,
     locations: locations ?? this.locations,
-    message: message,
+    message: identical(message, _locationUnchanged)
+        ? this.message
+        : message as String?,
     updatedAtUtc: updatedAtUtc ?? this.updatedAtUtc,
     memberNames: memberNames ?? this.memberNames,
     membersUnavailable: membersUnavailable ?? this.membersUnavailable,

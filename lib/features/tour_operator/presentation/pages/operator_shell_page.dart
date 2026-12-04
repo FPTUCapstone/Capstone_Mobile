@@ -8,9 +8,11 @@ import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/platform/device_window.dart';
+import 'package:trip_mate_mobile/core/push/chat_push_hint.dart';
 import 'package:trip_mate_mobile/core/push/push_device_coordinator.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_state.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/presentation/cubit/operator_bookings_cubit.dart';
 import 'package:trip_mate_mobile/features/operator_bookings/presentation/pages/operator_bookings_list_view.dart';
 import 'package:trip_mate_mobile/features/operator_weather_safety/presentation/cubit/operator_safety_reviews_cubit.dart';
@@ -70,6 +72,15 @@ class _OperatorShellPageState extends State<OperatorShellPage>
   late final OperatorSafetyReviewsCubit? _safetyAlerts = widget.isDemoMode
       ? null
       : locateOptional<OperatorSafetyReviewsCubit>();
+  late final MessagingRepository? _messagingRepository = widget.isDemoMode
+      ? null
+      : locateOptional<MessagingRepository>();
+  late final PushDeviceCoordinator? _pushCoordinator = widget.isDemoMode
+      ? null
+      : locateOptional<PushDeviceCoordinator>();
+  StreamSubscription<ChatPushHint>? _chatPushSub;
+  var _unreadChatCount = 0;
+  var _chatRequestEpoch = 0;
 
   /// The Bookings tab (UC-40) loads from the backend only once the operator first opens it.
   var _bookingsOpened = false;
@@ -81,10 +92,43 @@ class _OperatorShellPageState extends State<OperatorShellPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_safetyAlerts?.startSession());
+    if (_pushCoordinator case final push?) {
+      _chatPushSub = push.chatHints.listen(
+        (_) => unawaited(_refreshUnreadChats()),
+      );
+    }
+    unawaited(_refreshUnreadChats());
+  }
+
+  Future<void> _refreshUnreadChats() async {
+    final repository = _messagingRepository;
+    if (repository == null) return;
+    final epoch = ++_chatRequestEpoch;
+    try {
+      final pages = await Future.wait(
+        ChatKind.values.map((kind) => repository.listThreads(kind)),
+      );
+      if (!mounted || epoch != _chatRequestEpoch) return;
+      final total = pages
+          .expand((page) => page.items)
+          .fold<int>(0, (sum, thread) => sum + thread.unreadCount);
+      setState(() => _unreadChatCount = total);
+    } catch (_) {
+      // Keep the operator shell quiet if unread chat counts cannot be loaded.
+    }
+  }
+
+  Future<void> _openMessages() async {
+    await context.push(AppRoutes.operatorMessages);
+    if (!mounted) return;
+    await _refreshUnreadChats();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshUnreadChats());
+    }
     final alerts = _safetyAlerts;
     if (alerts == null) return;
     if (state == AppLifecycleState.resumed) {
@@ -97,6 +141,7 @@ class _OperatorShellPageState extends State<OperatorShellPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_chatPushSub?.cancel());
     // Sign-out and account changes leave the shell: nothing may survive them.
     unawaited(_safetyAlerts?.reset());
     super.dispose();
@@ -169,8 +214,20 @@ class _OperatorShellPageState extends State<OperatorShellPage>
           IconButton(
             key: const Key('operator_messages_nav_button'),
             tooltip: 'Tin nhắn',
-            icon: const Icon(Icons.chat_bubble_outline, size: 21),
-            onPressed: () => context.push(AppRoutes.operatorMessages),
+            icon: Badge(
+              isLabelVisible: _unreadChatCount > 0,
+              label: Text(
+                _unreadChatCount > 99 ? '99+' : '$_unreadChatCount',
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+              backgroundColor: const Color(0xFFD92D20),
+              child: const Icon(Icons.chat_bubble_outline, size: 21),
+            ),
+            onPressed: () => unawaited(_openMessages()),
           ),
           if (!widget.isDemoMode)
             IconButton(

@@ -2,20 +2,53 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trip_mate_mobile/features/traveler/domain/entities/group_location.dart';
+import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/location_sharing_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/group_location_map.dart';
 import 'package:trip_mate_mobile/shared/widgets/error_view.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-final class LocationSharingPage extends StatelessWidget {
+final class LocationSharingPage extends StatefulWidget {
   const LocationSharingPage({super.key, required this.groupId});
 
   final int groupId;
 
   @override
+  State<LocationSharingPage> createState() => _LocationSharingPageState();
+}
+
+class _LocationSharingPageState extends State<LocationSharingPage>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(context.read<LocationSharingCubit>().refreshLocations());
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Chia sẻ vị trí nhóm')),
+    backgroundColor: AppColors.surface,
+    appBar: AppBar(
+      backgroundColor: AppColors.cardBackground,
+      surfaceTintColor: Colors.transparent,
+      title: const Text('Chia sẻ vị trí nhóm'),
+      bottom: const PreferredSize(
+        preferredSize: Size.fromHeight(1),
+        child: Divider(height: 1, thickness: 1, color: AppColors.line),
+      ),
+    ),
     body: BlocBuilder<LocationSharingCubit, LocationSharingState>(
       builder: (context, state) => switch (state.status) {
         LocationSharingStatus.initial || LocationSharingStatus.loading =>
@@ -30,7 +63,8 @@ final class LocationSharingPage extends StatelessWidget {
         LocationSharingStatus.error => ErrorView(
           message: 'Không thể tải thiết lập chia sẻ vị trí.',
           retryLabel: 'Thử lại',
-          onRetry: () => context.read<LocationSharingCubit>().load(groupId),
+          onRetry: () =>
+              context.read<LocationSharingCubit>().load(widget.groupId),
         ),
         LocationSharingStatus.ready => _Content(state: state),
       },
@@ -132,32 +166,35 @@ final class _Content extends StatelessWidget {
         if (state.locations.isNotEmpty) ...[
           const SizedBox(height: 12),
           for (final location in state.locations)
-            ListTile(
-              leading: const Icon(Icons.location_on_outlined),
-              title: Text(
-                state.memberNames[location.userId] ?? 'Thành viên nhóm',
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              decoration: BoxDecoration(
+                color: AppColors.cardBackground,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.line),
               ),
-              subtitle: Text(
-                'Cập nhật: ${_recordedTime(context, location.recordedAtUtc)}',
-              ),
-              trailing: IconButton(
-                key: Key('open-member-map-${location.userId}'),
-                icon: const Icon(Icons.open_in_new, size: 20),
-                tooltip: 'Mở Google Maps',
-                onPressed: () => unawaited(_openMap(context, location)),
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: AppColors.primarySoft,
+                  child: Icon(
+                    Icons.location_on_outlined,
+                    color: AppColors.primary,
+                  ),
+                ),
+                title: Text(
+                  state.memberNames[location.userId] ?? 'Thành viên nhóm',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+                subtitle: Text(
+                  'Cập nhật: ${_recordedTime(context, location.recordedAtUtc)}',
+                  style: const TextStyle(color: AppColors.muted),
+                ),
               ),
             ),
         ],
-        const SizedBox(height: 8),
-        Text(
-          'Tọa độ chỉ được gửi đến Google khi bạn nhấn nút mở Google Maps.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 16),
-        OutlinedButton(
-          onPressed: () => Navigator.maybePop(context),
-          child: const Text('Đóng'),
-        ),
       ],
     );
   }
@@ -167,21 +204,4 @@ String _recordedTime(BuildContext context, DateTime value) {
   final local = value.toLocal();
   return '${local.day}/${local.month}/${local.year} · '
       '${TimeOfDay.fromDateTime(local).format(context)}';
-}
-
-Future<void> _openMap(BuildContext context, GroupLocation location) async {
-  // Constructing the link is local. Only this explicit tap launches Google Maps.
-  final uri = Uri.https('www.google.com', '/maps/search/', {
-    'api': '1',
-    'query': '${location.latitude},${location.longitude}',
-  });
-  try {
-    if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
-  } catch (_) {
-    // Show the same safe recovery message for missing apps and launch failures.
-  }
-  if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('Không thể mở bản đồ. Vui lòng thử lại.')),
-  );
 }

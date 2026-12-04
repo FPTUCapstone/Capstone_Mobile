@@ -12,6 +12,8 @@ import 'package:trip_mate_mobile/app/theme/app_theme.dart';
 import 'package:trip_mate_mobile/core/constants/app_constants.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/network/session_coordinator.dart';
+import 'package:trip_mate_mobile/core/platform/device_window.dart';
+import 'package:trip_mate_mobile/core/push/chat_push_hint.dart';
 import 'package:trip_mate_mobile/core/push/emergency_push_hint.dart';
 import 'package:trip_mate_mobile/core/push/push_device_coordinator.dart';
 import 'package:trip_mate_mobile/core/push/trip_push_messaging.dart';
@@ -19,6 +21,7 @@ import 'package:trip_mate_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_state.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/pages/splash_page.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/location_share.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/itinerary_share_retry_store.dart';
 import 'package:trip_mate_mobile/features/operator_weather_safety/presentation/cubit/operator_safety_reviews_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/navigation_session_repository.dart';
@@ -62,6 +65,7 @@ class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
   late final GoRouter _router = createAppRouter(_sessionCubit);
   StreamSubscription<TripPushHint>? _pushSubscription;
   StreamSubscription<EmergencyPushHint>? _emergencyPushSubscription;
+  StreamSubscription<ChatPushHint>? _chatPushSubscription;
   AppLifecycleListener? _lifecycle;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final _emergencyPush = EmergencyPushHandler(
@@ -94,6 +98,7 @@ class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
       _emergencyPushSubscription = push.emergencyHints.listen(
         (hint) => unawaited(_emergencyPush.handle(hint)),
       );
+      _chatPushSubscription = push.chatHints.listen(_handleChatPushHint);
       push.listen();
       _lifecycle = AppLifecycleListener(
         onResume: () => unawaited(push.onResumed()),
@@ -104,6 +109,45 @@ class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
       );
     }
     unawaited(_sessionCubit.restoreSession());
+  }
+
+  Future<void> _handleChatPushHint(ChatPushHint hint) async {
+    final session = _sessionCubit.state;
+    if (!session.isAuthenticated) return;
+    final basePath = session.role == UserRole.tourOperator
+        ? AppRoutes.operatorMessages
+        : AppRoutes.travelerMessages;
+    final targetPath = Uri(
+      path: basePath,
+      queryParameters: {
+        'kind': conversationKindApiName(hint.thread.kind),
+        'threadId': '${hint.thread.id}',
+      },
+    ).toString();
+    if (hint.opened) {
+      unawaited(_router.push(targetPath));
+      return;
+    }
+    // Foreground message arrival: show OS heads-up notification + clickable in-app banner.
+    unawaited(
+      ChannelDeviceWindow.showChatNotification(
+        title: hint.notificationTitle,
+        body: hint.notificationBody,
+        tag: 'chat-${hint.thread.key}',
+      ),
+    );
+    _messengerKey.currentState?.hideCurrentSnackBar();
+    _messengerKey.currentState?.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
+        content: Text('${hint.notificationTitle}: ${hint.notificationBody}'),
+        action: SnackBarAction(
+          label: 'Xem',
+          onPressed: () => unawaited(_router.push(targetPath)),
+        ),
+      ),
+    );
   }
 
   Future<void> _handlePushHint(TripPushHint hint) async {
@@ -129,6 +173,7 @@ class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
     }
     unawaited(_pushSubscription?.cancel());
     unawaited(_emergencyPushSubscription?.cancel());
+    unawaited(_chatPushSubscription?.cancel());
     _lifecycle?.dispose();
     _router.dispose();
     _sessionCoordinator.unregister(_sessionCubit.handleSessionExpired);
