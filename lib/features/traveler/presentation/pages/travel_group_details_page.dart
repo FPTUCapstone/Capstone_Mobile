@@ -4,8 +4,12 @@ import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
+import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/friendship_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/group_friend_invite_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/add_friends_to_group_sheet.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/leave_travel_group_result.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_member.dart';
@@ -184,6 +188,40 @@ final class _TravelGroupDetailsPageState extends State<TravelGroupDetailsPage> {
     );
     if (!mounted) return;
     await _refreshGroupMembership();
+  }
+
+  Future<void> _openAddFriends(
+    TravelGroup currentGroup,
+    List<TravelGroupMember> loadedMembers,
+  ) async {
+    final friendRepo = locateOptional<FriendshipRepository>();
+    final inviteRepo = locateOptional<GroupFriendInviteRepository>();
+    if (friendRepo == null || inviteRepo == null) return;
+    final existing = {
+      for (final m in loadedMembers) m.memberId,
+      ?_resolvedUserId,
+    };
+    final added = await showAddFriendsToGroupSheet(
+      context: context,
+      title: 'Thêm bạn bè vào nhóm chuyến đi',
+      subtitle: currentGroup.name,
+      existingMemberUserIds: existing,
+      friendshipRepository: friendRepo,
+      onSubmit: (ids) async {
+        await inviteRepo.addTravelGroupMembersFromFriends(
+          groupId: widget.groupId,
+          friendUserIds: ids,
+        );
+      },
+    );
+    if (added && mounted) {
+      await _refreshGroupMembership();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã thêm bạn bè vào nhóm du lịch.')),
+        );
+      }
+    }
   }
 
   String _membersSummary(List<TravelGroupMember> members) {
@@ -595,6 +633,24 @@ final class _TravelGroupDetailsPageState extends State<TravelGroupDetailsPage> {
                         : AppColors.muted,
                     onTap: () => _openLocationSharing(currentGroup),
                   ),
+                  if (currentGroup != null &&
+                      locateOptional<FriendshipRepository>() != null &&
+                      locateOptional<GroupFriendInviteRepository>() !=
+                          null) ...[
+                    const Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: Color(0xFFECEEEB),
+                    ),
+                    _WorkspaceRow(
+                      key: const Key('add_friends_to_travel_group_button'),
+                      icon: Icons.group_add_outlined,
+                      iconColor: AppColors.primary,
+                      title: 'Thêm bạn bè vào nhóm',
+                      subtitle: 'Chọn nhanh từ danh sách bạn bè',
+                      onTap: () => _openAddFriends(currentGroup, loadedMembers),
+                    ),
+                  ],
                   if (currentGroup != null && _isHost) ...[
                     const Divider(
                       height: 1,
