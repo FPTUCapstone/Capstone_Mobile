@@ -102,16 +102,17 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
     _handledEmergencyKeys.clear();
     // Nothing shown to this account may stay behind for the next one.
     await _clearDisplayed?.call();
-    try {
-      final installationId = await _storage.read(
-        AppConstants.pushInstallationIdKey,
-      );
-      if (installationId != null && installationId.isNotEmpty) {
-        await _repository.remove(installationId);
-      }
-    } catch (_) {
-      // Device removal is best effort and must not block logout.
-    }
+    // Fire-and-forget: device removal is best effort and must not block logout.
+    unawaited(
+      _storage
+          .read(AppConstants.pushInstallationIdKey)
+          .then((id) {
+            if (id != null && id.isNotEmpty) {
+              unawaited(_repository.remove(id).catchError((_) {}));
+            }
+          })
+          .catchError((_) {}),
+    );
   }
 
   /// Starts listening before any sign-in, so a tap on a notification is not lost.

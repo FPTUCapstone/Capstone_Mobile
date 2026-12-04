@@ -45,7 +45,7 @@ void main() {
       );
       await tester.enterText(
         find.byKey(const Key('chat_group_user_search')),
-        'An',
+        '0999000048',
       );
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
@@ -53,7 +53,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('chat_group_user_search')),
-        'Binh',
+        '0999000049',
       );
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
@@ -75,11 +75,11 @@ void main() {
 class _Repository extends TestRepository {
   List<int>? selected;
   @override
-  Future<List<ChatUser>> searchUsers(String query) async => [
-    query == 'An'
-        ? const ChatUser(userId: 8, displayName: 'An')
-        : const ChatUser(userId: 9, displayName: 'Binh'),
-  ];
+  Future<List<ChatUser>> searchUsers(String query) async => switch (query) {
+    '0999000048' => const [ChatUser(userId: 8, displayName: 'An')],
+    '0999000049' => const [ChatUser(userId: 9, displayName: 'Binh')],
+    _ => const [],
+  };
   @override
   Future<ChatThread> createChatGroup({
     required String name,

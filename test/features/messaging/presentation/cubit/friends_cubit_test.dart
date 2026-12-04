@@ -94,14 +94,14 @@ void main() {
       7,
     );
     addTearDown(cubit.close);
-    final first = cubit.search('An');
-    final second = cubit.search('Anh');
-    search.searches['Anh']!.complete(const [
+    final first = cubit.search('0999000048');
+    final second = cubit.search('0999000049');
+    search.searches['0999000049']!.complete(const [
       ChatUser(userId: 7, displayName: 'Me'),
       ChatUser(userId: 8, displayName: 'Anh'),
     ]);
     await second;
-    search.searches['An']!.complete(const [
+    search.searches['0999000048']!.complete(const [
       ChatUser(userId: 9, displayName: 'An'),
     ]);
     await first;
@@ -117,10 +117,10 @@ void main() {
       7,
     );
     final load = cubit.load();
-    final lookup = cubit.search('An');
+    final lookup = cubit.search('0999000048');
     await cubit.close();
     response.complete([]);
-    search.searches['An']!.complete([]);
+    search.searches['0999000048']!.complete([]);
     await Future.wait([load, lookup]);
   });
   test(
