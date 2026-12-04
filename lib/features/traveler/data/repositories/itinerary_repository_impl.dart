@@ -42,7 +42,12 @@ final class ItineraryRepositoryImpl
       final response = await _dioClient.dio.post<Map<String, dynamic>>(
         _path,
         data: request.toJson(),
-        options: Options(headers: {'Idempotency-Key': idempotencyKey}),
+        options: Options(
+          headers: {'Idempotency-Key': idempotencyKey},
+          // A generation can outlast the default 30 s. Giving up early leaves the backend
+          // finishing a draft the app never sees, and a later tap with a new key adds another.
+          receiveTimeout: const Duration(seconds: 120),
+        ),
       );
       final data = response.data;
       if (data == null) {
@@ -52,6 +57,14 @@ final class ItineraryRepositoryImpl
     } catch (error) {
       if (error is DioException && error.response?.statusCode == 429) {
         throw RoutingProviderFailure();
+      }
+      if (error is DioException &&
+          ErrorMapper.extractErrorCode(error.response?.data) ==
+              'planning.generation_contended') {
+        // The backend asks for a retry with the same key; this is not a key conflict.
+        throw const RateLimitFailure(
+          'Hệ thống đang bận, vui lòng thử lại sau giây lát.',
+        );
       }
       throw ErrorMapper.toFailure(error);
     }

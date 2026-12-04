@@ -46,6 +46,7 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
           'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.',
         PermissionFailure() => 'Bạn không có quyền tạo lịch trình.',
         ConflictFailure() => _handleConflict(),
+        RateLimitFailure failure => failure.message,
         RoutingProviderFailure failure => failure.message,
         ConstraintFailure failure => failure.message,
         ValidationFailure failure => failure.message,
