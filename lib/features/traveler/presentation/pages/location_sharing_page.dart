@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/group_location.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/location_sharing_cubit.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/widgets/group_location_map.dart';
 import 'package:trip_mate_mobile/shared/widgets/error_view.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -91,56 +92,67 @@ final class _Content extends StatelessWidget {
           Text(state.message!, key: const Key('location-sharing-message')),
         ],
         const SizedBox(height: 24),
-        Text(
-          'Vị trí thành viên gần đây',
-          style: Theme.of(context).textTheme.titleMedium,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Vị trí thành viên gần đây',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            TextButton.icon(
+              key: const Key('refresh-group-locations'),
+              onPressed: () => unawaited(cubit.refreshLocations()),
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Cập nhật'),
+            ),
+          ],
         ),
-        const SizedBox(height: 8),
-        if (state.locations.isEmpty)
-          const Text(
-            'Chưa có vị trí thành viên nào. Vị trí cũ sẽ tự động hết hạn.',
-          ),
         if (state.membersUnavailable)
-          const Text(
-            'Chưa tải được tên thành viên. Vui lòng cập nhật lại danh sách.',
-          ),
-        TextButton.icon(
-          key: const Key('refresh-group-locations'),
-          onPressed: () => unawaited(cubit.refreshLocations()),
-          icon: const Icon(Icons.refresh),
-          label: const Text('Cập nhật vị trí và tên thành viên'),
-        ),
-        const Text(
-          'Tọa độ chỉ được gửi đến Google khi bạn chọn “Mở Google Maps”.',
-        ),
-        for (final location in state.locations)
-          Card(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.location_on_outlined),
-                  title: Text(
-                    state.memberNames[location.userId] ?? 'Thành viên nhóm',
-                  ),
-                  subtitle: Text(
-                    '${location.latitude.toStringAsFixed(6)}, ${location.longitude.toStringAsFixed(6)}\n'
-                    'Cập nhật: ${_recordedTime(context, location.recordedAtUtc)}',
-                  ),
-                  isThreeLine: true,
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    key: Key('open-member-map-${location.userId}'),
-                    onPressed: () => unawaited(_openMap(context, location)),
-                    icon: const Icon(Icons.open_in_new),
-                    label: const Text('Mở Google Maps'),
-                  ),
-                ),
-              ],
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Chưa tải được tên thành viên. Vui lòng cập nhật lại danh sách.',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
+        const SizedBox(height: 8),
+        GroupLocationMap(
+          locations: state.locations,
+          memberNames: state.memberNames,
+          height: 300,
+        ),
+        if (state.locations.isEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Vị trí cũ sẽ tự động hết hạn.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        if (state.locations.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          for (final location in state.locations)
+            ListTile(
+              leading: const Icon(Icons.location_on_outlined),
+              title: Text(
+                state.memberNames[location.userId] ?? 'Thành viên nhóm',
+              ),
+              subtitle: Text(
+                'Cập nhật: ${_recordedTime(context, location.recordedAtUtc)}',
+              ),
+              trailing: IconButton(
+                key: Key('open-member-map-${location.userId}'),
+                icon: const Icon(Icons.open_in_new, size: 20),
+                tooltip: 'Mở Google Maps',
+                onPressed: () => unawaited(_openMap(context, location)),
+              ),
+            ),
+        ],
+        const SizedBox(height: 8),
+        Text(
+          'Tọa độ chỉ được gửi đến Google khi bạn nhấn nút mở Google Maps.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         const SizedBox(height: 16),
         OutlinedButton(
           onPressed: () => Navigator.maybePop(context),
