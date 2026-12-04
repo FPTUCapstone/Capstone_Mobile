@@ -345,14 +345,12 @@ void main() {
       expect(minutesField.controller?.text, '0');
     });
 
-    testWidgets('accepts any hours and minutes, even past midnight', (
-      tester,
-    ) async {
+    testWidgets('accepts any hours and minutes up to 16 hours', (tester) async {
       await showDurationFields(tester);
 
       await tester.enterText(
         find.byKey(const Key('available_hours_field')),
-        '30',
+        '15',
       );
       await tester.enterText(
         find.byKey(const Key('available_minutes_field')),
@@ -362,7 +360,7 @@ void main() {
 
       expect(
         helperText(tester),
-        startsWith('Từ 1 giờ đến 3 ngày. Kết thúc lúc '),
+        startsWith('Từ 1 giờ đến 16 giờ. Kết thúc lúc '),
       );
     });
 
@@ -382,12 +380,31 @@ void main() {
       expect(helperText(tester), 'Thời lượng tối thiểu là 1 giờ.');
     });
 
-    testWidgets('rejects more than three days', (tester) async {
+    testWidgets('accepts a trip of exactly 16 hours', (tester) async {
       await showDurationFields(tester);
 
       await tester.enterText(
         find.byKey(const Key('available_hours_field')),
-        '72',
+        '16',
+      );
+      await tester.enterText(
+        find.byKey(const Key('available_minutes_field')),
+        '0',
+      );
+      await tester.pump();
+
+      expect(
+        helperText(tester),
+        isNot('Lịch trình tối đa 16 giờ trong một ngày.'),
+      );
+    });
+
+    testWidgets('rejects more than 16 hours', (tester) async {
+      await showDurationFields(tester);
+
+      await tester.enterText(
+        find.byKey(const Key('available_hours_field')),
+        '16',
       );
       await tester.enterText(
         find.byKey(const Key('available_minutes_field')),
@@ -395,7 +412,14 @@ void main() {
       );
       await tester.pump();
 
-      expect(helperText(tester), 'Chuyến đi tối đa 72 giờ (3 ngày).');
+      expect(helperText(tester), 'Lịch trình tối đa 16 giờ trong một ngày.');
+    });
+
+    testWidgets('offers no multi-day preset', (tester) async {
+      await showDurationFields(tester);
+
+      expect(find.text('12 giờ'), findsOneWidget);
+      expect(find.text('2 ngày'), findsNothing);
     });
 
     testWidgets('rejects more than 59 minutes', (tester) async {

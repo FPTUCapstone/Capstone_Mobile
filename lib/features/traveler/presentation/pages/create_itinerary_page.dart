@@ -55,7 +55,6 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     ('4 giờ', 240),
     ('8 giờ', 480),
     ('12 giờ', 720),
-    ('2 ngày', 2880),
   ];
 
   late final bool _useMapbox =
@@ -422,7 +421,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
         _durationError = 'Thời lượng tối thiểu là 1 giờ.';
       } else if (total > maxAvailableMinutes) {
         _availableMinutes = null;
-        _durationError = 'Chuyến đi tối đa 72 giờ (3 ngày).';
+        _durationError = 'Lịch trình tối đa 16 giờ trong một ngày.';
       } else {
         _availableMinutes = total;
         _durationError = null;
@@ -1702,7 +1701,7 @@ final class _SettingsCard extends StatelessWidget {
     final end = startAt.add(Duration(minutes: minutes));
     final dd = end.day.toString().padLeft(2, '0');
     final mm = end.month.toString().padLeft(2, '0');
-    return 'Từ 1 giờ đến 3 ngày. Kết thúc lúc ${_timeLabel(end)} ngày $dd/$mm/${end.year}.';
+    return 'Từ 1 giờ đến 16 giờ. Kết thúc lúc ${_timeLabel(end)} ngày $dd/$mm/${end.year}.';
   }
 
   @override
@@ -1727,7 +1726,7 @@ final class _SettingsCard extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            'Chuyến đi từ 1 giờ đến 3 ngày, có thể kéo dài qua đêm',
+            'Chuyến đi trong một ngày, từ 1 giờ đến 16 giờ',
             style: TextStyle(fontSize: 11.5, color: palette.secondary),
           ),
           const SizedBox(height: 12),
