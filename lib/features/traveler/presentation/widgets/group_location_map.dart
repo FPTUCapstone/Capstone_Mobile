@@ -47,9 +47,9 @@ final class GroupLocationMap extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 'Chưa có vị trí thành viên nào.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.muted,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: AppColors.muted),
               ),
             ],
           ),
