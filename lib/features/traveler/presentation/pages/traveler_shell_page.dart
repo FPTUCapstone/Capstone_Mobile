@@ -271,19 +271,23 @@ class _TravelerShellPageState extends State<TravelerShellPage>
                 IconButton(
                   key: const Key('traveler_messages_nav_button'),
                   tooltip: 'Tin nhắn',
-                  icon: Badge(
-                    isLabelVisible: _unreadChatCount > 0,
-                    label: Text(
-                      _unreadChatCount > 99 ? '99+' : '$_unreadChatCount',
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                    backgroundColor: const Color(0xFFD92D20),
-                    child: const Icon(Icons.chat_bubble_outline, size: 21),
-                  ),
+                  icon: _unreadChatCount > 0
+                      ? Badge(
+                          label: Text(
+                            _unreadChatCount > 99 ? '99+' : '$_unreadChatCount',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                          backgroundColor: const Color(0xFFD92D20),
+                          child: const Icon(
+                            Icons.chat_bubble_outline,
+                            size: 21,
+                          ),
+                        )
+                      : const Icon(Icons.chat_bubble_outline, size: 21),
                   onPressed: () => unawaited(_openMessages()),
                 ),
                 IconButton(
