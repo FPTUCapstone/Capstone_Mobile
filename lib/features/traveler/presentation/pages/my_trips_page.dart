@@ -140,7 +140,9 @@ class _MyTripsPageState extends State<MyTripsPage> {
       };
     }
 
+    // A finished trip lives in Trip History, not among upcoming trips or drafts.
     final filtered = state.trips
+        .where((trip) => trip.status.toLowerCase() != 'completed')
         .where((trip) => _matchesFilter(trip, _filter))
         .toList(growable: false);
 

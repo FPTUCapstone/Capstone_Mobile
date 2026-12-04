@@ -124,6 +124,24 @@ void main() {
     },
   );
 
+  testWidgets('a trip the traveler already finished is not listed', (
+    tester,
+  ) async {
+    await pumpTrips(
+      tester,
+      FakeItineraryListRepository({
+        1: tripPage([
+          tripSummary(60014),
+          tripSummary(60016, status: 'Completed'),
+        ]),
+      }),
+    );
+
+    expect(find.text('Trip 60014'), findsOneWidget);
+    expect(find.text('Trip 60016'), findsNothing);
+    expect(find.text('BẢN NHÁP GẦN ĐÂY'), findsNothing);
+  });
+
   testWidgets('opening a trip leads to its itinerary detail', (tester) async {
     final repository = FakeItineraryListRepository({
       1: tripPage([tripSummary(60014)]),
