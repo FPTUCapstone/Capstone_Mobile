@@ -142,6 +142,53 @@ void main() {
     expect((adapter.request?.data as Map)['eventType'], 'Dislike');
   });
 
+  group('generate', () {
+    const request = ItineraryGenerationRequest(
+      startAt: '2026-12-06T08:00:00',
+      timeZoneId: 'Asia/Ho_Chi_Minh',
+      startLatitude: 16.0544,
+      startLongitude: 108.2022,
+      explorationLatitude: 16.0592,
+      explorationLongitude: 108.2464,
+      returnToStart: true,
+      availableMinutes: 480,
+      transportMode: TransportMode.motorbike,
+      searchRadiusKm: 10,
+      mandatoryPoiIds: [],
+      restPreference: RestPreference.auto,
+    );
+
+    test('waits longer than the default for a generation to finish', () async {
+      final adapter = respond({'title': 'Not found'}, statusCode: 404);
+
+      await expectLater(
+        repository.generate(request: request, idempotencyKey: 'key-1'),
+        throwsA(isA<NotFoundFailure>()),
+      );
+
+      expect(adapter.request?.receiveTimeout, const Duration(seconds: 120));
+      expect(adapter.request?.headers['Idempotency-Key'], 'key-1');
+    });
+
+    test('a busy backend is not reported as a key conflict', () async {
+      respond({
+        'status': 409,
+        'errorCode': 'planning.generation_contended',
+      }, statusCode: 409);
+
+      await expectLater(
+        repository.generate(request: request, idempotencyKey: 'key-1'),
+        throwsA(
+          isA<RateLimitFailure>().having(
+            (failure) => failure.message,
+            'message',
+            'Hệ thống đang bận, vui lòng thử lại sau giây lát.',
+          ),
+        ),
+      );
+    });
+  });
+
   test('feedback the backend rejects is a typed failure', () async {
     respond({'title': 'Not found'}, statusCode: 404);
 
