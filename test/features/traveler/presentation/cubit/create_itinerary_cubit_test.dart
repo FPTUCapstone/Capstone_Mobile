@@ -146,6 +146,39 @@ void main() {
     },
   );
 
+  blocTest<CreateItineraryCubit, CreateItineraryState>(
+    'a busy backend keeps the key so the retry cannot create a second draft',
+    build: () {
+      repository = _FailingRepository(
+        const RateLimitFailure(
+          'Hệ thống đang bận, vui lòng thử lại sau giây lát.',
+        ),
+      );
+      var next = 0;
+      return CreateItineraryCubit(
+        repository: repository,
+        operationKeyFactory: () => 'key-${++next}',
+      );
+    },
+    act: (cubit) async {
+      await cubit.generate(request);
+      await cubit.generate(request);
+    },
+    expect: () => [
+      const CreateItineraryState.generating(),
+      const CreateItineraryState.failure(
+        'Hệ thống đang bận, vui lòng thử lại sau giây lát.',
+      ),
+      const CreateItineraryState.generating(),
+      const CreateItineraryState.failure(
+        'Hệ thống đang bận, vui lòng thử lại sau giây lát.',
+      ),
+    ],
+    verify: (cubit) {
+      expect((repository as _FailingRepository).keys, ['key-1', 'key-1']);
+    },
+  );
+
   test(
     'does not emit a late generation result after the cubit is closed',
     () async {
@@ -211,6 +244,9 @@ const _generatedItinerary = GeneratedItinerary(
 );
 
 final class _FailingRepository implements ItineraryRepository {
+  _FailingRepository([this.error]);
+
+  final Object? error;
   final keys = <String>[];
 
   @override
@@ -219,7 +255,7 @@ final class _FailingRepository implements ItineraryRepository {
     required String idempotencyKey,
   }) async {
     keys.add(idempotencyKey);
-    throw Exception('offline');
+    throw error ?? Exception('offline');
   }
 
   @override
