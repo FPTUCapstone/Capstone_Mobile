@@ -4,10 +4,17 @@ import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
+import 'package:trip_mate_mobile/core/di/service_locator.dart';
+import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
 import 'package:trip_mate_mobile/core/utils/calendar_date_format.dart';
 import 'package:trip_mate_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/friendship.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/friendship_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/group_friend_invite_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/add_friends_to_group_sheet.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/friend_action_chip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_member.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_members.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/usecases/rename_travel_group_use_case.dart';
@@ -47,6 +54,14 @@ final class TravelGroupMembersPage extends StatefulWidget {
 final class _TravelGroupMembersPageState extends State<TravelGroupMembersPage> {
   int? _resolvedUserId;
   int? _pendingRemovalMemberId;
+  Map<int, Friendship>? _friendships;
+  bool _friendBusy = false;
+
+  FriendshipRepository? get _friendshipRepo =>
+      locateOptional<FriendshipRepository>();
+
+  GroupFriendInviteRepository? get _inviteRepo =>
+      locateOptional<GroupFriendInviteRepository>();
 
   @override
   void initState() {
@@ -54,6 +69,73 @@ final class _TravelGroupMembersPageState extends State<TravelGroupMembersPage> {
     _resolvedUserId = widget.currentUserId;
     if (_resolvedUserId == null) {
       _resolveUserId();
+    }
+    _loadFriendships();
+  }
+
+  Future<void> _loadFriendships() async {
+    final repo = _friendshipRepo;
+    if (repo == null) return;
+    try {
+      final list = await repo.list();
+      if (!mounted) return;
+      setState(() {
+        _friendships = {for (final f in list) f.userId: f};
+      });
+    } catch (_) {
+      // Non-fatal.
+    }
+  }
+
+  Future<void> _handleFriendAction(
+    int otherUserId,
+    FriendshipAction action,
+  ) async {
+    final repo = _friendshipRepo;
+    if (repo == null || _friendBusy) return;
+    setState(() => _friendBusy = true);
+    try {
+      await repo.update(otherUserId, action);
+      await _loadFriendships();
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is Failure ? e.message : 'Không thể cập nhật kết bạn.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _friendBusy = false);
+    }
+  }
+
+  Future<void> _openAddFriends(TravelGroupMembers members) async {
+    final friendRepo = _friendshipRepo;
+    final inviteRepo = _inviteRepo;
+    if (friendRepo == null || inviteRepo == null) return;
+    final existing = {
+      for (final m in members.members) m.memberId,
+      ?_resolvedUserId,
+    };
+    final added = await showAddFriendsToGroupSheet(
+      context: context,
+      title: 'Thêm bạn bè vào nhóm chuyến đi',
+      subtitle: members.groupName,
+      existingMemberUserIds: existing,
+      friendshipRepository: friendRepo,
+      onSubmit: (ids) async {
+        await inviteRepo.addTravelGroupMembersFromFriends(
+          groupId: widget.groupId,
+          friendUserIds: ids,
+        );
+      },
+    );
+    if (added && mounted) {
+      await context.read<TravelGroupMembersCubit>().load(
+        groupId: widget.groupId,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã thêm bạn bè vào nhóm du lịch.')),
+        );
+      }
     }
   }
 
@@ -154,6 +236,19 @@ final class _TravelGroupMembersPageState extends State<TravelGroupMembersPage> {
               backgroundColor: AppColors.cardBackground,
               surfaceTintColor: Colors.transparent,
               actions: [
+                if (loadedMembers != null &&
+                    isTravelerRole &&
+                    _friendshipRepo != null &&
+                    _inviteRepo != null)
+                  IconButton(
+                    key: const Key('travel_group_members_add_friends_button'),
+                    tooltip: 'Thêm bạn bè vào nhóm',
+                    icon: const Icon(
+                      Icons.person_add_alt_1_outlined,
+                      color: AppColors.primary,
+                    ),
+                    onPressed: () => _openAddFriends(loadedMembers),
+                  ),
                 if (loadedMembers != null)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -185,6 +280,11 @@ final class _TravelGroupMembersPageState extends State<TravelGroupMembersPage> {
                 allowHostRename: isTravelerRole,
                 onRename: () => _openRenameDialog(members),
                 onRemove: _confirmRemoval,
+                friendships: _friendships,
+                friendBusy: _friendBusy,
+                onFriendAction: _friendshipRepo == null
+                    ? null
+                    : _handleFriendAction,
                 onOpenItinerary: () =>
                     _openItinerary(context, members.itineraryId),
                 banner: state.removedMemberName != null
@@ -291,6 +391,9 @@ final class _MembersContent extends StatelessWidget {
     this.onOpenItinerary,
     this.pendingRemovalMemberId,
     this.banner,
+    this.friendships,
+    this.friendBusy = false,
+    this.onFriendAction,
   });
 
   final TravelGroupMembers members;
@@ -301,6 +404,10 @@ final class _MembersContent extends StatelessWidget {
   final VoidCallback? onOpenItinerary;
   final int? pendingRemovalMemberId;
   final _RemovalBannerData? banner;
+  final Map<int, Friendship>? friendships;
+  final bool friendBusy;
+  final Future<void> Function(int otherUserId, FriendshipAction action)?
+  onFriendAction;
 
   @override
   Widget build(BuildContext context) {
@@ -362,6 +469,9 @@ final class _MembersContent extends StatelessWidget {
                     currentUserId: currentUserId,
                     isPendingRemoval: false,
                     onRemove: null,
+                    friendship: friendships?[hosts[i].memberId],
+                    friendBusy: friendBusy,
+                    onFriendAction: onFriendAction,
                   ),
                 ],
               ],
@@ -393,6 +503,9 @@ final class _MembersContent extends StatelessWidget {
                     isPendingRemoval:
                         pendingRemovalMemberId == otherMembers[i].memberId,
                     onRemove: onRemove,
+                    friendship: friendships?[otherMembers[i].memberId],
+                    friendBusy: friendBusy,
+                    onFriendAction: onFriendAction,
                   ),
                 ],
               ],
@@ -626,6 +739,9 @@ final class _MemberRow extends StatelessWidget {
     required this.isPendingRemoval,
     this.currentUserId,
     this.onRemove,
+    this.friendship,
+    this.friendBusy = false,
+    this.onFriendAction,
   });
 
   final TravelGroupMember member;
@@ -633,6 +749,10 @@ final class _MemberRow extends StatelessWidget {
   final bool isPendingRemoval;
   final int? currentUserId;
   final void Function(TravelGroupMember)? onRemove;
+  final Friendship? friendship;
+  final bool friendBusy;
+  final Future<void> Function(int otherUserId, FriendshipAction action)?
+  onFriendAction;
 
   @override
   Widget build(BuildContext context) {
@@ -726,6 +846,16 @@ final class _MemberRow extends StatelessWidget {
                 ],
               ),
             ),
+            if (!isSelf && currentUserId != null && onFriendAction != null) ...[
+              const SizedBox(width: 6),
+              FriendActionChip(
+                otherUserId: member.memberId,
+                currentUserId: currentUserId!,
+                friendship: friendship,
+                busy: friendBusy,
+                onAction: onFriendAction!,
+              ),
+            ],
             if (member.isHost) ...[
               const SizedBox(width: 8),
               const Text(
