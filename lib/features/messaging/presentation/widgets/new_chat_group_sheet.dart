@@ -102,10 +102,11 @@ class _NewChatGroupSheetState extends State<NewChatGroupSheet> {
               key: const Key('chat_group_user_search'),
               controller: _query,
               enabled: !_creating,
+              keyboardType: TextInputType.phone,
               onChanged: _search,
               decoration: const InputDecoration(
-                labelText: 'Tìm theo tên (ít nhất 2 ký tự)',
-                prefixIcon: Icon(Icons.search),
+                labelText: 'Tìm theo số điện thoại (10–11 chữ số)',
+                prefixIcon: Icon(Icons.phone_outlined),
                 border: OutlineInputBorder(),
               ),
             ),
@@ -119,12 +120,12 @@ class _NewChatGroupSheetState extends State<NewChatGroupSheet> {
                 ),
               ),
             if (!state.searching &&
-                _query.text.trim().length >= 2 &&
+                RegExp(r'^\d{10,11}$').hasMatch(_query.text.trim()) &&
                 state.searchResults.isEmpty &&
                 state.searchError == null)
               const Padding(
                 padding: EdgeInsets.all(12),
-                child: Text('Không tìm thấy người dùng phù hợp.'),
+                child: Text('Không tìm thấy người dùng với số điện thoại này.'),
               ),
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 240),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/chat.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/group_location.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/group_location_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/group_location_publisher.dart';
@@ -205,10 +206,20 @@ final class _Publisher implements GroupLocationPublisher {
       permissionGranted;
 
   @override
+  Future<DeviceGroupLocation> currentPosition() async =>
+      const DeviceGroupLocation(latitude: 16.0544, longitude: 108.2022);
+
+  @override
   Future<void> start(int groupId) async => activeGroups.add(groupId);
 
   @override
   Future<void> stop(int groupId) async => activeGroups.remove(groupId);
+
+  @override
+  Future<void> startConversation(ChatThreadRef conversation) async {}
+
+  @override
+  Future<void> stopConversation(ChatThreadRef conversation) async {}
 
   @override
   Future<void> suspend() async {

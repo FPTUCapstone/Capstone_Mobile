@@ -6,12 +6,14 @@ import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
+import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
 import 'package:trip_mate_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
-import 'package:trip_mate_mobile/features/messaging/domain/entities/itinerary_share.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/location_share.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/itinerary_share_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/location_share_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/friends_cubit.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/itinerary_share_cubit.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/itinerary_share_retry_store.dart';
@@ -25,8 +27,10 @@ import 'package:trip_mate_mobile/features/messaging/presentation/widgets/messagi
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/new_chat_group_sheet.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/viet_qr_sheet.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_list_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/services/group_location_publisher.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/session_identity_helper.dart';
 import 'package:trip_mate_mobile/shared/widgets/error_view.dart';
+import 'package:uuid/uuid.dart';
 
 enum _ThreadFilter { all, unread, group, direct }
 
@@ -45,9 +49,15 @@ void _leaveMessagingRoute(BuildContext context, UserRole? role) {
 
 /// Resolves the authoritative signed-in user ID before creating a route-scoped [MessengerCubit].
 class MessengerRoutePage extends StatefulWidget {
-  const MessengerRoutePage({super.key, this.initialGroupId, this.storage});
+  const MessengerRoutePage({
+    super.key,
+    this.initialGroupId,
+    this.initialThread,
+    this.storage,
+  });
 
   final int? initialGroupId;
+  final ChatThreadRef? initialThread;
   final SecureStorageService? storage;
 
   @override
@@ -100,12 +110,15 @@ class _MessengerRoutePageState extends State<MessengerRoutePage> {
         return BlocProvider<MessengerCubit>(
           key: ValueKey(userId),
           create: (_) =>
-              serviceLocator<MessengerCubit>(param1: userId)
-                ..initialize(initialGroupId: widget.initialGroupId),
+              serviceLocator<MessengerCubit>(param1: userId)..initialize(
+                initialGroupId: widget.initialGroupId,
+                initialThread: widget.initialThread,
+              ),
           child: MessengerPage(
             userId: userId,
             userRole: role,
             initialGroupId: widget.initialGroupId,
+            initialThread: widget.initialThread,
           ),
         );
       },
@@ -120,12 +133,14 @@ class MessengerPage extends StatefulWidget {
     this.userRole,
     this.displayName = 'Bạn',
     this.initialGroupId,
+    this.initialThread,
   });
 
   final int userId;
   final UserRole? userRole;
   final String displayName;
   final int? initialGroupId;
+  final ChatThreadRef? initialThread;
 
   @override
   State<MessengerPage> createState() => _MessengerPageState();
@@ -144,7 +159,9 @@ class _MessengerPageState extends State<MessengerPage>
   String _threadQuery = '';
   String _messageQuery = '';
   bool _showMessageSearch = false;
-  late bool _showThreadOnlyOnMobile = widget.initialGroupId != null;
+  late bool _showThreadOnlyOnMobile =
+      widget.initialGroupId != null || widget.initialThread != null;
+  bool _sharingLocation = false;
   int _currentSearchMatch = 0;
   final Map<int, GlobalKey> _msgKeys = {};
 
@@ -184,8 +201,9 @@ class _MessengerPageState extends State<MessengerPage>
       };
       if (!matchesFilter) return false;
       if (q.isEmpty) return true;
+      final preview = formatChatMessagePreview(t.lastMessage, fallback: '');
       return t.title.toLowerCase().contains(q) ||
-          (t.lastMessage?.toLowerCase().contains(q) ?? false);
+          preview.toLowerCase().contains(q);
     }).toList();
   }
 
@@ -196,7 +214,11 @@ class _MessengerPageState extends State<MessengerPage>
     if (q.isEmpty) return const [];
     return [
       for (int i = 0; i < messages.length; i++)
-        if (messages[i].content.toLowerCase().contains(q)) i,
+        if (formatChatMessagePreview(
+          messages[i].content,
+          fallback: '',
+        ).toLowerCase().contains(q))
+          i,
     ];
   }
 
@@ -217,11 +239,12 @@ class _MessengerPageState extends State<MessengerPage>
         );
       } else if (_scrollController.hasClients) {
         // Item not yet built — scroll toward its estimated position.
-        // In reversed ListView oldest=top=maxScrollExtent, newest=bottom=0.
+        // In reversed ListView oldest (index 0) = top = maxScrollExtent,
+        // newest (length - 1) = bottom = 0.
         final msgs = _cubit.state.messages;
-        final fraction = msgs.isEmpty
+        final fraction = msgs.length <= 1
             ? 0.0
-            : matchIndices[clamped] / msgs.length;
+            : 1.0 - (matchIndices[clamped] / (msgs.length - 1));
         _scrollController.animateTo(
           _scrollController.position.maxScrollExtent * fraction,
           duration: const Duration(milliseconds: 300),
@@ -252,6 +275,7 @@ class _MessengerPageState extends State<MessengerPage>
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) => BlocProvider.value(
         value: _cubit,
         child: _NewDirectSheet(
@@ -266,7 +290,10 @@ class _MessengerPageState extends State<MessengerPage>
             setState(() {
               _showThreadOnlyOnMobile = true;
               _messageQuery = '';
+              _messageSearchController.clear();
               _showMessageSearch = false;
+              _currentSearchMatch = 0;
+              _msgKeys.clear();
             });
           },
         ),
@@ -560,7 +587,89 @@ class _MessengerPageState extends State<MessengerPage>
   }
 
   void _backToThreads() {
-    setState(() => _showThreadOnlyOnMobile = false);
+    _cubit.clearSelection();
+    setState(() {
+      _showThreadOnlyOnMobile = false;
+      _messageQuery = '';
+      _messageSearchController.clear();
+      _showMessageSearch = false;
+      _currentSearchMatch = 0;
+      _msgKeys.clear();
+    });
+  }
+
+  Future<void> _openConversationLocationMap(ChatThread selected) async {
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    await router.push(
+      AppRoutes.conversationLocationPath(
+        conversationKindApiName(selected.kind),
+        selected.id,
+      ),
+      extra: selected.title,
+    );
+  }
+
+  Future<void> _shareLiveLocation(ChatThread selected) async {
+    if (_sharingLocation) return;
+    final repo = locateOptional<LocationShareRepository>();
+    final publisher = locateOptional<GroupLocationPublisher>();
+    if (repo == null || publisher == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Tính năng chia sẻ vị trí hiện chưa khả dụng.'),
+          ),
+        );
+      }
+      return;
+    }
+    setState(() => _sharingLocation = true);
+    try {
+      final permitted = await publisher.ensurePermission(request: true);
+      if (!permitted) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text(
+                'Cần cấp quyền vị trí để chia sẻ vị trí trực tiếp.',
+              ),
+              action: SnackBarAction(
+                label: 'Cài đặt',
+                onPressed: () => unawaited(publisher.openSettings()),
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      final position = await publisher.currentPosition();
+      await repo.share(
+        conversation: selected.ref,
+        latitude: position.latitude,
+        longitude: position.longitude,
+        clientRequestId: const Uuid().v4(),
+      );
+      try {
+        await publisher.startConversation(selected.ref);
+      } catch (_) {
+        // The share card is already persisted; next refresh retries publishing.
+      }
+      if (mounted && !_cubit.isClosed) {
+        await _cubit.refresh();
+      }
+    } catch (error) {
+      if (mounted) {
+        final msg = error is Failure
+            ? error.message
+            : 'Không thể chia sẻ vị trí lúc này. Vui lòng thử lại.';
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(msg)));
+      }
+    } finally {
+      if (mounted) setState(() => _sharingLocation = false);
+    }
   }
 
   Future<void> _openFriends() async {
@@ -646,105 +755,215 @@ class _MessengerPageState extends State<MessengerPage>
         widget.userRole == UserRole.traveler;
     FocusScope.of(context).unfocus();
 
+    final kindHint = switch (selected.kind) {
+      ChatKind.direct => 'Cuộc trò chuyện 1–1',
+      ChatKind.group => 'Nhóm chuyến đi',
+      ChatKind.chatGroup => 'Nhóm trò chuyện',
+    };
+
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.cardBackground,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  key: const Key('tool_share_itinerary'),
-                  leading: const Icon(Icons.route_outlined),
-                  title: const Text('Chia sẻ lịch trình'),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.line,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Tiện ích đoạn chat',
+                          style: Theme.of(sheetContext).textTheme.titleSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.ink,
+                              ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          kindHint,
+                          style: Theme.of(sheetContext).textTheme.bodySmall
+                              ?.copyWith(color: AppColors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(sheetContext),
+                    child: const Text(
+                      'Đóng',
+                      style: TextStyle(color: AppColors.muted),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _ToolSheetTile(
+                key: const Key('tool_share_location'),
+                icon: Icons.share_location_outlined,
+                title: 'Chia sẻ vị trí trực tiếp',
+                subtitle: _sharingLocation
+                    ? 'Đang lấy vị trí hiện tại…'
+                    : 'Gửi thẻ bản đồ cập nhật theo thời gian thực',
+                highlighted: true,
+                enabled: !_sharingLocation,
+                onTap: _sharingLocation
+                    ? null
+                    : () {
+                        Navigator.pop(sheetContext);
+                        unawaited(_shareLiveLocation(selected));
+                      },
+              ),
+              const SizedBox(height: 8),
+              _ToolSheetTile(
+                key: const Key('tool_share_itinerary'),
+                icon: Icons.route_outlined,
+                title: 'Chia sẻ lịch trình',
+                subtitle: 'Gửi bản xem chỉ đọc cho người trong chat',
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  unawaited(_openItineraryShare(selected.ref));
+                },
+              ),
+              if (isTravelGroup) ...[
+                const SizedBox(height: 14),
+                const Divider(height: 1, color: AppColors.line),
+                const SizedBox(height: 10),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 8),
+                  child: Text(
+                    'DÀNH RIÊNG CHO NHÓM CHUYẾN ĐI',
+                    style: Theme.of(sheetContext).textTheme.labelSmall
+                        ?.copyWith(
+                          color: AppColors.muted,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                        ),
+                  ),
+                ),
+                _ToolSheetTile(
+                  key: const Key('tool_create_poll'),
+                  icon: Icons.poll_outlined,
+                  title: 'Tạo bình chọn',
+                  subtitle:
+                      'Tạo hội ý nhanh cho các thành viên trong chuyến đi',
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    unawaited(_openItineraryShare(selected.ref));
+                    _openComposerSheet(state, GroupComposerKind.poll);
                   },
                 ),
-                if (isTravelGroup) ...[
-                  ListTile(
-                    key: const Key('tool_create_poll'),
-                    leading: const Icon(Icons.poll_outlined),
-                    title: const Text('Tạo bình chọn'),
+                const SizedBox(height: 8),
+                _ToolSheetTile(
+                  key: const Key('tool_create_expense'),
+                  icon: Icons.receipt_long_outlined,
+                  title: 'Chia tiền (VietQR)',
+                  enabled:
+                      state.members.isNotEmpty || state.membersError != null,
+                  subtitle: state.members.isNotEmpty
+                      ? 'Tạo phiếu chia chi phí và mã chuyển khoản nhanh'
+                      : state.membersError != null
+                      ? 'Chưa tải được danh sách thành viên. Nhấn để thử lại.'
+                      : 'Đang tải danh sách thành viên…',
+                  onTap: state.members.isNotEmpty
+                      ? () {
+                          Navigator.pop(sheetContext);
+                          _openComposerSheet(
+                            state,
+                            GroupComposerKind.splitBill,
+                          );
+                        }
+                      : state.membersError != null
+                      ? () {
+                          Navigator.pop(sheetContext);
+                          unawaited(_cubit.reloadMembers());
+                        }
+                      : null,
+                ),
+                if (canManage) ...[
+                  const SizedBox(height: 8),
+                  _ToolSheetTile(
+                    key: const Key('tool_create_broadcast'),
+                    icon: Icons.campaign_outlined,
+                    title: 'Phát thông báo nhóm',
+                    subtitle: 'Gửi thông báo quan trọng tới toàn bộ thành viên',
                     onTap: () {
                       Navigator.pop(sheetContext);
-                      _openComposerSheet(state, GroupComposerKind.poll);
+                      _openComposerSheet(state, GroupComposerKind.broadcast);
                     },
                   ),
-                  ListTile(
-                    key: const Key('tool_create_expense'),
-                    leading: const Icon(Icons.receipt_long_outlined),
-                    title: const Text('Chia tiền (VietQR)'),
-                    enabled: state.members.isNotEmpty,
-                    subtitle: state.members.isEmpty
-                        ? const Text('Đang tải danh sách thành viên…')
-                        : null,
-                    onTap: state.members.isEmpty
-                        ? null
-                        : () {
-                            Navigator.pop(sheetContext);
-                            _openComposerSheet(
-                              state,
-                              GroupComposerKind.splitBill,
-                            );
-                          },
+                  const SizedBox(height: 8),
+                  _ToolSheetTile(
+                    key: const Key('tool_create_roll_call'),
+                    icon: Icons.how_to_reg_outlined,
+                    title: 'Tạo điểm danh',
+                    subtitle: 'Kiểm tra trạng thái tập trung của nhóm',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _openComposerSheet(state, GroupComposerKind.rollCall);
+                    },
                   ),
-                  if (canManage) ...[
-                    ListTile(
-                      key: const Key('tool_create_broadcast'),
-                      leading: const Icon(Icons.campaign_outlined),
-                      title: const Text('Phát thông báo nhóm'),
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        _openComposerSheet(state, GroupComposerKind.broadcast);
-                      },
-                    ),
-                    ListTile(
-                      key: const Key('tool_create_roll_call'),
-                      leading: const Icon(Icons.how_to_reg_outlined),
-                      title: const Text('Tạo điểm danh'),
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        _openComposerSheet(state, GroupComposerKind.rollCall);
-                      },
-                    ),
-                  ],
-                ],
-                if (hasLocation) ...[
-                  const Divider(),
-                  for (final entry in [
-                    (
-                      action: 'location',
-                      label: 'Thiết lập chia sẻ vị trí',
-                      icon: Icons.location_on_outlined,
-                    ),
-                    (
-                      action: 'live',
-                      label: 'GPS trực tiếp chuyến đi',
-                      icon: Icons.my_location,
-                    ),
-                    if (selected.hostUserId == widget.userId)
-                      (
-                        action: 'invite',
-                        label: 'Mời thành viên',
-                        icon: Icons.person_add_outlined,
-                      ),
-                  ])
-                    ListTile(
-                      key: Key('tool_${entry.action}'),
-                      leading: Icon(entry.icon),
-                      title: Text(entry.label),
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        unawaited(_openTravelControl(entry.action, selected));
-                      },
-                    ),
                 ],
               ],
-            ),
+              if (hasLocation) ...[
+                const SizedBox(height: 14),
+                const Divider(height: 1, color: AppColors.line),
+                const SizedBox(height: 10),
+                for (final entry in [
+                  (
+                    action: 'location',
+                    label: 'Thiết lập chia sẻ vị trí',
+                    subtitle: 'Bật/tắt chia sẻ vị trí của nhóm chuyến đi',
+                    icon: Icons.location_on_outlined,
+                  ),
+                  (
+                    action: 'live',
+                    label: 'GPS trực tiếp chuyến đi',
+                    subtitle: 'Mở bản đồ trực tiếp theo dõi hành trình',
+                    icon: Icons.my_location,
+                  ),
+                  if (selected.hostUserId == widget.userId)
+                    (
+                      action: 'invite',
+                      label: 'Mời thành viên',
+                      subtitle: 'Chia sẻ mã mời tham gia nhóm chuyến đi',
+                      icon: Icons.person_add_outlined,
+                    ),
+                ]) ...[
+                  _ToolSheetTile(
+                    key: Key('tool_${entry.action}'),
+                    icon: entry.icon,
+                    title: entry.label,
+                    subtitle: entry.subtitle,
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      unawaited(_openTravelControl(entry.action, selected));
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ],
+            ],
           ),
         ),
       ),
@@ -894,6 +1113,17 @@ class _MessengerPageState extends State<MessengerPage>
     final yesterday = today.subtract(const Duration(days: 1));
     if (msgDay == yesterday) return 'Hôm qua $hhmm';
     return '${local.day}/${local.month}/${local.year} $hhmm';
+  }
+
+  String _formatThreadTime(DateTime utc) {
+    final local = utc.toLocal();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final msgDay = DateTime(local.year, local.month, local.day);
+    if (msgDay == today) {
+      return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    }
+    return '${local.day}/${local.month}';
   }
 
   Widget _buildSeparator(BuildContext context, DateTime utc) {
@@ -1080,7 +1310,11 @@ class _MessengerPageState extends State<MessengerPage>
                       filled: true,
                       fillColor: AppColors.surface,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(24),
+                        borderSide: const BorderSide(color: AppColors.line),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24),
                         borderSide: const BorderSide(color: AppColors.line),
                       ),
                     ),
@@ -1177,11 +1411,13 @@ class _MessengerPageState extends State<MessengerPage>
                               ),
                             ],
                           )
-                        : ListView.separated(
+                        : ListView.builder(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
                             itemCount:
                                 threads.length + (state.hasMoreThreads ? 1 : 0),
-                            separatorBuilder: (_, _) =>
-                                const Divider(height: 1),
                             itemBuilder: (context, index) {
                               if (index >= threads.length) {
                                 return Padding(
@@ -1201,61 +1437,128 @@ class _MessengerPageState extends State<MessengerPage>
                                 );
                               }
                               final t = threads[index];
-                              final selected = state.selected?.key == t.key;
-                              return ListTile(
-                                key: Key('thread_${t.key}'),
-                                tileColor: selected
-                                    ? AppColors.primarySoft
-                                    : AppColors.cardBackground,
-                                selected: selected,
-                                leading: CircleAvatar(
-                                  backgroundColor: AppColors.primarySoft,
-                                  backgroundImage: t.avatarUrl != null
-                                      ? NetworkImage(t.avatarUrl!)
-                                      : null,
-                                  onBackgroundImageError: t.avatarUrl != null
-                                      ? (_, _) {}
-                                      : null,
-                                  child: t.avatarUrl == null
-                                      ? Icon(
-                                          t.kind == ChatKind.direct
-                                              ? Icons.person_outline
-                                              : Icons.groups_outlined,
-                                          color: AppColors.primary,
-                                        )
-                                      : null,
-                                ),
-                                title: Text(
-                                  t.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.ink,
+                              final selected =
+                                  isSplitView && state.selected?.key == t.key;
+                              final hasUnread = t.unreadCount > 0;
+                              final preview = formatChatMessagePreview(
+                                t.lastMessage,
+                              );
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: ListTile(
+                                  key: Key('thread_${t.key}'),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    side: const BorderSide(
+                                      color: AppColors.line,
+                                    ),
                                   ),
-                                ),
-                                subtitle: Text(
-                                  '${itineraryShareId(t.lastMessage ?? '') != null ? 'Đã chia sẻ lịch trình' : t.lastMessage ?? 'Chưa có tin nhắn'}${t.isReadOnly ? ' · Đã đóng' : ''}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppColors.muted,
+                                  tileColor: selected
+                                      ? AppColors.primarySoft
+                                      : AppColors.cardBackground,
+                                  selected: selected,
+                                  leading: CircleAvatar(
+                                    radius: 24,
+                                    backgroundColor: AppColors.primarySoft,
+                                    backgroundImage: t.avatarUrl != null
+                                        ? NetworkImage(t.avatarUrl!)
+                                        : null,
+                                    onBackgroundImageError: t.avatarUrl != null
+                                        ? (_, _) {}
+                                        : null,
+                                    child: t.avatarUrl == null
+                                        ? Icon(
+                                            t.kind == ChatKind.direct
+                                                ? Icons.person_outline
+                                                : Icons.groups_outlined,
+                                            color: AppColors.primary,
+                                          )
+                                        : null,
                                   ),
+                                  title: Text(
+                                    t.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: hasUnread
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: AppColors.ink,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '$preview${t.isReadOnly ? ' · Đã đóng' : ''}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: hasUnread
+                                          ? AppColors.ink
+                                          : AppColors.muted,
+                                      fontWeight: hasUnread
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                    ),
+                                  ),
+                                  trailing: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (t.lastMessageAtUtc != null)
+                                        Text(
+                                          _formatThreadTime(
+                                            t.lastMessageAtUtc!,
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: hasUnread
+                                                ? const Color(0xFFD92D20)
+                                                : AppColors.muted,
+                                            fontWeight: hasUnread
+                                                ? FontWeight.w700
+                                                : FontWeight.w400,
+                                          ),
+                                        ),
+                                      if (hasUnread) ...[
+                                        const SizedBox(height: 4),
+                                        Container(
+                                          key: Key('unread_badge_${t.key}'),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFD92D20),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            t.unreadCount > 99
+                                                ? '99+'
+                                                : '${t.unreadCount}',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  onTap: () {
+                                    unawaited(_cubit.select(t));
+                                    setState(() {
+                                      _showThreadOnlyOnMobile = true;
+                                      _messageQuery = '';
+                                      _messageSearchController.clear();
+                                      _showMessageSearch = false;
+                                      _currentSearchMatch = 0;
+                                      _msgKeys.clear();
+                                    });
+                                  },
                                 ),
-                                trailing: t.unreadCount > 0
-                                    ? Badge.count(
-                                        count: t.unreadCount,
-                                        backgroundColor: AppColors.accent,
-                                      )
-                                    : null,
-                                onTap: () {
-                                  unawaited(_cubit.select(t));
-                                  setState(() {
-                                    _showThreadOnlyOnMobile = true;
-                                    _messageQuery = '';
-                                    _showMessageSearch = false;
-                                  });
-                                },
                               );
                             },
                           ),
@@ -1372,36 +1675,47 @@ class _MessengerPageState extends State<MessengerPage>
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    InkWell(
-                      key: const Key('conversation_members_title'),
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: state.accessRevoked || state.blocked
-                          ? null
-                          : () => _openMembers(selected),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              '$memberCount thành viên',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w600,
+                    if (widget.userRole != UserRole.tourOperator)
+                      InkWell(
+                        key: const Key('conversation_members_title'),
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: state.accessRevoked || state.blocked
+                            ? null
+                            : () => _openMembers(selected),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                '$memberCount thành viên',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 2),
-                          const Icon(
-                            Icons.chevron_right,
-                            size: 15,
-                            color: AppColors.primary,
-                          ),
-                        ],
+                            const SizedBox(width: 2),
+                            const Icon(
+                              Icons.chevron_right,
+                              size: 15,
+                              color: AppColors.primary,
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Text(
+                        '$memberCount thành viên',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.muted,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               )
@@ -1422,16 +1736,36 @@ class _MessengerPageState extends State<MessengerPage>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(
-                      selected.kind != ChatKind.direct
-                          ? '$memberCount thành viên · ${selected.kind == ChatKind.group ? 'Nhóm chuyến đi' : 'Nhóm trò chuyện'}'
-                          : 'Tin nhắn riêng 1–1',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.muted,
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            selected.kind != ChatKind.direct
+                                ? '$memberCount thành viên · ${selected.kind == ChatKind.group ? 'Nhóm chuyến đi' : 'Nhóm trò chuyện'}'
+                                : 'Tin nhắn riêng 1–1',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: selected.kind == ChatKind.chatGroup
+                                  ? AppColors.primary
+                                  : AppColors.muted,
+                              fontWeight: selected.kind == ChatKind.chatGroup
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                        ),
+                        if (selected.kind == ChatKind.chatGroup) ...[
+                          const SizedBox(width: 2),
+                          const Icon(
+                            Icons.chevron_right,
+                            size: 15,
+                            color: AppColors.primary,
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),
@@ -1444,11 +1778,14 @@ class _MessengerPageState extends State<MessengerPage>
               icon: const Icon(Icons.group_outlined),
               onPressed: () => unawaited(_openGroupDetails(selected)),
             ),
-          if (!isSplitView && widget.initialGroupId != null)
+          if (selected.kind == ChatKind.chatGroup)
             IconButton(
-              tooltip: 'Danh sách hội thoại',
-              icon: const Icon(Icons.forum_outlined),
-              onPressed: () => setState(() => _showThreadOnlyOnMobile = false),
+              key: const Key('open_chat_group_info_button'),
+              tooltip: 'Thông tin nhóm trò chuyện',
+              icon: const Icon(Icons.info_outline),
+              onPressed: state.accessRevoked
+                  ? null
+                  : () => unawaited(_openMembers(selected)),
             ),
           IconButton(
             key: const Key('toggle_message_search_button'),
@@ -1472,7 +1809,7 @@ class _MessengerPageState extends State<MessengerPage>
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: TextButton.icon(
                 key: const Key('important_messages_button'),
-                onPressed: cannotSend ? null : _openImportant,
+                onPressed: state.accessRevoked ? null : _openImportant,
                 icon: const Icon(Icons.push_pin_outlined, size: 18),
                 label: Align(
                   alignment: Alignment.centerLeft,
@@ -1615,76 +1952,93 @@ class _MessengerPageState extends State<MessengerPage>
                       style: const TextStyle(color: AppColors.muted),
                     ),
                   )
-                : ListView.builder(
-                    controller: _scrollController,
-                    reverse: true,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: messages.length + (state.hasOlder ? 1 : 0),
-                    itemBuilder: (context, index) {
-                      if (state.hasOlder && index == messages.length) {
-                        return Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Center(
-                            child: OutlinedButton(
-                              onPressed: state.loadingOlder
-                                  ? null
-                                  : () => unawaited(_cubit.loadOlder()),
-                              child: Text(
-                                state.loadingOlder
-                                    ? 'Đang tải…'
-                                    : 'Tải tin nhắn trước',
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-                      final msgIndex = messages.length - 1 - index;
-                      final msg = messages[msgIndex];
+                : Builder(
+                    builder: (context) {
                       final lastReadIdx = selected.kind == ChatKind.direct
                           ? _lastReadMessageIndex(messages)
                           : -1;
-                      final showReceipt =
-                          selected.kind == ChatKind.direct &&
-                          msgIndex == lastReadIdx;
-                      final showSep = _showTimeSeparator(messages, msgIndex);
-                      final tileKey = _msgKeys[msg.id] ??= GlobalKey();
                       final matchIndices = _computeMatchIndices(messages);
-                      final isActiveMatch =
-                          matchIndices.isNotEmpty &&
-                          matchIndices[_currentSearchMatch] == msgIndex;
-                      return Column(
-                        key: tileKey,
-                        children: [
-                          if (showSep)
-                            _buildSeparator(context, msg.createdAtUtc),
-                          MessagingMessageTile(
-                            message: msg,
-                            onEdit: _openCardEditor,
-                            onVoters: _openVoters,
-                            thread: selected,
-                            userId: widget.userId,
-                            busy: state.busy || state.blocked,
-                            showReadReceiptAvatar: showReceipt,
-                            otherAvatarUrl: selected.avatarUrl,
-                            searchQuery: _messageQuery.trim(),
-                            isActiveSearchMatch: isActiveMatch,
-                            onOpenQr: (m) =>
-                                _openVietQrSheet(m, selected.isReadOnly),
-                            onInteract: (action, optionIndex) async {
-                              final ok = await _cubit.interact(
-                                msg,
-                                action,
-                                optionIndex: optionIndex,
-                                isPaid: action == ChatInteraction.togglePayment
-                                    ? true
-                                    : null,
-                              );
-                              if (ok) return null;
-                              return _cubit.state.error ??
-                                  'Không thể hoàn tất thao tác.';
-                            },
-                          ),
-                        ],
+                      final safeMatchIdx = matchIndices.isEmpty
+                          ? -1
+                          : _currentSearchMatch.clamp(
+                              0,
+                              matchIndices.length - 1,
+                            );
+                      return ListView.builder(
+                        controller: _scrollController,
+                        reverse: true,
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        itemCount: messages.length + (state.hasOlder ? 1 : 0),
+                        itemBuilder: (context, index) {
+                          if (state.hasOlder && index == messages.length) {
+                            return Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Center(
+                                child: OutlinedButton(
+                                  onPressed: state.loadingOlder
+                                      ? null
+                                      : () => unawaited(_cubit.loadOlder()),
+                                  child: Text(
+                                    state.loadingOlder
+                                        ? 'Đang tải…'
+                                        : 'Tải tin nhắn trước',
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+                          final msgIndex = messages.length - 1 - index;
+                          final msg = messages[msgIndex];
+                          final showReceipt =
+                              selected.kind == ChatKind.direct &&
+                              msgIndex == lastReadIdx;
+                          final showSep = _showTimeSeparator(
+                            messages,
+                            msgIndex,
+                          );
+                          final tileKey = _msgKeys[msg.id] ??= GlobalKey();
+                          final isActiveMatch =
+                              safeMatchIdx >= 0 &&
+                              matchIndices[safeMatchIdx] == msgIndex;
+                          return Column(
+                            key: tileKey,
+                            children: [
+                              if (showSep)
+                                _buildSeparator(context, msg.createdAtUtc),
+                              MessagingMessageTile(
+                                message: msg,
+                                onEdit: _openCardEditor,
+                                onVoters: _openVoters,
+                                onOpenLocationMap: () => unawaited(
+                                  _openConversationLocationMap(selected),
+                                ),
+                                thread: selected,
+                                userId: widget.userId,
+                                busy: state.busy || state.blocked,
+                                showReadReceiptAvatar: showReceipt,
+                                otherAvatarUrl: selected.avatarUrl,
+                                searchQuery: _messageQuery.trim(),
+                                isActiveSearchMatch: isActiveMatch,
+                                onOpenQr: (m) =>
+                                    _openVietQrSheet(m, selected.isReadOnly),
+                                onInteract: (action, optionIndex) async {
+                                  final ok = await _cubit.interact(
+                                    msg,
+                                    action,
+                                    optionIndex: optionIndex,
+                                    isPaid:
+                                        action == ChatInteraction.togglePayment
+                                        ? true
+                                        : null,
+                                  );
+                                  if (ok) return null;
+                                  return _cubit.state.error ??
+                                      'Không thể hoàn tất thao tác.';
+                                },
+                              ),
+                            ],
+                          );
+                        },
                       );
                     },
                   ),
@@ -1703,11 +2057,15 @@ class _MessengerPageState extends State<MessengerPage>
                     IconButton(
                       key: const Key('fixed_chat_tools_button'),
                       tooltip: 'Thêm tiện ích',
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppColors.primarySoft,
+                        foregroundColor: AppColors.primary,
+                      ),
                       onPressed:
                           cannotSend || state.busy || state.loadingMessages
                           ? null
                           : () => _openToolsMenu(state),
-                      icon: const Icon(Icons.add_circle_outline),
+                      icon: const Icon(Icons.add),
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -1718,11 +2076,24 @@ class _MessengerPageState extends State<MessengerPage>
                         maxLength: 4000,
                         minLines: 1,
                         maxLines: 4,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           hintText: 'Nhập tin nhắn...',
                           counterText: '',
                           isDense: true,
-                          border: OutlineInputBorder(),
+                          filled: true,
+                          fillColor: AppColors.surface,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: const BorderSide(color: AppColors.line),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: const BorderSide(color: AppColors.line),
+                          ),
                         ),
                         onChanged: _cubit.setDraft,
                       ),
@@ -1763,6 +2134,7 @@ class _NewDirectSheet extends StatefulWidget {
 class _NewDirectSheetState extends State<_NewDirectSheet> {
   final _controller = TextEditingController();
   bool _opening = false;
+  bool _hasSearched = false;
 
   @override
   void dispose() {
@@ -1771,6 +2143,7 @@ class _NewDirectSheetState extends State<_NewDirectSheet> {
   }
 
   void _search() {
+    setState(() => _hasSearched = true);
     context.read<MessengerCubit>().cancelContactSearch();
     unawaited(context.read<MessengerCubit>().searchUsers(_controller.text));
   }
@@ -1791,11 +2164,22 @@ class _NewDirectSheetState extends State<_NewDirectSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Cuộc trò chuyện mới',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Cuộc trò chuyện mới',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Đóng',
+                      onPressed: () => Navigator.maybePop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -1839,7 +2223,8 @@ class _NewDirectSheetState extends State<_NewDirectSheet> {
                       ),
                     ],
                   )
-                else if (state.searchResults.isEmpty &&
+                else if (_hasSearched &&
+                    state.searchResults.isEmpty &&
                     _controller.text.trim().isNotEmpty)
                   const Padding(
                     padding: EdgeInsets.all(12),
@@ -1890,6 +2275,91 @@ class _NewDirectSheetState extends State<_NewDirectSheet> {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolSheetTile extends StatelessWidget {
+  const _ToolSheetTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.highlighted = false,
+    this.enabled = true,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final bool highlighted;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = highlighted ? AppColors.primarySoft : AppColors.surface;
+    final titleColor = highlighted ? AppColors.primary : AppColors.ink;
+
+    return Opacity(
+      opacity: enabled ? 1 : 0.55,
+      child: Material(
+        color: bgColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: highlighted
+              ? BorderSide.none
+              : const BorderSide(color: AppColors.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBackground,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, size: 20, color: AppColors.primary),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: highlighted
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: titleColor,
+                        ),
+                      ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: AppColors.muted),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
