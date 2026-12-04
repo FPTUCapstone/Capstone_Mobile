@@ -34,8 +34,8 @@ String formatPlanningDateTime(DateTime value) {
 /// Shortest trip a Traveler can plan.
 const minAvailableMinutes = 60;
 
-/// Longest trip: one continuous window of 72 hours that may cross midnight.
-const maxAvailableMinutes = 72 * 60;
+/// Longest trip: planning is single-day only, at most 16 hours.
+const maxAvailableMinutes = 16 * 60;
 
 /// Smallest "explore around" radius, in kilometres.
 const minSearchRadiusKm = 1;
