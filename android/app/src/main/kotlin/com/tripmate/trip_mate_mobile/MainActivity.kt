@@ -1,10 +1,13 @@
 package com.tripmate.trip_mate_mobile
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.Intent
+import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -85,9 +88,17 @@ class MainActivity : FlutterActivity() {
             false
         }
 
+    private fun chatChimeUri(): Uri =
+        Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://$packageName/raw/tripmate_chat_chime")
+
     private fun ensureChatNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java) ?: return
+            val soundUri = chatChimeUri()
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
             val channel = NotificationChannel(
                 CHAT_CHANNEL_ID,
                 "Tin nhắn TripMate",
@@ -95,6 +106,8 @@ class MainActivity : FlutterActivity() {
             ).apply {
                 description = "Thông báo tin nhắn mới trong cuộc trò chuyện"
                 enableVibration(true)
+                setSound(soundUri, audioAttributes)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             manager.createNotificationChannel(channel)
         }
@@ -122,6 +135,9 @@ class MainActivity : FlutterActivity() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setSound(chatChimeUri())
+            .setDefaults(NotificationCompat.DEFAULT_VIBRATE or NotificationCompat.DEFAULT_LIGHTS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
@@ -134,6 +150,6 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val CHANNEL = "com.tripmate.trip_mate_mobile/device"
-        const val CHAT_CHANNEL_ID = "tripmate_chat_messages"
+        const val CHAT_CHANNEL_ID = "tripmate_chat_messages_v2"
     }
 }
