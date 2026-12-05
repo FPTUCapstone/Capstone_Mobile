@@ -7,32 +7,134 @@ abstract final class RouteGuards {
   static String? redirect(AuthSessionState session, GoRouterState routerState) {
     final location = routerState.matchedLocation;
     final isAuthRoute = location.startsWith(AppRoutes.authPrefix);
-    final isTravelerRoute = location.startsWith(AppRoutes.travelerPrefix);
-    final isOperatorRoute = location.startsWith(AppRoutes.operatorPrefix);
-    final isProtectedRoute = isTravelerRoute || isOperatorRoute;
+    final isTravelerRoute = _isInScope(location, AppRoutes.travelerPrefix);
+    final isOperatorRoute = _isInScope(location, AppRoutes.operatorPrefix);
+    final isBookTourRoute = _isBookTourRoute(location);
+    final isBookingRefundRoute = _isBookingRefundRoute(location);
+    final isProtectedRoute =
+        isTravelerRoute ||
+        isOperatorRoute ||
+        isBookTourRoute ||
+        isBookingRefundRoute;
 
     if (!session.isAuthenticated) {
-      if (location == AppRoutes.splash || isProtectedRoute) {
-        return AppRoutes.login;
+      if (session.isOfflineReadOnly) {
+        if (_isOfflineReadRoute(location)) return null;
+        if (location == AppRoutes.splash || location == AppRoutes.guestHome) {
+          return AppRoutes.offlinePackages;
+        }
+      }
+      if (isProtectedRoute) {
+        return Uri(
+          path: AppRoutes.login,
+          queryParameters: {'from': routerState.uri.toString()},
+        ).toString();
+      }
+      if (location == AppRoutes.splash) {
+        return AppRoutes.guestHome;
       }
       return null;
     }
 
-    final home = switch (session.role) {
-      UserRole.traveler => AppRoutes.traveler,
-      UserRole.tourOperator when session.isRejectedOperator =>
-        AppRoutes.operatorApplication,
-      _ => AppRoutes.operator,
-    };
+    // Operator destinations are decided by the backend-issued application
+    // status only: approved reaches the workspace; every other value is
+    // confined to the application view. Nothing is
+    // inferred locally, so unresolved fails closed and never exposes approved
+    // Operator content.
+    final operatorHome = session.awaitsContractSignature
+        ? AppRoutes.operatorContract
+        : session.hasOperatorWorkspaceAccess
+        ? AppRoutes.operator
+        : AppRoutes.operatorApplication;
+    final home = session.role == UserRole.traveler
+        ? AppRoutes.traveler
+        : operatorHome;
 
-    if (location == AppRoutes.splash || isAuthRoute) {
+    if (location == AppRoutes.login) {
+      return _safeReturnLocation(session, routerState.uri) ?? home;
+    }
+    if (location == AppRoutes.splash ||
+        location == AppRoutes.guestHome ||
+        isAuthRoute) {
       return home;
     }
     if (session.role == UserRole.traveler && isOperatorRoute) {
       return AppRoutes.traveler;
     }
-    if (session.role == UserRole.tourOperator && isTravelerRoute) {
-      return AppRoutes.operator;
+    if (session.role == UserRole.tourOperator) {
+      if (session.awaitsContractSignature) {
+        return [
+              AppRoutes.operatorContract,
+              AppRoutes.operatorApplication,
+              AppRoutes.operatorSupportChat,
+              AppRoutes.operatorChangePassword,
+            ].contains(location)
+            ? null
+            : AppRoutes.operatorContract;
+      }
+      if (isTravelerRoute || isBookTourRoute) {
+        return operatorHome;
+      }
+      if (isBookingRefundRoute && !session.hasOperatorWorkspaceAccess) {
+        return operatorHome;
+      }
+      // A non-approved operator may never remain on the approved workspace.
+      if (isOperatorRoute &&
+          location != AppRoutes.operatorApplication &&
+          !(location == AppRoutes.operatorApplicationResubmit &&
+              session.mayResubmitOperatorApplication) &&
+          !session.hasOperatorWorkspaceAccess) {
+        return AppRoutes.operatorApplication;
+      }
+    }
+    return null;
+  }
+
+  static bool _isInScope(String path, String prefix) =>
+      path == prefix || path.startsWith('$prefix/');
+
+  static bool _isOfflineReadRoute(String location) =>
+      location == AppRoutes.offlinePackages ||
+      location == AppRoutes.offlineSync ||
+      RegExp(
+        r'^/traveler/trips/[1-9]\d*/offline(?:/view|/map)?$',
+      ).hasMatch(location);
+
+  static bool _isBookTourRoute(String path) =>
+      RegExp(r'^/explore/tours/[^/]+/book$').hasMatch(path);
+
+  static bool _isBookingRefundRoute(String path) =>
+      RegExp(r'^/bookings/[1-9]\d*/refund$').hasMatch(path);
+
+  static String? _safeReturnLocation(AuthSessionState session, Uri loginUri) {
+    final rawTarget = loginUri.queryParameters['from'];
+    if (rawTarget == null) return null;
+    final target = Uri.tryParse(rawTarget);
+    if (target == null ||
+        target.hasScheme ||
+        target.hasAuthority ||
+        !target.path.startsWith('/')) {
+      return null;
+    }
+
+    if (session.role == UserRole.traveler &&
+        (_isInScope(target.path, AppRoutes.travelerPrefix) ||
+            _isInScope(target.path, AppRoutes.explore) ||
+            _isBookingRefundRoute(target.path))) {
+      return target.toString();
+    }
+    if (session.role == UserRole.tourOperator &&
+        ((_isInScope(target.path, AppRoutes.operatorPrefix) &&
+                (session.hasOperatorWorkspaceAccess ||
+                    (session.awaitsContractSignature &&
+                        target.path == AppRoutes.operatorContract) ||
+                    target.path == AppRoutes.operatorApplication ||
+                    (session.mayResubmitOperatorApplication &&
+                        target.path ==
+                            AppRoutes.operatorApplicationResubmit))) ||
+            (_isBookingRefundRoute(target.path) &&
+                session.hasOperatorWorkspaceAccess))) {
+      return target.toString();
     }
     return null;
   }

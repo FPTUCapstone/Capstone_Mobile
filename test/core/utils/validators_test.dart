@@ -8,7 +8,22 @@ void main() {
     });
 
     test('returns a safe validation message for malformed input', () {
-      expect(Validators.email('not-an-email'), 'Enter a valid email address.');
+      expect(
+        Validators.email('not-an-email'),
+        'Vui lòng nhập địa chỉ email hợp lệ.',
+      );
+    });
+
+    test('accepts 254 characters and rejects a longer address', () {
+      final localPart = List.filled(242, 'a').join();
+      final maxLengthEmail = '$localPart@example.com';
+
+      expect(maxLengthEmail.length, 254);
+      expect(Validators.email(maxLengthEmail), isNull);
+      expect(
+        Validators.email('a$maxLengthEmail'),
+        'Email không được vượt quá 254 ký tự.',
+      );
     });
   });
 }
