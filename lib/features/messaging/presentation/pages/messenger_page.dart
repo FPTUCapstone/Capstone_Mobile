@@ -10,8 +10,10 @@ import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
 import 'package:trip_mate_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/friendship.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/entities/location_share.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/friendship_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/itinerary_share_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/location_share_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/friends_cubit.dart';
@@ -21,6 +23,7 @@ import 'package:trip_mate_mobile/features/messaging/presentation/cubit/messenger
 import 'package:trip_mate_mobile/features/messaging/presentation/pages/friends_panel.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/chat_composer_sheet.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/chat_group_info_sheet.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/friend_action_chip.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_card_editor.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/itinerary_share_sheet.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/messaging_message_tile.dart';
@@ -164,6 +167,12 @@ class _MessengerPageState extends State<MessengerPage>
   bool _sharingLocation = false;
   int _currentSearchMatch = 0;
   final Map<int, GlobalKey> _msgKeys = {};
+  Map<int, Friendship> _friendships = const {};
+  bool _friendshipsLoaded = false;
+  bool _friendActionBusy = false;
+
+  FriendshipRepository? get _friendshipRepo =>
+      locateOptional<FriendshipRepository>();
 
   MessengerCubit get _cubit => context.read<MessengerCubit>();
 
@@ -171,6 +180,41 @@ class _MessengerPageState extends State<MessengerPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_loadFriendships());
+  }
+
+  Future<void> _loadFriendships() async {
+    final repo = _friendshipRepo;
+    if (repo == null) return;
+    try {
+      final list = await repo.list();
+      if (!mounted) return;
+      setState(() {
+        _friendships = {for (final f in list) f.userId: f};
+        _friendshipsLoaded = true;
+      });
+    } catch (_) {
+      // Non-fatal: keep existing friendship map.
+    }
+  }
+
+  Future<void> _handleFriendAction(
+    int otherUserId,
+    FriendshipAction action,
+  ) async {
+    final repo = _friendshipRepo;
+    if (repo == null || _friendActionBusy) return;
+    setState(() => _friendActionBusy = true);
+    try {
+      await repo.update(otherUserId, action);
+      await _loadFriendships();
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is Failure ? e.message : 'Không thể cập nhật kết bạn.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _friendActionBusy = false);
+    }
   }
 
   @override
@@ -1102,6 +1146,23 @@ class _MessengerPageState extends State<MessengerPage>
         const Duration(minutes: 5);
   }
 
+  bool _isSameMessageCluster(
+    List<ChatMessage> messages,
+    int olderIndex,
+    int newerIndex,
+  ) {
+    if (olderIndex < 0 || newerIndex >= messages.length) return false;
+    final older = messages[olderIndex];
+    final newer = messages[newerIndex];
+    if (older.senderUserId != newer.senderUserId) return false;
+    if (older.type != ChatMessageType.text ||
+        newer.type != ChatMessageType.text) {
+      return false;
+    }
+    return newer.createdAtUtc.difference(older.createdAtUtc).abs() <=
+        const Duration(minutes: 5);
+  }
+
   String _formatSeparatorTime(DateTime utc) {
     final local = utc.toLocal();
     final now = DateTime.now();
@@ -1124,6 +1185,55 @@ class _MessengerPageState extends State<MessengerPage>
       return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
     }
     return '${local.day}/${local.month}';
+  }
+
+  Widget _buildDirectFriendStrip(BuildContext context, int otherUserId) {
+    final f = _friendships[otherUserId];
+    final isOutgoing =
+        f != null &&
+        f.status == FriendshipStatus.pending &&
+        f.requestedByUserId == widget.userId;
+    final isIncoming =
+        f != null &&
+        f.status == FriendshipStatus.pending &&
+        f.requestedByUserId == otherUserId;
+    final title = isOutgoing
+        ? 'Đã gửi lời mời kết bạn'
+        : isIncoming
+        ? 'Người này đã gửi lời mời kết bạn'
+        : 'Hai bạn chưa kết bạn trên TripMate';
+
+    return Container(
+      key: const Key('dm_friend_action_banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: const BoxDecoration(
+        color: AppColors.primarySoft,
+        border: Border(bottom: BorderSide(color: AppColors.line)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppColors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FriendActionChip(
+            otherUserId: otherUserId,
+            currentUserId: widget.userId,
+            friendship: f,
+            busy: _friendActionBusy,
+            onAction: _handleFriendAction,
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildSeparator(BuildContext context, DateTime utc) {
@@ -1804,6 +1914,13 @@ class _MessengerPageState extends State<MessengerPage>
       ),
       body: Column(
         children: [
+          if (selected.kind == ChatKind.direct &&
+              selected.otherUserId != null &&
+              _friendshipRepo != null &&
+              _friendshipsLoaded &&
+              _friendships[selected.otherUserId!]?.status !=
+                  FriendshipStatus.accepted)
+            _buildDirectFriendStrip(context, selected.otherUserId!),
           if (selected.kind == ChatKind.group)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1964,6 +2081,9 @@ class _MessengerPageState extends State<MessengerPage>
                               0,
                               matchIndices.length - 1,
                             );
+                      final memberAvatars = <int, String?>{
+                        for (final m in state.members) m.userId: m.avatarUrl,
+                      };
                       return ListView.builder(
                         controller: _scrollController,
                         reverse: true,
@@ -1996,6 +2116,30 @@ class _MessengerPageState extends State<MessengerPage>
                             messages,
                             msgIndex,
                           );
+                          final isFirstInCluster =
+                              showSep ||
+                              !_isSameMessageCluster(
+                                messages,
+                                msgIndex - 1,
+                                msgIndex,
+                              );
+                          final nextHasSep =
+                              msgIndex + 1 < messages.length &&
+                              _showTimeSeparator(messages, msgIndex + 1);
+                          final isLastInCluster =
+                              nextHasSep ||
+                              !_isSameMessageCluster(
+                                messages,
+                                msgIndex,
+                                msgIndex + 1,
+                              );
+                          final isIncomingText =
+                              msg.senderUserId != widget.userId &&
+                              msg.type == ChatMessageType.text;
+                          final senderAvatarUrl =
+                              selected.kind == ChatKind.direct
+                              ? selected.avatarUrl
+                              : memberAvatars[msg.senderUserId];
                           final tileKey = _msgKeys[msg.id] ??= GlobalKey();
                           final isActiveMatch =
                               safeMatchIdx >= 0 &&
@@ -2017,6 +2161,13 @@ class _MessengerPageState extends State<MessengerPage>
                                 busy: state.busy || state.blocked,
                                 showReadReceiptAvatar: showReceipt,
                                 otherAvatarUrl: selected.avatarUrl,
+                                senderAvatarUrl: senderAvatarUrl,
+                                showSenderName: isFirstInCluster,
+                                showSenderAvatar:
+                                    isIncomingText && isLastInCluster,
+                                reserveSenderAvatarSpace: isIncomingText,
+                                isFirstInCluster: isFirstInCluster,
+                                isLastInCluster: isLastInCluster,
                                 searchQuery: _messageQuery.trim(),
                                 isActiveSearchMatch: isActiveMatch,
                                 onOpenQr: (m) =>
@@ -2255,7 +2406,22 @@ class _NewDirectSheetState extends State<_NewDirectSheet> {
                                 : null,
                           ),
                           title: Text(user.displayName),
-                          trailing: const Text('Nhắn tin'),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (locateOptional<FriendshipRepository>() !=
+                                  null)
+                                _InlineSearchFriendButton(userId: user.userId),
+                              const SizedBox(width: 6),
+                              const Text(
+                                'Nhắn tin',
+                                style: TextStyle(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
                           onTap: _opening
                               ? null
                               : () async {
@@ -2361,6 +2527,128 @@ class _ToolSheetTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _InlineSearchFriendButton extends StatefulWidget {
+  const _InlineSearchFriendButton({required this.userId});
+
+  final int userId;
+
+  @override
+  State<_InlineSearchFriendButton> createState() =>
+      _InlineSearchFriendButtonState();
+}
+
+class _InlineSearchFriendButtonState extends State<_InlineSearchFriendButton> {
+  Friendship? _friendship;
+  bool _loaded = false;
+  bool _busy = false;
+
+  FriendshipRepository? get _repo => locateOptional<FriendshipRepository>();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final repo = _repo;
+    if (repo == null) return;
+    try {
+      final list = await repo.list();
+      if (!mounted) return;
+      Friendship? match;
+      for (final f in list) {
+        if (f.userId == widget.userId) {
+          match = f;
+          break;
+        }
+      }
+      setState(() {
+        _friendship = match;
+        _loaded = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loaded = true);
+    }
+  }
+
+  Future<void> _update(FriendshipAction action) async {
+    final repo = _repo;
+    if (repo == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await repo.update(widget.userId, action);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is Failure ? e.message : 'Không thể cập nhật kết bạn.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_loaded) return const SizedBox.shrink();
+    final f = _friendship;
+    if (f != null && f.status == FriendshipStatus.accepted) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: AppColors.primarySoft,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: const Text(
+          'Bạn bè',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: AppColors.primary,
+          ),
+        ),
+      );
+    }
+    if (f != null && f.status == FriendshipStatus.pending) {
+      final isIncoming = f.requestedByUserId == widget.userId;
+      return OutlinedButton(
+        onPressed: _busy
+            ? null
+            : () => _update(
+                isIncoming ? FriendshipAction.accept : FriendshipAction.cancel,
+              ),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: isIncoming ? AppColors.primary : AppColors.muted,
+          side: const BorderSide(color: AppColors.line),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        child: Text(
+          isIncoming ? 'Chấp nhận' : 'Hủy lời mời',
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+        ),
+      );
+    }
+    return FilledButton(
+      onPressed: _busy ? null : () => _update(FriendshipAction.request),
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      child: const Text(
+        'Kết bạn',
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
       ),
     );
   }

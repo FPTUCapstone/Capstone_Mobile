@@ -1,15 +1,118 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
+import 'package:trip_mate_mobile/core/di/service_locator.dart';
+import 'package:trip_mate_mobile/core/error/failures.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/friendship.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/friendship_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/group_friend_invite_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/messenger_cubit.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/add_friends_to_group_sheet.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/friend_action_chip.dart';
 
-/// Group info and host management bottom sheet for independent chat groups.
-final class ChatGroupInfoSheet extends StatelessWidget {
-  const ChatGroupInfoSheet({super.key, required this.userId, this.onLeftGroup});
+/// Group info, friend-adding, and host management bottom sheet for independent chat groups.
+final class ChatGroupInfoSheet extends StatefulWidget {
+  const ChatGroupInfoSheet({
+    super.key,
+    required this.userId,
+    this.onLeftGroup,
+    this.friendshipRepository,
+    this.inviteRepository,
+  });
 
   final int userId;
   final VoidCallback? onLeftGroup;
+  final FriendshipRepository? friendshipRepository;
+  final GroupFriendInviteRepository? inviteRepository;
+
+  @override
+  State<ChatGroupInfoSheet> createState() => _ChatGroupInfoSheetState();
+}
+
+final class _ChatGroupInfoSheetState extends State<ChatGroupInfoSheet> {
+  Map<int, Friendship> _friendships = const {};
+  bool _friendBusy = false;
+
+  FriendshipRepository? get _friendshipRepo =>
+      widget.friendshipRepository ?? locateOptional<FriendshipRepository>();
+
+  GroupFriendInviteRepository? get _inviteRepo =>
+      widget.inviteRepository ?? locateOptional<GroupFriendInviteRepository>();
+
+  int get userId => widget.userId;
+  VoidCallback? get onLeftGroup => widget.onLeftGroup;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFriendships();
+  }
+
+  Future<void> _loadFriendships() async {
+    final repo = _friendshipRepo;
+    if (repo == null) return;
+    try {
+      final list = await repo.list();
+      if (!mounted) return;
+      setState(() {
+        _friendships = {for (final f in list) f.userId: f};
+      });
+    } catch (_) {
+      // Non-fatal: keep existing friendship map.
+    }
+  }
+
+  Future<void> _handleFriendAction(
+    int otherUserId,
+    FriendshipAction action,
+  ) async {
+    final repo = _friendshipRepo;
+    if (repo == null || _friendBusy) return;
+    setState(() => _friendBusy = true);
+    try {
+      await repo.update(otherUserId, action);
+      await _loadFriendships();
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is Failure ? e.message : 'Không thể cập nhật kết bạn.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _friendBusy = false);
+    }
+  }
+
+  Future<void> _openAddFriends(
+    BuildContext context,
+    MessengerCubit cubit,
+    ChatThread thread,
+    List<ChatMember> members,
+  ) async {
+    final friendRepo = _friendshipRepo;
+    final inviteRepo = _inviteRepo;
+    if (friendRepo == null || inviteRepo == null) return;
+    final existing = {for (final m in members) m.userId, userId};
+    final added = await showAddFriendsToGroupSheet(
+      context: context,
+      title: 'Thêm bạn bè vào nhóm chat',
+      subtitle: thread.title,
+      existingMemberUserIds: existing,
+      friendshipRepository: friendRepo,
+      onSubmit: (ids) => inviteRepo.addChatGroupMembers(
+        groupId: thread.id,
+        memberUserIds: ids,
+      ),
+    );
+    if (added && mounted) {
+      await cubit.reloadMembers();
+      await cubit.refresh();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã thêm bạn bè vào nhóm trò chuyện.')),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -166,6 +269,29 @@ final class ChatGroupInfoSheet extends StatelessWidget {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
+                        if (canLeave &&
+                            _friendshipRepo != null &&
+                            _inviteRepo != null)
+                          FilledButton.icon(
+                            key: const Key('chat_group_add_friends_button'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: state.managingGroup
+                                ? null
+                                : () => _openAddFriends(
+                                    context,
+                                    cubit,
+                                    thread,
+                                    state.members,
+                                  ),
+                            icon: const Icon(
+                              Icons.person_add_alt_1_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Thêm bạn bè'),
+                          ),
                         if (canHostManage)
                           OutlinedButton.icon(
                             key: const Key('chat_group_rename_button'),
@@ -255,8 +381,20 @@ final class ChatGroupInfoSheet extends StatelessWidget {
                                   : isSelf
                                   ? const Text('Bạn')
                                   : null,
-                              trailing: showKick
-                                  ? TextButton(
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (!isSelf && _friendshipRepo != null)
+                                    FriendActionChip(
+                                      otherUserId: member.userId,
+                                      currentUserId: userId,
+                                      friendship: _friendships[member.userId],
+                                      busy: _friendBusy,
+                                      onAction: _handleFriendAction,
+                                    ),
+                                  if (showKick) ...[
+                                    const SizedBox(width: 4),
+                                    TextButton(
                                       key: Key(
                                         'chat_group_kick_member_${member.userId}',
                                       ),
@@ -274,8 +412,10 @@ final class ChatGroupInfoSheet extends StatelessWidget {
                                               member,
                                             ),
                                       child: const Text('Xóa'),
-                                    )
-                                  : null,
+                                    ),
+                                  ],
+                                ],
+                              ),
                             );
                           },
                         ),
