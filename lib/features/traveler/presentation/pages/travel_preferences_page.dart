@@ -126,7 +126,7 @@ class TravelPreferencesPage extends StatelessWidget {
                 children: state.options.interests
                     .map(
                       (option) => FilterChip(
-                        label: Text(option.label ?? _interestLabel(option.key)),
+                        label: Text(option.label ?? _label(option.key)),
                         selected: state.preferences.interests.contains(
                           option.key,
                         ),
@@ -276,24 +276,6 @@ class TravelPreferencesPage extends StatelessWidget {
       buffer.write(i == 0 ? char.toUpperCase() : char);
     }
     return buffer.toString();
-  }
-
-  static String _interestLabel(String key) {
-    const legacyLabels = <String, String>{
-      'adventure': 'Adventure',
-      'architecture': 'Architecture',
-      'beach': 'Beach',
-      'culinary': 'Culinary',
-      'culture': 'Culture',
-      'heritage': 'Heritage',
-      'history': 'History',
-      'museum': 'Museum',
-      'nature': 'Nature',
-      'photography': 'Photography',
-      'relaxation': 'Relaxation',
-      'shopping': 'Shopping',
-    };
-    return legacyLabels[key.toLowerCase()] ?? key;
   }
 }
 
