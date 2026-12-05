@@ -5,6 +5,7 @@ import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/app/theme/app_typography.dart';
+import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
@@ -12,6 +13,13 @@ import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_coastal_app_bar.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_empty_state.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_section_card.dart';
+
+/// TM-77 P2-TM77-3: a 404 (service/provider removed) or the booking-closed
+/// conflict (MSG75) means the service will never have slots again — mirrors
+/// Web PR #244's `isAvailabilityUnavailableError`. Any other failure (network,
+/// server) stays retryable.
+bool _isAvailabilityUnavailable(Object? error) =>
+    error is NotFoundFailure || error is ConflictFailure;
 
 final class CommercialBookingPage extends StatefulWidget {
   const CommercialBookingPage({
@@ -420,6 +428,17 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                                   );
                                 }
                                 if (snapshot.hasError) {
+                                  if (_isAvailabilityUnavailable(
+                                    snapshot.error,
+                                  )) {
+                                    return Text(
+                                      key: const Key(
+                                        'commercial_service_unavailable_notice',
+                                      ),
+                                      'Dịch vụ hiện không khả dụng. Vui lòng chọn dịch vụ khác.',
+                                      style: TextStyle(color: c.error),
+                                    );
+                                  }
                                   return TextButton(
                                     onPressed: () => _select(_option),
                                     child: const Text(
