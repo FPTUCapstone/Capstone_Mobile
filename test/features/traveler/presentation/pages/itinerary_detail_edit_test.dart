@@ -355,6 +355,7 @@ ItineraryDetail editablePlan({
   List<ItineraryDetailItem>? items,
   DateTime? validTo,
   double? budgetVnd,
+  String status = 'Draft',
 }) {
   DateTime vn(int hour, int minute) =>
       DateTime.utc(2026, 10, 18, hour - 7, minute);
@@ -364,7 +365,7 @@ ItineraryDetail editablePlan({
     schedulingRequestId: 20,
     title: 'Day plan',
     version: version,
-    status: 'Draft',
+    status: status,
     validFrom: vn(8, 0),
     validTo: validTo ?? vn(11, 0),
     canManage: canManage,
