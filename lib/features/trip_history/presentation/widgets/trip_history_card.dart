@@ -17,6 +17,7 @@ class TripHistoryCard extends StatelessWidget {
     required this.onViewReview,
     required this.onViewRefund,
     required this.onViewDetails,
+    this.onPayBalance,
     this.onViewEmergencyNotice,
     this.hasEmergencyNotice = false,
     super.key,
@@ -28,6 +29,7 @@ class TripHistoryCard extends StatelessWidget {
   final ValueChanged<BookingTripRecord> onViewReview;
   final ValueChanged<TripRecord> onViewRefund;
   final ValueChanged<TripRecord> onViewDetails;
+  final ValueChanged<BookingTripRecord>? onPayBalance;
 
   /// UC-70. Null where notices cannot be read, such as demo records.
   final ValueChanged<BookingTripRecord>? onViewEmergencyNotice;
@@ -43,16 +45,26 @@ class TripHistoryCard extends StatelessWidget {
     final hairline = isDark ? p.border : const Color(0xFFEDEAE1);
     final record = this.record;
 
+    final bookingRecord = record is BookingTripRecord ? record : null;
+    final isDepositPaid = record.status == 'DepositPaid';
+    final isDepositForfeited =
+        bookingRecord?.paymentStatus == 'DepositForfeited';
+
     final statusLabel = switch (record.tab) {
+      TripStatus.upcoming when isDepositPaid =>
+        TripHistoryStringsEn.statusDepositPaid,
       TripStatus.upcoming => TripHistoryStringsEn.statusConfirmed,
       TripStatus.completed => TripHistoryStringsEn.statusCompleted,
       // Shares the tab with cancelled bookings, but the tour was not cancelled.
       TripStatus.cancelled when record.status == 'Interrupted' =>
         TripHistoryStringsEn.statusStoppedForSafety,
+      TripStatus.cancelled when isDepositForfeited =>
+        TripHistoryStringsEn.statusDepositForfeited,
       TripStatus.cancelled => TripHistoryStringsEn.statusCancelled,
     };
 
     final (statusBg, statusFg) = switch (record.tab) {
+      TripStatus.upcoming when isDepositPaid => (p.warningBg, p.warningText),
       TripStatus.upcoming => (p.softAccent, p.primary),
       TripStatus.completed => (p.softAccent, p.primary),
       TripStatus.cancelled => (
@@ -152,6 +164,39 @@ class TripHistoryCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             _MetaLine(record: record),
+            if (isDepositPaid && bookingRecord != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: p.warningBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Còn lại: ${TripFormatters.formatVnd(bookingRecord.remainingAmount ?? bookingRecord.balanceAmount ?? 0)}'
+                      '${bookingRecord.balanceDueAtUtc != null ? ' · Hạn ${TripFormatters.formatVietnamDateTime(bookingRecord.balanceDueAtUtc!)}' : ''}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: p.warningText,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      TripHistoryStringsEn.noticeDepositQrLocked,
+                      style: TextStyle(fontSize: 11.5, color: p.secondary),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Divider(height: 1, thickness: 1, color: hairline),
@@ -163,6 +208,7 @@ class TripHistoryCard extends StatelessWidget {
               onViewReview: onViewReview,
               onViewRefund: onViewRefund,
               onViewDetails: onViewDetails,
+              onPayBalance: onPayBalance,
               onViewEmergencyNotice: hasEmergencyNotice
                   ? onViewEmergencyNotice
                   : null,
@@ -273,6 +319,7 @@ class _Actions extends StatelessWidget {
     required this.onViewReview,
     required this.onViewRefund,
     required this.onViewDetails,
+    required this.onPayBalance,
     required this.onViewEmergencyNotice,
   });
 
@@ -282,6 +329,7 @@ class _Actions extends StatelessWidget {
   final ValueChanged<BookingTripRecord> onViewReview;
   final ValueChanged<TripRecord> onViewRefund;
   final ValueChanged<TripRecord> onViewDetails;
+  final ValueChanged<BookingTripRecord>? onPayBalance;
   final ValueChanged<BookingTripRecord>? onViewEmergencyNotice;
 
   @override
@@ -341,6 +389,16 @@ class _Actions extends StatelessWidget {
           style: secondaryStyle,
           child: const Text(TripHistoryStringsEn.actionViewDetails),
         ),
+        if (record is BookingTripRecord &&
+            actions.canPayBalance &&
+            onPayBalance != null)
+          FilledButton.icon(
+            key: const Key('trip-pay-balance'),
+            onPressed: () => onPayBalance!(record),
+            icon: const Icon(Icons.payment_rounded, size: 15),
+            label: const Text(TripHistoryStringsEn.actionPayBalance),
+            style: primaryStyle,
+          ),
         if (actions.canViewETicket && actions.ticketId != null)
           OutlinedButton.icon(
             onPressed: () => onViewEticket(record),

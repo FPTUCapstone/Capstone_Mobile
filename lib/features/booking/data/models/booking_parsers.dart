@@ -71,11 +71,40 @@ BookingQuote parseBookingQuote(Object? payload) {
         voucher['code'] is String ? voucher['code'] as String : null,
       _ => null,
     },
+    allowDeposit: json['allowDeposit'] == true,
+    depositEligible: json['depositEligible'] == true,
+    depositIneligibleReason: json['depositIneligibleReason'] is String
+        ? json['depositIneligibleReason'] as String
+        : null,
+    depositPercent: json['depositPercent'] is num
+        ? (json['depositPercent'] as num).toDouble()
+        : null,
+    balanceDueDaysBeforeDeparture: json['balanceDueDaysBeforeDeparture'] is num
+        ? (json['balanceDueDaysBeforeDeparture'] as num).toInt()
+        : null,
+    balanceDueAtUtc: json['balanceDueAtUtc'] is String
+        ? DateTime.tryParse(json['balanceDueAtUtc'] as String)
+        : null,
+    selectedPaymentPlan: BookingPaymentPlan.parse(
+      json['selectedPaymentPlan'] is String
+          ? json['selectedPaymentPlan'] as String
+          : null,
+    ),
+    amountDueNow: json['amountDueNow'] is num
+        ? (json['amountDueNow'] as num).toInt()
+        : _int(json, 'totalAmount'),
+    depositAmount: json['depositAmount'] is num
+        ? (json['depositAmount'] as num).toInt()
+        : null,
+    balanceAmount: json['balanceAmount'] is num
+        ? (json['balanceAmount'] as num).toInt()
+        : 0,
   );
 }
 
 TourBooking parseTourBooking(Object? payload) {
   final json = _object(payload, 'Booking');
+  final totalAmount = _int(json, 'totalAmount');
   return TourBooking(
     bookingId: _string(json, 'bookingId'),
     bookingCode: _string(json, 'bookingCode'),
@@ -84,8 +113,26 @@ TourBooking parseTourBooking(Object? payload) {
     currency: _string(json, 'currency'),
     subtotalAmount: _int(json, 'subtotalAmount'),
     discountAmount: _int(json, 'discountAmount'),
-    totalAmount: _int(json, 'totalAmount'),
+    totalAmount: totalAmount,
     paymentExpiresAt: _date(json, 'paymentExpiresAt'),
     createdAt: _date(json, 'createdAt'),
+    paymentPlan: BookingPaymentPlan.parse(
+      json['paymentPlan'] is String ? json['paymentPlan'] as String : null,
+    ),
+    amountDueNow: json['amountDueNow'] is num
+        ? (json['amountDueNow'] as num).toInt()
+        : totalAmount,
+    depositAmount: json['depositAmount'] is num
+        ? (json['depositAmount'] as num).toInt()
+        : null,
+    balanceAmount: json['balanceAmount'] is num
+        ? (json['balanceAmount'] as num).toInt()
+        : 0,
+    paidAmount: json['paidAmount'] is num
+        ? (json['paidAmount'] as num).toInt()
+        : 0,
+    balanceDueAtUtc: json['balanceDueAtUtc'] is String
+        ? DateTime.tryParse(json['balanceDueAtUtc'] as String)
+        : null,
   );
 }
