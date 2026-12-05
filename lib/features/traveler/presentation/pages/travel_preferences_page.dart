@@ -126,7 +126,7 @@ class TravelPreferencesPage extends StatelessWidget {
                 children: state.options.interests
                     .map(
                       (option) => FilterChip(
-                        label: Text(_label(option.key)),
+                        label: Text(option.label ?? _label(option.key)),
                         selected: state.preferences.interests.contains(
                           option.key,
                         ),

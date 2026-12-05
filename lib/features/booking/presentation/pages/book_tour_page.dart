@@ -422,6 +422,16 @@ final class _BookingFormViewState extends State<_BookingFormView> {
           ),
           const SizedBox(height: AppSpacing.md),
 
+          // ── Section 3.5: Payment Plan (Deposit vs Full) ────────────────
+          if (state.quote != null && state.quote!.allowDeposit) ...[
+            _PaymentPlanSection(
+              quote: state.quote!,
+              selectedPlan: state.effectivePaymentPlan,
+              onSelectPlan: cubit.selectPaymentPlan,
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+
           // ── Section 4: Live Server Quote ────────────────────────────────
           _QuoteSummary(state: state),
           const SizedBox(height: AppSpacing.md),
@@ -748,13 +758,40 @@ final class _QuoteSummary extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Divider(color: c.borderSubtle, height: 1),
             ),
-            AppKeyValueRow(
-              label: 'Tổng thanh toán',
-              subtitle: 'Đã bao gồm thuế và phí',
-              value: _formatMoney(quote.totalAmount, quote.currency),
-              isPrice: true,
-              isProminent: true,
-            ),
+            if (quote.selectedPaymentPlan == BookingPaymentPlan.deposit &&
+                quote.depositAmount != null) ...[
+              AppKeyValueRow(
+                label: 'Tổng giá trị tour',
+                subtitle: 'Đã bao gồm thuế và phí',
+                value: _formatMoney(quote.totalAmount, quote.currency),
+                isPrice: true,
+              ),
+              const SizedBox(height: 8),
+              AppKeyValueRow(
+                label:
+                    'Thanh toán ngay (đặt cọc ${quote.depositPercent?.toStringAsFixed(0) ?? ''}%)'
+                        .replaceAll(' %)', '%)'),
+                value: _formatMoney(quote.amountDueNow, quote.currency),
+                isPrice: true,
+                isProminent: true,
+              ),
+              const SizedBox(height: 6),
+              AppKeyValueRow(
+                label: 'Số dư còn lại',
+                subtitle: quote.balanceDueAtUtc != null
+                    ? 'Hạn tất toán: ${_formatDateTime(quote.balanceDueAtUtc!)}'
+                    : null,
+                value: _formatMoney(quote.balanceAmount, quote.currency),
+                isPrice: true,
+              ),
+            ] else
+              AppKeyValueRow(
+                label: 'Tổng thanh toán',
+                subtitle: 'Đã bao gồm thuế và phí',
+                value: _formatMoney(quote.totalAmount, quote.currency),
+                isPrice: true,
+                isProminent: true,
+              ),
           ],
         ],
       ),
@@ -768,8 +805,148 @@ final class _QuoteSummary extends StatelessWidget {
   };
 }
 
+final class _PaymentPlanSection extends StatelessWidget {
+  const _PaymentPlanSection({
+    required this.quote,
+    required this.selectedPlan,
+    required this.onSelectPlan,
+  });
+
+  final BookingQuote quote;
+  final BookingPaymentPlan selectedPlan;
+  final ValueChanged<BookingPaymentPlan> onSelectPlan;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tmColors;
+    final depositAmount = quote.depositAmount;
+    final balanceAmount = quote.balanceAmount;
+
+    return AppSectionCard(
+      title: 'Hình thức thanh toán',
+      icon: Icons.payments_outlined,
+      subtitle: 'Chọn đặt cọc trước hoặc thanh toán toàn bộ giá trị đơn',
+      child: !quote.depositEligible
+          ? const AppAlert(
+              type: AppAlertType.info,
+              message:
+                  'Đã quá hạn đặt cọc hoặc đơn không đủ điều kiện đặt cọc. Vui lòng thanh toán toàn bộ 100% giá trị tour.',
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _PaymentPlanOptionCard(
+                  key: const Key('booking-plan-full'),
+                  title: 'Thanh toán toàn bộ (100%)',
+                  subtitle:
+                      'Thanh toán ${_formatMoney(quote.totalAmount, quote.currency)} một lần · Xuất vé điện tử ngay sau khi thanh toán.',
+                  selected: selectedPlan == BookingPaymentPlan.full,
+                  onTap: () => onSelectPlan(BookingPaymentPlan.full),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                _PaymentPlanOptionCard(
+                  key: const Key('booking-plan-deposit'),
+                  title:
+                      'Đặt cọc ${quote.depositPercent?.toStringAsFixed(0) ?? ''}% trước',
+                  subtitle: depositAmount != null
+                      ? 'Cọc ngay ${_formatMoney(depositAmount, quote.currency)} · Còn lại ${_formatMoney(balanceAmount, quote.currency)}'
+                            '${quote.balanceDueAtUtc != null ? ' (hạn tất toán ${_formatDateTime(quote.balanceDueAtUtc!)})' : ''}'
+                      : 'Thanh toán trước một phần, tất toán số dư trước ngày khởi hành.',
+                  selected: selectedPlan == BookingPaymentPlan.deposit,
+                  onTap: () => onSelectPlan(BookingPaymentPlan.deposit),
+                ),
+                if (selectedPlan == BookingPaymentPlan.deposit) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Vé điện tử QR sẽ được phát hành sau khi bạn thanh toán đủ 100% giá trị đơn.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: c.textSecondary,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
+final class _PaymentPlanOptionCard extends StatelessWidget {
+  const _PaymentPlanOptionCard({
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+    super.key,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tmColors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(TripMateRadius.sm),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: selected ? c.tealSoftContainer : c.canvas,
+          borderRadius: BorderRadius.circular(TripMateRadius.sm),
+          border: Border.all(
+            color: selected ? c.brandTeal : c.borderSubtle,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              selected
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_off_rounded,
+              size: 20,
+              color: selected ? c.brandTeal : c.textMuted,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: c.textSecondary,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 String _bookingStatusLabel(String status) => switch (status) {
   'PendingPayment' => 'Chờ thanh toán',
+  'DepositPaid' => 'Đã đặt cọc',
   'Confirmed' => 'Đã xác nhận',
   'PendingOperatorConfirmation' => 'Chờ nhà điều hành xác nhận',
   'Cancelled' => 'Đã hủy',
@@ -933,15 +1110,48 @@ final class _BookingConfirmedView extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      AppKeyValueRow(
-                        label: 'Tổng thanh toán',
-                        value: _formatMoney(
-                          booking.totalAmount,
-                          booking.currency,
+                      if (booking.paymentPlan == BookingPaymentPlan.deposit &&
+                          booking.depositAmount != null) ...[
+                        AppKeyValueRow(
+                          label: 'Tổng giá trị tour',
+                          value: _formatMoney(
+                            booking.totalAmount,
+                            booking.currency,
+                          ),
+                          isPrice: true,
                         ),
-                        isPrice: true,
-                        isProminent: true,
-                      ),
+                        const SizedBox(height: 10),
+                        AppKeyValueRow(
+                          label: 'Cần thanh toán ngay (đặt cọc)',
+                          value: _formatMoney(
+                            booking.amountDueNow,
+                            booking.currency,
+                          ),
+                          isPrice: true,
+                          isProminent: true,
+                        ),
+                        const SizedBox(height: 10),
+                        AppKeyValueRow(
+                          label: 'Số dư còn lại',
+                          subtitle: booking.balanceDueAtUtc != null
+                              ? 'Hạn tất toán: ${_formatDateTime(booking.balanceDueAtUtc!)}'
+                              : null,
+                          value: _formatMoney(
+                            booking.balanceAmount,
+                            booking.currency,
+                          ),
+                          isPrice: true,
+                        ),
+                      ] else
+                        AppKeyValueRow(
+                          label: 'Tổng thanh toán',
+                          value: _formatMoney(
+                            booking.totalAmount,
+                            booking.currency,
+                          ),
+                          isPrice: true,
+                          isProminent: true,
+                        ),
                       const SizedBox(height: 12),
                       AppKeyValueRow(
                         label: 'Hạn thanh toán',
@@ -988,7 +1198,7 @@ final class _BookingConfirmedView extends StatelessWidget {
                 AppRoutes.payment(
                   booking.bookingId,
                   bookingCode: booking.bookingCode,
-                  amount: booking.totalAmount,
+                  amount: booking.amountDueNow,
                   currency: booking.currency,
                 ),
               );

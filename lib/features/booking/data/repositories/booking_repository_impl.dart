@@ -27,11 +27,13 @@ final class BookingRepositoryImpl implements BookingRepository {
     required String tourScheduleId,
     required ParticipantCounts participantCounts,
     String? voucherCode,
+    BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   }) => _guard(
     () => _remote.quote(
       tourScheduleId: tourScheduleId,
       participantCounts: participantCounts,
       voucherCode: voucherCode,
+      paymentPlan: paymentPlan,
     ),
   );
 
@@ -41,12 +43,14 @@ final class BookingRepositoryImpl implements BookingRepository {
     required List<BookingParticipant> participants,
     required String idempotencyKey,
     String? voucherCode,
+    BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   }) => _guard(
     () => _remote.createBooking(
       tourScheduleId: tourScheduleId,
       participants: participants,
       idempotencyKey: idempotencyKey,
       voucherCode: voucherCode,
+      paymentPlan: paymentPlan,
     ),
   );
 }

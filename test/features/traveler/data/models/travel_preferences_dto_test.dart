@@ -41,6 +41,27 @@ void main() {
   });
 
   group('TravelPreferenceOptionsDto.fromJson', () {
+    test(
+      'parses legacy keys and dynamic Vietnamese tags with optional labels',
+      () {
+        final json = _optionsJson()
+          ..['interests'] = [
+            {'key': 'culinary', 'source': 'Category', 'label': 'Ẩm thực'},
+            {'key': 'Hải sản', 'source': 'Tag', 'label': 'Hải sản'},
+          ];
+
+        final options = TravelPreferenceOptionsDto.fromJson(json);
+        expect(options.interests.map((option) => option.key), [
+          'culinary',
+          'Hải sản',
+        ]);
+        expect(options.interests.map((option) => option.label), [
+          'Ẩm thực',
+          'Hải sản',
+        ]);
+      },
+    );
+
     test('rejects an unknown interest source', () {
       final json = _optionsJson()
         ..['interests'] = [

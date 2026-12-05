@@ -10,9 +10,11 @@ final class QuoteBookingUseCase {
     required String tourScheduleId,
     required ParticipantCounts participantCounts,
     String? voucherCode,
+    BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   }) => _repository.quote(
     tourScheduleId: tourScheduleId,
     participantCounts: participantCounts,
     voucherCode: voucherCode,
+    paymentPlan: paymentPlan,
   );
 }

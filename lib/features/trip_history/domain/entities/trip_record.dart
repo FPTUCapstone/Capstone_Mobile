@@ -21,6 +21,7 @@ final class TripRecordActions extends Equatable {
     required this.canViewETicket,
     required this.ticketId,
     required this.canViewRefund,
+    this.canPayBalance = false,
   });
 
   /// A Completed booking that has not been reviewed yet. Always false for itineraries.
@@ -30,6 +31,7 @@ final class TripRecordActions extends Equatable {
   /// The id for the UC-29 e-ticket; never the booking id.
   final int? ticketId;
   final bool canViewRefund;
+  final bool canPayBalance;
 
   @override
   List<Object?> get props => [
@@ -37,6 +39,7 @@ final class TripRecordActions extends Equatable {
     canViewETicket,
     ticketId,
     canViewRefund,
+    canPayBalance,
   ];
 }
 
@@ -99,6 +102,13 @@ final class BookingTripRecord extends TripRecord {
     required this.totalAmount,
     required this.reviewableRecord,
     required this.review,
+    this.paymentPlan,
+    this.paymentStatus,
+    this.depositAmount,
+    this.balanceAmount,
+    this.paidAmount,
+    this.remainingAmount,
+    this.balanceDueAtUtc,
   });
 
   final String bookingCode;
@@ -108,6 +118,13 @@ final class BookingTripRecord extends TripRecord {
   final int totalAmount;
   final ReviewableRecordRef reviewableRecord;
   final TripRecordReview review;
+  final String? paymentPlan;
+  final String? paymentStatus;
+  final int? depositAmount;
+  final int? balanceAmount;
+  final int? paidAmount;
+  final int? remainingAmount;
+  final DateTime? balanceDueAtUtc;
 
   @override
   TripRecordKind get kind => TripRecordKind.commerceBooking;
@@ -125,6 +142,13 @@ final class BookingTripRecord extends TripRecord {
     totalAmount,
     reviewableRecord,
     review,
+    paymentPlan,
+    paymentStatus,
+    depositAmount,
+    balanceAmount,
+    paidAmount,
+    remainingAmount,
+    balanceDueAtUtc,
   ];
 }
 

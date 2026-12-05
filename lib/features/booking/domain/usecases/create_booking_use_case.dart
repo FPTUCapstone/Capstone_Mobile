@@ -11,10 +11,12 @@ final class CreateBookingUseCase {
     required List<BookingParticipant> participants,
     required String idempotencyKey,
     String? voucherCode,
+    BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   }) => _repository.createBooking(
     tourScheduleId: tourScheduleId,
     participants: participants,
     idempotencyKey: idempotencyKey,
     voucherCode: voucherCode,
+    paymentPlan: paymentPlan,
   );
 }

@@ -63,8 +63,10 @@ final class FakeBookingRepository implements BookingRepository {
   bool failContactLookup;
   BookingContact contact;
   final quoteCalls = <(String, ParticipantCounts, String?)>[];
+  final quotePlans = <BookingPaymentPlan>[];
   final createKeys = <String>[];
   final createCalls = <(String, List<BookingParticipant>, String?)>[];
+  final createPlans = <BookingPaymentPlan>[];
 
   @override
   Future<BookingContact> getBookingContact() async {
@@ -77,8 +79,10 @@ final class FakeBookingRepository implements BookingRepository {
     required String tourScheduleId,
     required ParticipantCounts participantCounts,
     String? voucherCode,
+    BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   }) async {
     quoteCalls.add((tourScheduleId, participantCounts, voucherCode));
+    quotePlans.add(paymentPlan);
     if (failQuotes > 0) {
       failQuotes -= 1;
       throw const NetworkFailure();
@@ -95,9 +99,11 @@ final class FakeBookingRepository implements BookingRepository {
     required List<BookingParticipant> participants,
     required String idempotencyKey,
     String? voucherCode,
+    BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   }) async {
     createKeys.add(idempotencyKey);
     createCalls.add((tourScheduleId, participants, voucherCode));
+    createPlans.add(paymentPlan);
     if (failCreates > 0) {
       failCreates -= 1;
       throw const NetworkFailure();
