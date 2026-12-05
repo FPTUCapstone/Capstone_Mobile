@@ -1,0 +1,63 @@
+name: iOS build
+
+# Builds an unsigned .ipa for sideloading (Sideloadly / AltStore re-sign it with
+# the installer's Apple ID). No Apple certificates are stored in this repo.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/ios-build]
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.9"
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Validate API_BASE_URL
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          if [ -z "$API_BASE_URL" ]; then
+            echo "API_BASE_URL GitHub Actions variable is required for demo iOS builds."
+            exit 1
+          fi
+          dart run tool/validate_api_base_url.dart "$API_BASE_URL"
+
+      - name: Build unsigned release app
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=APP_ENV=development \
+            --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN"
+
+      - name: Package .ipa
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa
+          zip -qry TripMate-unsigned.ipa Payload
+
+      - name: Upload .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tripmate-ios-unsigned-${{ github.sha }}
+          path: build/ipa/TripMate-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14

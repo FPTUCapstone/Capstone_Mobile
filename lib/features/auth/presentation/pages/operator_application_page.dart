@@ -1,231 +1,293 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:trip_mate_mobile/app/router/app_routes.dart';
+import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
-import 'package:trip_mate_mobile/core/utils/validators.dart';
+import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/operator_application_cubit.dart';
+import 'package:trip_mate_mobile/features/auth/presentation/widgets/confirm_sign_out_dialog.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_button.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_page_scaffold.dart';
-import 'package:trip_mate_mobile/shared/widgets/app_text_field.dart';
+import 'package:trip_mate_mobile/shared/widgets/app_section_card.dart';
+import 'package:trip_mate_mobile/shared/widgets/error_view.dart';
 import 'package:trip_mate_mobile/shared/widgets/status_badge.dart';
 
 class OperatorApplicationPage extends StatefulWidget {
-  const OperatorApplicationPage({super.key});
-
+  const OperatorApplicationPage({this.renewSession, super.key});
+  final Future<void> Function()? renewSession;
   @override
   State<OperatorApplicationPage> createState() =>
       _OperatorApplicationPageState();
 }
 
 class _OperatorApplicationPageState extends State<OperatorApplicationPage> {
-  final _formKey = GlobalKey<FormState>();
-  final _addressController = TextEditingController(
-    text: '02 Nguyen Van Linh, Da Nang',
-  );
-  final _phoneController = TextEditingController(text: '0236 388 1234');
-
-  @override
-  void dispose() {
-    _addressController.dispose();
-    _phoneController.dispose();
-    super.dispose();
+  bool _openingContract = false;
+  String? _contractError;
+  Future<void> _openContract() async {
+    if (_openingContract) return;
+    setState(() {
+      _openingContract = true;
+      _contractError = null;
+    });
+    try {
+      final renew = widget.renewSession;
+      if (renew == null) throw StateError('Session renewal unavailable');
+      await renew();
+      if (!mounted) return;
+      await context.read<AuthSessionCubit>().reloadRenewedOperatorSession();
+      if (!mounted) return;
+      if (!context.read<AuthSessionCubit>().state.awaitsContractSignature) {
+        throw StateError('Contract onboarding unresolved');
+      }
+      context.go(AppRoutes.operatorContract);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _contractError =
+              'Chưa cập nhật được trạng thái tài khoản. Vui lòng thử lại.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _openingContract = false);
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return BlocBuilder<OperatorApplicationCubit, OperatorApplicationState>(
-      builder: (context, state) {
-        if (state.status == OperatorApplicationStatus.pending) {
-          return const _PendingApplicationView();
-        }
+  void initState() {
+    super.initState();
+    context.read<OperatorApplicationCubit>().loadApplication();
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) => BlocBuilder<OperatorApplicationCubit, OperatorApplicationState>(
+    builder: (context, state) {
+      final c = context.tmColors;
+      if (state.status == OperatorApplicationStatus.loading) {
         return AppPageScaffold(
-          title: 'My Application',
+          title: 'Hồ sơ đối tác',
           content: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Row(
-                  children: [
-                    const CircleAvatar(child: Icon(Icons.business_outlined)),
-                    const SizedBox(width: AppSpacing.sm),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Han River Travel Co., Ltd',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          Text('Tax code 0401998877'),
-                        ],
-                      ),
-                    ),
-                    const StatusBadge(
-                      label: 'Rejected',
-                      type: StatusBadgeType.error,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const AppAlert(
-              title: 'Rejection reason',
+            const SizedBox(height: AppSpacing.xl),
+            Center(child: CircularProgressIndicator(color: c.brandTeal)),
+          ],
+        );
+      }
+      if (state.status == OperatorApplicationStatus.unresolved ||
+          state.application == null) {
+        return AppPageScaffold(
+          title: 'Hồ sơ đối tác',
+          content: [
+            ErrorView(
+              title: 'Không thể tải trạng thái hồ sơ',
               message:
-                  'The uploaded travel business licence is expired. Please upload a valid licence and correct the company address.',
-              type: AppAlertType.error,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'CORRECT THE FOLLOWING',
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Form(
-              key: _formKey,
-              child: Column(
-                children: [
-                  AppTextField(
-                    controller: _addressController,
-                    label: 'Company address',
-                    validator: (value) => Validators.requiredField(
-                      value,
-                      fieldName: 'Company address',
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.description_outlined),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Travel business licence',
-                                  style: TextStyle(fontWeight: FontWeight.w700),
-                                ),
-                                Text(
-                                  state.licenceFileName ??
-                                      'licence-2026-renewed.pdf',
-                                ),
-                                const Text(
-                                  'Previous file expired 30/06/2026',
-                                  style: TextStyle(fontSize: 12),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const StatusBadge(
-                            label: 'Replaced',
-                            type: StatusBadgeType.success,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  AppTextField(
-                    controller: _phoneController,
-                    keyboardType: TextInputType.phone,
-                    label: 'Business phone',
-                    validator: Validators.phone,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const AppAlert(
-              message:
-                  'After resubmission the application returns to Pending Approval. Existing demo sign-in details stay unchanged.',
+                  state.errorMessage ??
+                  'Không thể tải thông tin hồ sơ đối tác.',
+              retryLabel: 'Thử lại',
+              onRetry: context.read<OperatorApplicationCubit>().loadApplication,
             ),
           ],
-          footer: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppButton(
-                isLoading: state.isSubmitting,
-                label: 'Resubmit application',
-                onPressed: _resubmit,
-              ),
-              TextButton(
-                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Support contact is visual only in this demo.',
-                    ),
+          footer: const _SignOutButton(),
+        );
+      }
+      final application = state.application!;
+      final rejected = state.status == OperatorApplicationStatus.rejected;
+      final pending = state.status == OperatorApplicationStatus.pending;
+      final awaitsContract =
+          application.userStatus == 'PendingContractSignature' ||
+          context.watch<AuthSessionCubit>().state.awaitsContractSignature;
+
+      return AppPageScaffold(
+        title: 'Hồ sơ đối tác',
+        onRefresh: context.read<OperatorApplicationCubit>().loadApplication,
+        content: [
+          AppSectionCard(
+            title: application.companyName,
+            icon: Icons.business_outlined,
+            trailing: StatusBadge(
+              label: _approvalStatusLabel(application.approvalStatus),
+              type: rejected
+                  ? StatusBadgeType.error
+                  : pending
+                  ? StatusBadgeType.warning
+                  : StatusBadgeType.success,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Mã số thuế: ${application.taxCode}',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: c.textSecondary,
                   ),
                 ),
-                child: const Text('Contact TripMate support'),
+                const SizedBox(height: 4),
+                Text(
+                  'Số lần nộp lại: ${application.resubmissionCount}',
+                  style: TextStyle(fontSize: 13, color: c.textMuted),
+                ),
+              ],
+            ),
+          ),
+          if (rejected) ...[
+            const SizedBox(height: AppSpacing.md),
+            AppAlert(
+              title: 'Lý do từ chối',
+              message: application.rejectionReason ?? 'Chưa có lý do cụ thể.',
+              type: AppAlertType.error,
+            ),
+          ],
+          if (pending) ...[
+            const SizedBox(height: AppSpacing.md),
+            const AppAlert(
+              message:
+                  'Hồ sơ của bạn đang chờ quản trị viên phê duyệt. Tính năng đăng tour và nhận đặt chỗ tạm thời chưa khả dụng.',
+            ),
+          ],
+          if (state.status == OperatorApplicationStatus.approved) ...[
+            const SizedBox(height: AppSpacing.md),
+            const AppAlert(
+              message: 'Hồ sơ nhà điều hành tour của bạn đã được phê duyệt.',
+              type: AppAlertType.success,
+            ),
+            if (awaitsContract) ...[
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: _openingContract
+                    ? 'Đang cập nhật…'
+                    : 'Xem và ký hợp đồng',
+                isLoading: _openingContract,
+                onPressed: _openingContract ? null : _openContract,
               ),
             ],
+            if (_contractError != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              AppAlert(message: _contractError!, type: AppAlertType.error),
+            ],
+          ],
+          const SizedBox(height: AppSpacing.md),
+          AppSectionCard(
+            title: 'Hồ sơ đính kèm',
+            icon: Icons.folder_outlined,
+            child: application.documents.isEmpty
+                ? Text(
+                    'Chưa có tài liệu đính kèm.',
+                    style: TextStyle(fontSize: 13, color: c.textMuted),
+                  )
+                : Column(
+                    children: [
+                      for (
+                        var i = 0;
+                        i < application.documents.length;
+                        i++
+                      ) ...[
+                        if (i > 0) Divider(height: 16, color: c.borderSubtle),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: c.surfaceElevated,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                Icons.description_outlined,
+                                size: 18,
+                                color: c.brandTeal,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${_documentTypeLabel(application.documents[i].documentType)} #${application.documents[i].documentId}',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _documentStatusLabel(
+                                      application.documents[i].status,
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: c.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
           ),
-        );
-      },
-    );
-  }
-
-  void _resubmit() {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
-    context.read<OperatorApplicationCubit>().submit(isResubmission: true);
-  }
+          if (state.successMessage != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            AppAlert(
+              message: state.successMessage!,
+              type: AppAlertType.success,
+            ),
+          ],
+        ],
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (rejected) ...[
+              AppButton(
+                label: 'Nộp lại hồ sơ',
+                onPressed: () =>
+                    context.push(AppRoutes.operatorApplicationResubmit),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            const _SignOutButton(),
+          ],
+        ),
+      );
+    },
+  );
 }
 
-class _PendingApplicationView extends StatelessWidget {
-  const _PendingApplicationView();
+String _approvalStatusLabel(String status) => switch (status) {
+  'PendingApproval' => 'Chờ phê duyệt',
+  'Approved' => 'Đã phê duyệt',
+  'Rejected' => 'Bị từ chối',
+  _ => status,
+};
 
+String _documentTypeLabel(String type) => switch (type) {
+  'BusinessLicense' => 'Giấy phép kinh doanh',
+  'InternationalTourLicense' => 'Giấy phép lữ hành quốc tế',
+  'DomesticTourLicense' => 'Giấy phép lữ hành nội địa',
+  'SupportingDocument' => 'Tài liệu bổ sung',
+  _ => type,
+};
+
+String _documentStatusLabel(String status) => switch (status) {
+  'Approved' => 'Đã phê duyệt',
+  'Rejected' => 'Bị từ chối',
+  'Submitted' => 'Đã nộp',
+  'Pending' || 'PendingApproval' || 'PendingReview' => 'Chờ phê duyệt',
+  _ => status,
+};
+
+class _SignOutButton extends StatelessWidget {
+  const _SignOutButton();
   @override
-  Widget build(BuildContext context) {
-    return AppPageScaffold(
-      title: 'My Application',
-      content: [
-        const SizedBox(height: AppSpacing.xxl),
-        Center(
-          child: Container(
-            width: 76,
-            height: 76,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primaryContainer,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.hourglass_top_rounded,
-              color: Theme.of(context).colorScheme.primary,
-              size: 38,
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        const Center(
-          child: StatusBadge(
-            label: 'Pending Approval',
-            type: StatusBadgeType.warning,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          'Application submitted',
-          style: Theme.of(context).textTheme.headlineMedium,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        const Text(
-          'TripMate will review the demo application. Tour publishing and bookings remain unavailable until approval.',
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: AppSpacing.xl),
-        const AppAlert(
-          message:
-              'This Pending Approval state is simulated locally. No document or company data was uploaded.',
-          type: AppAlertType.warning,
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: () => confirmSignOut(context, context.read<AuthSessionCubit>()),
+    icon: const Icon(Icons.logout),
+    label: const Text('Đăng xuất'),
+  );
 }

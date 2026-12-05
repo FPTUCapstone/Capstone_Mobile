@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
+import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
+import 'package:trip_mate_mobile/app/theme/app_typography.dart';
 
 enum StatusBadgeType { neutral, info, success, warning, error }
 
@@ -15,26 +17,28 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tmColors;
     final (foreground, background) = switch (type) {
-      StatusBadgeType.neutral => (AppColors.muted, const Color(0xFFEEF2F7)),
-      StatusBadgeType.info => (AppColors.primary, AppColors.primarySoft),
-      StatusBadgeType.success => (AppColors.success, const Color(0xFFE6F7F0)),
-      StatusBadgeType.warning => (AppColors.warning, const Color(0xFFFEF3E2)),
-      StatusBadgeType.error => (AppColors.error, const Color(0xFFFDECEF)),
+      StatusBadgeType.neutral => (c.textSecondary, c.surfaceElevated),
+      StatusBadgeType.info => (c.info, c.infoContainer),
+      StatusBadgeType.success => (c.success, c.successContainer),
+      StatusBadgeType.warning => (c.warning, c.warningContainer),
+      StatusBadgeType.error => (c.error, c.errorContainer),
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(TripMateRadius.pill),
       ),
       child: Text(
         label.toUpperCase(),
         style: TextStyle(
+          fontFamily: AppTypography.uiFont,
           color: foreground,
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: FontWeight.w700,
-          letterSpacing: 0.4,
+          letterSpacing: 0.15,
         ),
       ),
     );
