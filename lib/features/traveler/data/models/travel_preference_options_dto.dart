@@ -1,20 +1,27 @@
 final class InterestOptionDto {
-  const InterestOptionDto({required this.key, required this.source});
+  const InterestOptionDto({
+    required this.key,
+    required this.source,
+    this.label,
+  });
 
   factory InterestOptionDto.fromJson(Map<String, dynamic> json) {
     final key = json['key'];
     final source = json['source'];
+    final label = json['label'];
     if (key is! String ||
         key.trim().isEmpty ||
         source is! String ||
-        (source != 'Category' && source != 'Tag')) {
+        (source != 'Category' && source != 'Tag') ||
+        (label != null && (label is! String || label.trim().isEmpty))) {
       throw const FormatException('Invalid interest option.');
     }
-    return InterestOptionDto(key: key, source: source);
+    return InterestOptionDto(key: key, source: source, label: label as String?);
   }
 
   final String key;
   final String source;
+  final String? label;
 }
 
 /// `GET /api/v1/traveler/preferences/options` response (UC-09). Returned
