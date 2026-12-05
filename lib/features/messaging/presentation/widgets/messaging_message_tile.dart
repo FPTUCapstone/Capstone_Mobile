@@ -25,6 +25,12 @@ class MessagingMessageTile extends StatelessWidget {
     this.onVoters,
     this.showReadReceiptAvatar = false,
     this.otherAvatarUrl,
+    this.senderAvatarUrl,
+    this.showSenderName = true,
+    this.showSenderAvatar = false,
+    this.reserveSenderAvatarSpace = false,
+    this.isFirstInCluster = true,
+    this.isLastInCluster = true,
     this.searchQuery = '',
     this.isActiveSearchMatch = false,
   });
@@ -43,6 +49,12 @@ class MessagingMessageTile extends StatelessWidget {
   final void Function(ChatMessage message)? onVoters;
   final bool showReadReceiptAvatar;
   final String? otherAvatarUrl;
+  final String? senderAvatarUrl;
+  final bool showSenderName;
+  final bool showSenderAvatar;
+  final bool reserveSenderAvatarSpace;
+  final bool isFirstInCluster;
+  final bool isLastInCluster;
   final String searchQuery;
   final bool isActiveSearchMatch;
 
@@ -54,19 +66,51 @@ class MessagingMessageTile extends StatelessWidget {
     final align = _isMine && !isStructured
         ? CrossAxisAlignment.end
         : CrossAxisAlignment.start;
+    final hasAvatarGutter =
+        !_isMine &&
+        !isStructured &&
+        (showSenderAvatar || reserveSenderAvatarSpace);
+    const avatarSize = 28.0;
+    const avatarGap = 8.0;
+    final shouldShowHeader =
+        showSenderName &&
+        (!_isMine || isStructured || thread.kind != ChatKind.direct);
+
+    final contentWidget = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: isStructured
+            ? 520
+            : MediaQuery.sizeOf(context).width *
+                  (hasAvatarGutter ? 0.68 : 0.75),
+      ),
+      child: switch (message.type) {
+        ChatMessageType.text => _buildTextCard(context),
+        ChatMessageType.poll => _buildPollCard(context),
+        ChatMessageType.broadcast => _buildBroadcastCard(context),
+        ChatMessageType.rollCall => _buildRollCallCard(context),
+        ChatMessageType.splitBill => _buildSplitBillCard(context),
+      },
+    );
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: EdgeInsets.fromLTRB(
+        12,
+        isFirstInCluster ? 6 : 1.5,
+        12,
+        isLastInCluster ? 6 : 1.5,
+      ),
       child: SizedBox(
         width: double.infinity,
         child: Column(
           crossAxisAlignment: align,
           children: [
-            if (!_isMine || isStructured || thread.kind != ChatKind.direct)
+            if (shouldShowHeader)
               Padding(
                 padding: EdgeInsets.only(
                   bottom: 4,
-                  left: _isMine ? 0 : 4,
+                  left: _isMine
+                      ? 0
+                      : (hasAvatarGutter ? avatarSize + avatarGap + 4 : 4),
                   right: _isMine ? 4 : 0,
                 ),
                 child: Text(
@@ -79,20 +123,28 @@ class MessagingMessageTile extends StatelessWidget {
                   ),
                 ),
               ),
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: isStructured
-                    ? 520
-                    : MediaQuery.sizeOf(context).width * 0.75,
-              ),
-              child: switch (message.type) {
-                ChatMessageType.text => _buildTextCard(context),
-                ChatMessageType.poll => _buildPollCard(context),
-                ChatMessageType.broadcast => _buildBroadcastCard(context),
-                ChatMessageType.rollCall => _buildRollCallCard(context),
-                ChatMessageType.splitBill => _buildSplitBillCard(context),
-              },
-            ),
+            if (hasAvatarGutter)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: avatarSize,
+                    height: avatarSize,
+                    child: showSenderAvatar
+                        ? _SenderAvatar(
+                            key: Key('sender_avatar_${message.id}'),
+                            avatarUrl: senderAvatarUrl,
+                            displayName: message.senderName,
+                          )
+                        : null,
+                  ),
+                  const SizedBox(width: avatarGap),
+                  Flexible(child: contentWidget),
+                ],
+              )
+            else
+              contentWidget,
             if (isStructured)
               Wrap(
                 spacing: 8,
@@ -231,10 +283,14 @@ class MessagingMessageTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(20),
-            topRight: const Radius.circular(20),
-            bottomLeft: Radius.circular(_isMine ? 20 : 6),
-            bottomRight: Radius.circular(_isMine ? 6 : 20),
+            topLeft: Radius.circular(!_isMine && !isFirstInCluster ? 6 : 20),
+            topRight: Radius.circular(_isMine && !isFirstInCluster ? 6 : 20),
+            bottomLeft: Radius.circular(
+              !_isMine && !isLastInCluster ? 6 : (_isMine ? 20 : 6),
+            ),
+            bottomRight: Radius.circular(
+              _isMine && !isLastInCluster ? 6 : (_isMine ? 6 : 20),
+            ),
           ),
           border: _isMine ? null : Border.all(color: AppColors.line),
         ),
@@ -608,6 +664,46 @@ String _formatTime(DateTime utc) {
   final hh = local.hour.toString().padLeft(2, '0');
   final mm = local.minute.toString().padLeft(2, '0');
   return '$hh:$mm';
+}
+
+class _SenderAvatar extends StatelessWidget {
+  const _SenderAvatar({super.key, this.avatarUrl, required this.displayName});
+
+  final String? avatarUrl;
+  final String displayName;
+
+  String _initials() {
+    final parts = displayName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cleanUrl = avatarUrl?.trim();
+    final hasUrl = cleanUrl != null && cleanUrl.isNotEmpty;
+    return CircleAvatar(
+      radius: 14,
+      backgroundColor: AppColors.primarySoft,
+      backgroundImage: hasUrl ? NetworkImage(cleanUrl) : null,
+      onBackgroundImageError: hasUrl ? (_, _) {} : null,
+      child: hasUrl
+          ? null
+          : Text(
+              _initials(),
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: AppColors.primary,
+              ),
+            ),
+    );
+  }
 }
 
 class _ReadReceiptAvatar extends StatelessWidget {

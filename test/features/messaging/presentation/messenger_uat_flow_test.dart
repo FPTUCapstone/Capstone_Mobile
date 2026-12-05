@@ -38,13 +38,18 @@ void main() {
     required List<ChatThread> threads,
     ChatThread? selected,
     List<ChatMember> members = const [],
+    List<ChatMessage> initialMessages = const [],
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final repo = _UatMessagingRepository(threads: threads, memberList: members);
+    final repo = _UatMessagingRepository(
+      threads: threads,
+      memberList: members,
+      messageList: initialMessages,
+    );
     final cubit = MessengerCubit(MessagingUseCases(repo), TestRealtime(), 7);
     cubit.emit(
       cubit.state.copyWith(
@@ -253,13 +258,124 @@ void main() {
     expect(group.notificationTitle, 'Đà Nẵng 3N2Đ');
     expect(group.notificationBody, 'Linh Nguyễn: Đã chia sẻ vị trí trực tiếp');
   });
+
+  testWidgets(
+    'UAT-07a: direct 1-1 consecutive messages show sender name on top and avatar on last',
+    (tester) async {
+      final base = DateTime.utc(2026, 12, 4, 8, 0);
+      final directMessages = [
+        ChatMessage(
+          id: 101,
+          thread: directAn.ref,
+          senderUserId: 8,
+          senderName: 'An Nguyễn',
+          type: ChatMessageType.text,
+          content: 'Tin 1',
+          createdAtUtc: base,
+        ),
+        ChatMessage(
+          id: 102,
+          thread: directAn.ref,
+          senderUserId: 8,
+          senderName: 'An Nguyễn',
+          type: ChatMessageType.text,
+          content: 'Tin 2',
+          createdAtUtc: base.add(const Duration(seconds: 30)),
+        ),
+      ];
+      final directCubit = await mountMessenger(
+        tester,
+        threads: const [directAn],
+        initialMessages: directMessages,
+      );
+      await tester.tap(find.text('An Nguyễn'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(find.text('Tin 1'), findsOneWidget);
+      expect(find.text('Tin 2'), findsOneWidget);
+      // AppBar title + 1 top message header = 2 occurrences (never repeated on Tin 2)
+      expect(find.text('An Nguyễn'), findsNWidgets(2));
+      expect(find.byKey(const Key('sender_avatar_101')), findsNothing);
+      expect(find.byKey(const Key('sender_avatar_102')), findsOneWidget);
+      await unmount(tester, directCubit);
+    },
+  );
+
+  testWidgets(
+    'UAT-07b: group consecutive messages show sender name on top and avatar on last',
+    (tester) async {
+      final base = DateTime.utc(2026, 12, 4, 8, 0);
+      final groupMessages = [
+        ChatMessage(
+          id: 201,
+          thread: travelGroupDn.ref,
+          senderUserId: 8,
+          senderName: 'Tran Van Phuc',
+          type: ChatMessageType.text,
+          content: 'gà vcl',
+          createdAtUtc: base,
+        ),
+        ChatMessage(
+          id: 202,
+          thread: travelGroupDn.ref,
+          senderUserId: 8,
+          senderName: 'Tran Van Phuc',
+          type: ChatMessageType.text,
+          content: 'luu',
+          createdAtUtc: base.add(const Duration(seconds: 40)),
+        ),
+        ChatMessage(
+          id: 203,
+          thread: travelGroupDn.ref,
+          senderUserId: 7,
+          senderName: 'Nguyễn Văn Linh',
+          type: ChatMessageType.text,
+          content: 'ok',
+          createdAtUtc: base.add(const Duration(minutes: 1)),
+        ),
+        ChatMessage(
+          id: 204,
+          thread: travelGroupDn.ref,
+          senderUserId: 7,
+          senderName: 'Nguyễn Văn Linh',
+          type: ChatMessageType.text,
+          content: 'đợi xíu',
+          createdAtUtc: base.add(const Duration(minutes: 1, seconds: 20)),
+        ),
+      ];
+      final groupCubit = await mountMessenger(
+        tester,
+        threads: const [travelGroupDn],
+        members: const [
+          ChatMember(userId: 7, displayName: 'Nguyễn Văn Linh', isHost: true),
+          ChatMember(userId: 8, displayName: 'Tran Van Phuc', isHost: false),
+        ],
+        initialMessages: groupMessages,
+      );
+      await tester.tap(find.text('Đà Nẵng 3N2Đ'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(find.text('Tran Van Phuc'), findsOneWidget);
+      expect(find.byKey(const Key('sender_avatar_201')), findsNothing);
+      expect(find.byKey(const Key('sender_avatar_202')), findsOneWidget);
+      expect(find.text('Nguyễn Văn Linh · Trưởng nhóm'), findsOneWidget);
+      await unmount(tester, groupCubit);
+    },
+  );
 }
 
 final class _UatMessagingRepository extends TestRepository {
-  _UatMessagingRepository({required this.threads, required this.memberList});
+  _UatMessagingRepository({
+    required this.threads,
+    required this.memberList,
+    this.messageList = const [],
+  });
 
   final List<ChatThread> threads;
   final List<ChatMember> memberList;
+  final List<ChatMessage> messageList;
 
   @override
   Future<ChatPage<ChatThread>> listThreads(
@@ -277,7 +393,10 @@ final class _UatMessagingRepository extends TestRepository {
   Future<ChatPage<ChatMessage>> history(
     ChatThreadRef thread, {
     int? beforeMessageId,
-  }) async => ChatPage(items: const [], nextBeforeId: null);
+  }) async => ChatPage(
+    items: messageList.where((m) => m.thread == thread).toList(),
+    nextBeforeId: null,
+  );
 
   @override
   Future<int?> markRead(ChatThreadRef thread, int throughMessageId) async =>

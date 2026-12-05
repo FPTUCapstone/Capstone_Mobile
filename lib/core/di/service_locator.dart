@@ -87,11 +87,13 @@ import 'package:trip_mate_mobile/features/e_ticket/presentation/cubit/e_ticket_c
 import 'package:trip_mate_mobile/features/messaging/data/datasources/messaging_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/messaging/data/realtime/signalr_chat_realtime.dart';
 import 'package:trip_mate_mobile/features/messaging/data/repositories/friendship_repository_impl.dart';
+import 'package:trip_mate_mobile/features/messaging/data/repositories/group_friend_invite_repository_impl.dart';
 import 'package:trip_mate_mobile/features/messaging/data/repositories/itinerary_share_repository_impl.dart';
 import 'package:trip_mate_mobile/features/messaging/data/repositories/location_share_repository_impl.dart';
 import 'package:trip_mate_mobile/features/messaging/data/repositories/messaging_repository_impl.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/friendship_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/group_friend_invite_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/itinerary_share_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/location_share_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/usecases/friendship_use_cases.dart';
@@ -1035,6 +1037,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
     )
     ..registerLazySingleton<FriendshipRepository>(
       () => FriendshipRepositoryImpl(serviceLocator()),
+    )
+    ..registerLazySingleton<GroupFriendInviteRepository>(
+      () => GroupFriendInviteRepositoryImpl(serviceLocator()),
     )
     ..registerLazySingleton<FriendshipUseCases>(
       () => FriendshipUseCases(serviceLocator()),
