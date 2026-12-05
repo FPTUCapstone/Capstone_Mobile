@@ -13,6 +13,7 @@ abstract interface class BookingRemoteDataSource {
     required String tourScheduleId,
     required ParticipantCounts participantCounts,
     String? voucherCode,
+    BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   });
 
   Future<TourBooking> createBooking({
@@ -20,6 +21,7 @@ abstract interface class BookingRemoteDataSource {
     required List<BookingParticipant> participants,
     required String idempotencyKey,
     String? voucherCode,
+    BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   });
 }
 
@@ -40,6 +42,7 @@ final class DioBookingRemoteDataSource implements BookingRemoteDataSource {
     required String tourScheduleId,
     required ParticipantCounts participantCounts,
     String? voucherCode,
+    BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   }) async {
     final response = await _dio.post<Object?>(
       '$_bookingsPath/quote',
@@ -47,6 +50,8 @@ final class DioBookingRemoteDataSource implements BookingRemoteDataSource {
         'tourScheduleId': tourScheduleId,
         'participantCounts': participantCounts.toJson(),
         'voucherCode': ?voucherCode,
+        if (paymentPlan == BookingPaymentPlan.deposit)
+          'paymentPlan': paymentPlan.wireValue,
       },
     );
     return parseBookingQuote(response.data);
@@ -58,6 +63,7 @@ final class DioBookingRemoteDataSource implements BookingRemoteDataSource {
     required List<BookingParticipant> participants,
     required String idempotencyKey,
     String? voucherCode,
+    BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   }) async {
     final response = await _dio.post<Object?>(
       _bookingsPath,
@@ -65,6 +71,8 @@ final class DioBookingRemoteDataSource implements BookingRemoteDataSource {
         'tourScheduleId': tourScheduleId,
         'participants': [for (final p in participants) p.toJson()],
         'voucherCode': ?voucherCode,
+        if (paymentPlan == BookingPaymentPlan.deposit)
+          'paymentPlan': paymentPlan.wireValue,
       },
       options: Options(headers: {'Idempotency-Key': idempotencyKey}),
     );

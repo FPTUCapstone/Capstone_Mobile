@@ -3,13 +3,14 @@ import 'package:equatable/equatable.dart';
 /// A single selectable interest key sourced from the Backend's POI
 /// category/tag catalogue (UC-09); never a Mobile-hardcoded enum.
 final class InterestOption extends Equatable {
-  const InterestOption({required this.key, required this.source});
+  const InterestOption({required this.key, required this.source, this.label});
 
   final String key;
   final String source;
+  final String? label;
 
   @override
-  List<Object?> get props => [key, source];
+  List<Object?> get props => [key, source, label];
 }
 
 /// The catalogue of selectable values for every UC-09 preference field,

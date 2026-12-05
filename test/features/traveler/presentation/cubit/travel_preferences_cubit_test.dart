@@ -30,6 +30,34 @@ void main() {
       expect(cubit.state.preferences.preferredTransportMode, 'Car');
     });
 
+    test(
+      'keeps legacy culinary selections and accepts a raw Vietnamese tag key',
+      () async {
+        final repository = _FakeRepository(
+          preferences: const TravelPreferences(
+            interests: ['culinary'],
+            preferredTransportMode: null,
+            travelPace: null,
+            riskTolerance: null,
+            foodPreferences: [],
+          ),
+        );
+        final cubit = TravelPreferencesCubit(repository);
+        addTearDown(cubit.close);
+        await cubit.load();
+
+        expect(cubit.state.preferences.interests, ['culinary']);
+        expect(
+          cubit.state.options.interests.map((option) => option.key),
+          contains('Hải sản'),
+        );
+        cubit.toggleInterest('Hải sản');
+        await cubit.save();
+
+        expect(repository.updateRequest?.interests, ['culinary', 'Hải sản']);
+      },
+    );
+
     test('load() emits an error state when the repository throws', () async {
       final cubit = TravelPreferencesCubit(
         _FakeRepository(getPreferencesError: const ServerFailure()),
@@ -171,6 +199,8 @@ final class _FakeRepository implements TravelPreferencesRepository {
       const TravelPreferenceOptions(
         interests: [
           InterestOption(key: 'Beach', source: 'Category'),
+          InterestOption(key: 'culinary', source: 'Category', label: 'Ẩm thực'),
+          InterestOption(key: 'Hải sản', source: 'Tag', label: 'Hải sản'),
           InterestOption(key: 'Heritage', source: 'Category'),
         ],
         preferredTransportModes: ['Car', 'Motorbike'],

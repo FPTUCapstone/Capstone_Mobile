@@ -45,13 +45,18 @@ abstract final class TripHistoryStringsEn {
 
   // Status Labels
   static const String statusConfirmed = 'Đã xác nhận';
+  static const String statusDepositPaid = 'Đã đặt cọc · Chờ tất toán';
+  static const String statusDepositForfeited = 'Đã hủy · Quá hạn tất toán';
   static const String statusOngoing = 'Đang diễn ra';
   static const String statusCompleted = 'Đã hoàn thành';
   static const String statusCancelled = 'Đã hủy';
   static const String statusStoppedForSafety = 'Đã dừng vì an toàn';
 
   // Contextual Actions per Record
+  static const String actionPayBalance = 'Thanh toán số dư';
   static const String actionViewEticket = 'Xem vé điện tử';
+  static const String noticeDepositQrLocked =
+      'Vé điện tử QR sẽ mở sau khi tất toán đủ 100%.';
   static const String actionWriteReview = 'Viết đánh giá';
   static const String actionEditReview = 'Chỉnh sửa đánh giá';
   static const String actionViewReview = 'Xem đánh giá';

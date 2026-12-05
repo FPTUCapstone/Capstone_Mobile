@@ -12,6 +12,7 @@ final class BookTourState extends Equatable {
   const BookTourState({
     this.participantCounts = const ParticipantCounts(),
     this.voucherCode,
+    this.paymentPlan = BookingPaymentPlan.full,
     this.leadFullName = '',
     this.leadPhone = '',
     this.leadEmail = '',
@@ -26,10 +27,17 @@ final class BookTourState extends Equatable {
 
   final ParticipantCounts participantCounts;
   final String? voucherCode;
+  final BookingPaymentPlan paymentPlan;
   final String leadFullName;
   final String leadPhone;
   final String leadEmail;
   final bool agreedToTerms;
+
+  BookingPaymentPlan get effectivePaymentPlan =>
+      quote?.depositEligible == true &&
+          paymentPlan == BookingPaymentPlan.deposit
+      ? BookingPaymentPlan.deposit
+      : BookingPaymentPlan.full;
 
   final QuoteStatus quoteStatus;
   final BookingQuote? quote;
@@ -57,6 +65,7 @@ final class BookTourState extends Equatable {
     ParticipantCounts? participantCounts,
     String? voucherCode,
     bool clearVoucherCode = false,
+    BookingPaymentPlan? paymentPlan,
     String? leadFullName,
     String? leadPhone,
     String? leadEmail,
@@ -73,6 +82,7 @@ final class BookTourState extends Equatable {
   }) => BookTourState(
     participantCounts: participantCounts ?? this.participantCounts,
     voucherCode: clearVoucherCode ? null : (voucherCode ?? this.voucherCode),
+    paymentPlan: paymentPlan ?? this.paymentPlan,
     leadFullName: leadFullName ?? this.leadFullName,
     leadPhone: leadPhone ?? this.leadPhone,
     leadEmail: leadEmail ?? this.leadEmail,
@@ -93,6 +103,7 @@ final class BookTourState extends Equatable {
   List<Object?> get props => [
     participantCounts,
     voucherCode,
+    paymentPlan,
     leadFullName,
     leadPhone,
     leadEmail,

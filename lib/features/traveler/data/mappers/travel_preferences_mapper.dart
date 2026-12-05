@@ -5,7 +5,8 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_prefer
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_preferences.dart';
 
 extension InterestOptionMapper on InterestOptionDto {
-  InterestOption toDomain() => InterestOption(key: key, source: source);
+  InterestOption toDomain() =>
+      InterestOption(key: key, source: source, label: label);
 }
 
 extension TravelPreferenceOptionsMapper on TravelPreferenceOptionsDto {

@@ -35,6 +35,10 @@ PaymentLink parsePaymentLink(Map<String, dynamic> json) {
               DateTime.now()
         : DateTime.now(),
     status: parsePaymentStatus(json['status']?.toString()),
+    installmentType: json['installmentType']?.toString(),
+    balanceDueAtUtc: json['balanceDueAtUtc'] != null
+        ? DateTime.tryParse(json['balanceDueAtUtc'].toString())
+        : null,
   );
 }
 
@@ -100,5 +104,15 @@ BookingPaymentStatus parseBookingPaymentStatus(Map<String, dynamic> json) {
               DateTime.now()
         : DateTime.now(),
     activePayment: parseActivePayment(activeJson) ?? topLevelActive,
+    paymentPlan: json['paymentPlan']?.toString(),
+    installmentType: json['installmentType']?.toString(),
+    depositAmount: (json['depositAmount'] as num?)?.round(),
+    balanceAmount: (json['balanceAmount'] as num?)?.round(),
+    paidAmount: (json['paidAmount'] as num?)?.round(),
+    remainingAmount: (json['remainingAmount'] as num?)?.round(),
+    balanceDueAtUtc: json['balanceDueAtUtc'] != null
+        ? DateTime.tryParse(json['balanceDueAtUtc'].toString())
+        : null,
+    canPayBalance: json['canPayBalance'] == true,
   );
 }
