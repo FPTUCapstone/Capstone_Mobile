@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_contact.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_participant.dart';
+import 'package:trip_mate_mobile/features/booking/domain/entities/booking_quote.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/participant_type.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/create_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contact_use_case.dart';
@@ -82,6 +83,12 @@ final class BookTourCubit extends Cubit<BookTourState> {
   void setAgreedToTerms(bool value) =>
       emit(state.copyWith(agreedToTerms: value));
 
+  void selectPaymentPlan(BookingPaymentPlan plan) {
+    if (state.paymentPlan == plan) return;
+    emit(state.copyWith(paymentPlan: plan));
+    _scheduleQuote();
+  }
+
   /// A profile lookup is only a convenience. Its failure must never prevent a
   /// Traveler from completing the form manually, and it must not overwrite a
   /// field they have already edited while the request was in flight.
@@ -145,9 +152,19 @@ final class BookTourCubit extends Cubit<BookTourState> {
         tourScheduleId: _tourScheduleId,
         participantCounts: state.participantCounts,
         voucherCode: state.voucherCode,
+        paymentPlan: state.paymentPlan,
       );
       if (isClosed || generation != _quoteGeneration) return;
-      emit(state.copyWith(quoteStatus: QuoteStatus.ready, quote: quote));
+      final nextPlan = quote.depositEligible
+          ? state.paymentPlan
+          : BookingPaymentPlan.full;
+      emit(
+        state.copyWith(
+          quoteStatus: QuoteStatus.ready,
+          quote: quote,
+          paymentPlan: nextPlan,
+        ),
+      );
     } on Failure catch (failure) {
       if (isClosed || generation != _quoteGeneration) return;
       emit(
@@ -201,10 +218,12 @@ final class BookTourCubit extends Cubit<BookTourState> {
     // Same payload retried after a lost response reuses its key, so the server replays the
     // original booking; any edited intent (different counts, lead info, or voucher) starts
     // a new one.
+    final effectivePlan = state.effectivePaymentPlan;
     final payload = jsonEncode({
       'tourScheduleId': _tourScheduleId,
       'participants': [for (final p in participants) p.toJson()],
       'voucherCode': state.voucherCode,
+      'paymentPlan': effectivePlan.wireValue,
     });
     if (_pendingPayload != payload) {
       _pendingPayload = payload;
@@ -217,6 +236,7 @@ final class BookTourCubit extends Cubit<BookTourState> {
         participants: participants,
         idempotencyKey: _pendingIdempotencyKey!,
         voucherCode: state.voucherCode,
+        paymentPlan: effectivePlan,
       );
       _pendingIdempotencyKey = null;
       _pendingPayload = null;

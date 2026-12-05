@@ -11,6 +11,7 @@ abstract interface class BookingRepository {
     required String tourScheduleId,
     required ParticipantCounts participantCounts,
     String? voucherCode,
+    BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   });
 
   /// POST .../tour-bookings — atomic, idempotent create. [idempotencyKey] must be the same
@@ -20,5 +21,6 @@ abstract interface class BookingRepository {
     required List<BookingParticipant> participants,
     required String idempotencyKey,
     String? voucherCode,
+    BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   });
 }

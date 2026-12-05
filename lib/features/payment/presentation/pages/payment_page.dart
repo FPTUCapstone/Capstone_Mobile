@@ -91,7 +91,11 @@ final class _PaymentPageState extends State<PaymentPage>
     final paymentCubit = context.read<PaymentCubit>();
     for (var attempt = 0; attempt < 10 && mounted; attempt++) {
       await paymentCubit.refreshStatus(widget.bookingId);
-      if (!mounted || paymentCubit.state.paymentStatus?.isPaid == true) {
+      final current = paymentCubit.state.paymentStatus;
+      if (!mounted ||
+          current?.isPaid == true ||
+          (current?.isDepositPaid == true &&
+              !current!.hasPendingBalanceCheckout)) {
         return;
       }
       if (attempt < 9) {
@@ -223,6 +227,12 @@ final class _PaymentPageState extends State<PaymentPage>
           if (state.paymentStatus?.isPaid == true) {
             _onPaymentConfirmed();
           }
+          if (state.paymentStatus?.isDepositPaid == true &&
+              state.paymentStatus?.hasPendingBalanceCheckout == false &&
+              state.paymentLink?.installmentType?.toLowerCase() != 'balance') {
+            _statusPollTimer?.cancel();
+            _statusPollTimer = null;
+          }
           if (state.paymentStatus?.isCancelledTx == true) {
             _statusPollTimer?.cancel();
             _statusPollTimer = null;
@@ -248,11 +258,31 @@ final class _PaymentPageState extends State<PaymentPage>
           final status = state.paymentStatus;
           final link = state.paymentLink;
 
-          // 1. Success / Paid State
+          // 1. Success / Paid State (100% settled)
           if (status != null && status.isPaid) {
             return _PaidSuccessView(
               status: status,
               bookingId: int.tryParse(widget.bookingId),
+            );
+          }
+
+          // 1b. Deposit Paid State (when no pending Balance checkout link is active)
+          final hasPendingBalanceLink =
+              (status?.hasPendingBalanceCheckout ?? false) ||
+              (link != null &&
+                  link.status == PaymentTransactionStatus.pending &&
+                  link.installmentType?.toLowerCase() == 'balance');
+          if (status != null &&
+              status.isDepositPaid &&
+              !hasPendingBalanceLink) {
+            return _DepositPaidView(
+              status: status,
+              currency: link?.currency ?? widget.initialCurrency ?? 'VND',
+              onPayBalance: status.canPayBalance
+                  ? () => context.read<PaymentCubit>().startPayment(
+                      widget.bookingId,
+                    )
+                  : null,
             );
           }
 
@@ -297,7 +327,14 @@ final class _PaymentPageState extends State<PaymentPage>
                       widget.initialCurrency ??
                       link?.currency ??
                       'VND',
-                  expiresAt: status?.paymentExpiresAt,
+                  expiresAt: status?.isDepositPaid == true
+                      ? (active?.expiresAt ??
+                            link?.expiresAt ??
+                            status?.balanceDueAtUtc)
+                      : status?.paymentExpiresAt,
+                  statusLabel: status?.isDepositPaid == true
+                      ? 'Chờ tất toán'
+                      : 'Chờ thanh toán',
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
@@ -344,12 +381,14 @@ final class _BookingSummaryCard extends StatelessWidget {
     required this.amount,
     required this.currency,
     this.expiresAt,
+    this.statusLabel = 'Chờ thanh toán',
   });
 
   final String bookingCode;
   final int amount;
   final String currency;
   final DateTime? expiresAt;
+  final String statusLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -396,7 +435,7 @@ final class _BookingSummaryCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(TripMateRadius.pill),
                 ),
                 child: Text(
-                  'Chờ thanh toán',
+                  statusLabel,
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -691,6 +730,144 @@ final class _PaidSuccessView extends StatelessWidget {
               icon: const Icon(Icons.qr_code_2, size: 18),
               label: const Text(
                 'Xem vé điện tử',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          OutlinedButton.icon(
+            onPressed: () => context.go(AppRoutes.tripHistoryPath()),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: c.brandTeal,
+              side: BorderSide(color: c.borderStrong),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(TripMateRadius.sm),
+              ),
+              minimumSize: const Size.fromHeight(50),
+            ),
+            icon: const Icon(Icons.card_travel, size: 18),
+            label: const Text(
+              'Quản lý chuyến đi',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          OutlinedButton(
+            onPressed: () => context.go(AppRoutes.home),
+            style: OutlinedButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(TripMateRadius.sm),
+              ),
+              minimumSize: const Size.fromHeight(50),
+            ),
+            child: const Text(
+              'Về Trang Chủ',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final class _DepositPaidView extends StatelessWidget {
+  const _DepositPaidView({
+    required this.status,
+    required this.currency,
+    this.onPayBalance,
+  });
+
+  final BookingPaymentStatus status;
+  final String currency;
+  final VoidCallback? onPayBalance;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tmColors;
+    final paid = status.paidAmount ?? status.depositAmount ?? 0;
+    final remaining = status.remainingAmount ?? status.balanceAmount ?? 0;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            height: 80,
+            width: 80,
+            decoration: BoxDecoration(
+              color: c.tealSoftContainer,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.check_circle_outline_rounded,
+              color: c.brandTeal,
+              size: 48,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Đặt Cọc Thành Công!',
+            style: TextStyle(
+              fontFamily: AppTypography.displayFont,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: c.textPrimary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Chỗ cho đơn ${status.bookingCode} đã được giữ. Vui lòng tất toán số dư còn lại trước hạn để nhận vé điện tử QR.',
+            style: TextStyle(fontSize: 13.5, color: c.textSecondary),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          AppSectionCard(
+            child: Column(
+              children: [
+                AppKeyValueRow(
+                  label: 'Đã đặt cọc',
+                  value: _formatMoney(paid, currency),
+                  isPrice: true,
+                ),
+                const SizedBox(height: 8),
+                AppKeyValueRow(
+                  label: 'Số dư còn lại',
+                  value: _formatMoney(remaining, currency),
+                  isPrice: true,
+                  isProminent: true,
+                ),
+                if (status.balanceDueAtUtc != null) ...[
+                  const SizedBox(height: 8),
+                  AppKeyValueRow(
+                    label: 'Hạn tất toán số dư',
+                    value: _formatDateTime(status.balanceDueAtUtc!),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Vé điện tử QR chỉ được mở khóa sau khi bạn thanh toán đủ 100% giá trị đơn.',
+            style: TextStyle(fontSize: 12.5, color: c.textMuted),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          if (onPayBalance != null) ...[
+            FilledButton.icon(
+              key: const Key('payment-pay-balance-button'),
+              onPressed: onPayBalance,
+              style: FilledButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(TripMateRadius.sm),
+                ),
+                minimumSize: const Size.fromHeight(50),
+              ),
+              icon: const Icon(Icons.payment_rounded, size: 18),
+              label: const Text(
+                'Thanh toán số dư ngay',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
