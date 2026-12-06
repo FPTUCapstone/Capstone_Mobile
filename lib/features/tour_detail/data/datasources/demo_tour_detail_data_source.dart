@@ -31,7 +31,7 @@ final class DemoTourDetailDataSource implements TourDetailDataSource {
       tourId: tourId,
       title: summary?.title ?? 'Khám phá Đà Nẵng 3N2Đ',
       description:
-          'Khám phá Đà Nẵng, bán đảo Sơn Trà, Ngũ Hành Sơn và Hội An cùng nhà điều hành địa phương uy tín.',
+          'Khám phá Đà Nẵng, bán đảo Sơn Trà, Ngũ Hành Sơn và Hội An cùng đơn vị tổ chức tour địa phương uy tín.',
       destinations: summary?.destinations.isNotEmpty == true
           ? summary!.destinations
           : const ['Đà Nẵng', 'Hội An', 'Sơn Trà'],

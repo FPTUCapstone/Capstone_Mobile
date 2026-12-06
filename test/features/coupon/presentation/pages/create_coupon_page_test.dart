@@ -47,7 +47,7 @@ void main() {
     );
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã giảm giá'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã ưu đãi'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã khác'));
@@ -96,7 +96,7 @@ void main() {
         '10',
       );
       await tester.tap(find.byType(CheckboxListTile));
-      await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã giảm giá'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã ưu đãi'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã khác'));
       await tester.pumpAndSettle();
@@ -136,7 +136,7 @@ void main() {
     await tester.pumpWidget(
       page(
         _CouponRepository(
-          createFailure: const ConflictFailure('Mã giảm giá này đã tồn tại.'),
+          createFailure: const ConflictFailure('Mã ưu đãi này đã tồn tại.'),
         ),
       ),
     );
@@ -159,10 +159,10 @@ void main() {
       '100000',
     );
     await tester.tap(find.byType(CheckboxListTile));
-    await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã giảm giá'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã ưu đãi'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Mã giảm giá này đã tồn tại.'), findsOneWidget);
+    expect(find.text('Mã ưu đãi này đã tồn tại.'), findsOneWidget);
     expect(find.byType(CheckboxListTile), findsOneWidget);
     expect(
       find.textContaining('Không thể tải danh sách tour đã duyệt'),
@@ -243,7 +243,7 @@ void main() {
       '100000',
     );
     await tester.tap(find.byType(CheckboxListTile));
-    await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã giảm giá'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã ưu đãi'));
     await tester.pumpAndSettle();
 
     expect(find.text(CouponVi.errorNameRequired), findsOneWidget);
@@ -278,7 +278,7 @@ void main() {
       '100000',
     );
     await tester.tap(find.byType(CheckboxListTile));
-    await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã giảm giá'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã ưu đãi'));
     await tester.pumpAndSettle();
 
     expect(repo.submittedDrafts, hasLength(1));
@@ -325,7 +325,7 @@ void main() {
         '100000',
       );
       await tester.tap(find.byType(CheckboxListTile));
-      await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã giảm giá'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã ưu đãi'));
       await tester.pumpAndSettle();
 
       expect(
@@ -347,7 +347,7 @@ void main() {
         find.widgetWithText(TextFormField, 'Giới hạn mỗi khách'),
         '10',
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã giảm giá'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Tạo mã ưu đãi'));
       await tester.pumpAndSettle();
 
       expect(

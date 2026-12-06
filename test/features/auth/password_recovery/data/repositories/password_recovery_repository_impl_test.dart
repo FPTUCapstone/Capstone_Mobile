@@ -36,8 +36,8 @@ void main() {
             'title': 'One or more validation errors occurred.',
             'status': 400,
             'errors': {
-              'Email': ['Invalid email format.'],
-              'NewPassword': ['Password must be at least 8 characters.'],
+              'Email': ['Email không đúng định dạng.'],
+              'NewPassword': ['Mật khẩu phải có ít nhất 8 ký tự.'],
             },
           }),
         );
@@ -48,12 +48,12 @@ void main() {
           throwsA(
             isA<ValidationFailure>()
                 .having((failure) => failure.fieldErrors['email'], 'email', [
-                  'Invalid email format.',
+                  'Email không đúng định dạng.',
                 ])
                 .having(
                   (failure) => failure.fieldErrors['newPassword'],
                   'password',
-                  ['Password must be at least 8 characters.'],
+                  ['Mật khẩu phải có ít nhất 8 ký tự.'],
                 ),
           ),
         );

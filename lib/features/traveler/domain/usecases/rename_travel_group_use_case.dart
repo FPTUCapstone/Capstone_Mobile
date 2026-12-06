@@ -14,7 +14,7 @@ final class RenameTravelGroupUseCase {
     required String name,
   }) async {
     if (groupId <= 0) {
-      throw const ValidationFailure('A valid travel group is required.');
+      throw const ValidationFailure('Vui lòng chọn một nhóm du lịch hợp lệ.');
     }
     final trimmed = name.trim();
     if (trimmed.isEmpty || trimmed.length > maxNameLength) {

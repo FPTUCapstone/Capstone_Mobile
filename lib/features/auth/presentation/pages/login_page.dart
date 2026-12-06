@@ -222,7 +222,7 @@ class _LoginPageState extends State<LoginPage> {
                   Navigator.pop(sheetContext);
                   context.push(AppRoutes.operatorRegistration);
                 },
-                child: const Text('Tài khoản Nhà điều hành tour'),
+                child: const Text('Tài khoản Đơn vị tổ chức tour'),
               ),
             ],
           ),

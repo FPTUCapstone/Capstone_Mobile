@@ -270,7 +270,9 @@ final class MessagingRepositoryImpl implements MessagingRepository {
   Future<List<ChatPollVoter>> voters(ChatMessage message) => _safe(() async {
     if (message.thread.kind != ChatKind.group ||
         message.type != ChatMessageType.poll) {
-      throw const ValidationFailure('Choose a travel group poll.');
+      throw const ValidationFailure(
+        'Vui lòng chọn một bình chọn trong nhóm du lịch.',
+      );
     }
     final rows = chatArray(
       await _remote.get('${_messages(message.thread)}/${message.id}/votes'),
@@ -297,7 +299,9 @@ final class MessagingRepositoryImpl implements MessagingRepository {
           ChatMessageType.broadcast,
           ChatMessageType.splitBill,
         ].contains(message.type)) {
-      throw const ValidationFailure('Choose an editable travel card.');
+      throw const ValidationFailure(
+        'Vui lòng chọn một thẻ du lịch có thể chỉnh sửa.',
+      );
     }
     final key = '${message.thread.key}:${message.id}:$clientRequestId';
     var prepared = _editPayloads[key];
@@ -360,7 +364,7 @@ final class MessagingRepositoryImpl implements MessagingRepository {
       }
       final encoded = jsonEncode(merged);
       if (encoded.length > 16000) {
-        throw const ValidationFailure('Card content is too long.');
+        throw const ValidationFailure('Nội dung thẻ quá dài.');
       }
       prepared = (
         revision: message.revision,
@@ -398,7 +402,7 @@ final class MessagingRepositoryImpl implements MessagingRepository {
     int? beforeMessageId,
   }) => _safe(() async {
     if (thread.kind != ChatKind.group) {
-      throw const ValidationFailure('Choose a travel group.');
+      throw const ValidationFailure('Vui lòng chọn một nhóm du lịch.');
     }
     final data = chatObject(
       await _remote.get(

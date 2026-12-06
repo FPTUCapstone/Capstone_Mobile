@@ -17,7 +17,7 @@ abstract final class PostTripComplaintStrings {
   static String statusLabel(String status) => switch (status) {
     'AwaitingOperatorResponse' => 'Chờ đơn vị điều hành phản hồi',
     'AwaitingTravelerResponse' => 'Chờ phản hồi của bạn',
-    'AwaitingOperatorReconsideration' => 'Chờ nhà điều hành xem xét lại',
+    'AwaitingOperatorReconsideration' => 'Chờ đơn vị tổ chức tour xem xét lại',
     'Approved' => 'Đã duyệt hoàn tiền',
     'Declined' => 'Đã từ chối',
     'Expired' => 'Đã hết hạn',
@@ -56,7 +56,7 @@ abstract final class PostTripComplaintStrings {
   static const reviewRefundProposal = 'Xem & phản hồi đề xuất hoàn tiền';
   static const viewRefundProposal = 'Xem đề xuất hoàn tiền';
   static const proposalCalloutTitle =
-      'Nhà điều hành đã gửi đề xuất hoàn tiền một phần';
+      'Đơn vị tổ chức tour đã gửi đề xuất hoàn tiền một phần';
   static const proposalCalloutDescription =
       'Xem số tiền đề xuất, thời hạn phản hồi và chọn Chấp nhận hoặc Đề xuất mức khác.';
   static const proposalReadOnlyTitle = 'Đề xuất hoàn tiền một phần';

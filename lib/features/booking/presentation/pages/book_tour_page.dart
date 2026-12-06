@@ -209,7 +209,7 @@ final class _BookingFormViewState extends State<_BookingFormView> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Đặt trực tiếp với nhà điều hành',
+                        'Đặt trực tiếp với đơn vị tổ chức tour',
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                           color: c.textPrimary,
@@ -948,7 +948,7 @@ String _bookingStatusLabel(String status) => switch (status) {
   'PendingPayment' => 'Chờ thanh toán',
   'DepositPaid' => 'Đã đặt cọc',
   'Confirmed' => 'Đã xác nhận',
-  'PendingOperatorConfirmation' => 'Chờ nhà điều hành xác nhận',
+  'PendingOperatorConfirmation' => 'Chờ đơn vị tổ chức tour xác nhận',
   'Cancelled' => 'Đã hủy',
   'Expired' => 'Đã hết hạn',
   _ => status,

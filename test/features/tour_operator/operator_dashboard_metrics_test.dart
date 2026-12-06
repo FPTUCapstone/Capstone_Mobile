@@ -188,7 +188,7 @@ void main() {
       'Tour đang hoạt động',
       'Đơn đặt tour trong tháng',
       'Thực nhận trong tháng',
-      'Mã giảm giá đang hiệu lực',
+      'Mã ưu đãi đang hiệu lực',
     ]) {
       await tester.ensureVisible(find.text(title));
       await tester.tap(find.text(title));

@@ -110,7 +110,7 @@ final class OperatorEmailRecoveryCubit
     if (error is OperatorRegistrationIdentityMismatch ||
         error is AuthIdentityException &&
             error.failure == AuthIdentityFailure.invalidCredentials) {
-      return 'Vui lòng sử dụng đúng email và mật khẩu của hồ sơ nhà điều hành tour.';
+      return 'Vui lòng sử dụng đúng email và mật khẩu của hồ sơ đơn vị tổ chức tour.';
     }
     if (error is AuthIdentityException) {
       return switch (error.failure) {

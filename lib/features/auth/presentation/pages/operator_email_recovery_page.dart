@@ -117,7 +117,7 @@ class _OperatorEmailRecoveryPageState extends State<OperatorEmailRecoveryPage> {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Nếu bạn đã gửi hồ sơ nhà điều hành tour, hãy nhập đúng email và mật khẩu đã đăng ký. '
+            'Nếu bạn đã gửi hồ sơ đơn vị tổ chức tour, hãy nhập đúng email và mật khẩu đã đăng ký. '
             'Mở liên kết trong hộp thư rồi quay lại đây để xác nhận.',
             style: TextStyle(
               fontSize: 13.5,

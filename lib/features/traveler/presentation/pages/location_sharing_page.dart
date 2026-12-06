@@ -55,7 +55,7 @@ class _LocationSharingPageState extends State<LocationSharingPage>
           const Center(child: CircularProgressIndicator()),
         LocationSharingStatus.forbidden => const ErrorView(
           message:
-              'Chỉ thành viên Traveler đang hoạt động của nhóm chuyến đi mới có thể sử dụng chia sẻ vị trí.',
+              'Chỉ du khách là thành viên đang hoạt động của nhóm chuyến đi mới có thể sử dụng chia sẻ vị trí.',
         ),
         LocationSharingStatus.notFound => const ErrorView(
           message: 'Không tìm thấy nhóm chuyến đi này.',
@@ -85,7 +85,7 @@ final class _Content extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         Text(
-          'Khi bạn bật chia sẻ, chỉ các thành viên Traveler đang hoạt động trong nhóm này, bao gồm trưởng nhóm, mới xem được vị trí chính xác của bạn. Vị trí chỉ được gửi khi ứng dụng đang mở và thiết bị đã cấp quyền vị trí.',
+          'Khi bạn bật chia sẻ, chỉ các du khách là thành viên đang hoạt động trong nhóm này, bao gồm trưởng nhóm, mới xem được vị trí chính xác của bạn. Vị trí chỉ được gửi khi ứng dụng đang mở và thiết bị đã cấp quyền vị trí.',
           style: Theme.of(context).textTheme.bodyLarge,
         ),
         const SizedBox(height: 16),

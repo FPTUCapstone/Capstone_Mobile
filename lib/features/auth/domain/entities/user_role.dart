@@ -4,6 +4,6 @@ enum UserRole {
 
   String get label => switch (this) {
     UserRole.traveler => 'Du khách',
-    UserRole.tourOperator => 'Nhà điều hành tour',
+    UserRole.tourOperator => 'Đơn vị tổ chức tour',
   };
 }

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/core/error/error_mapper.dart';
+import 'package:trip_mate_mobile/core/error/exceptions.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 
 void main() {
@@ -36,8 +37,64 @@ void main() {
 
     expect(failure, isA<ValidationFailure>());
     expect((failure as ValidationFailure).fieldErrors['search'], [
-      'Search cannot exceed 200 characters.',
+      'Giá trị không hợp lệ.',
     ]);
+    expect(failure.message, 'Dữ liệu nhập không hợp lệ.');
+  });
+
+  test('keeps validation text that the server already sends in Vietnamese', () {
+    final failure = ErrorMapper.toFailure(
+      responseError(
+        statusCode: 400,
+        data: {
+          'errors': {
+            'search': ['Từ khóa tối đa 200 ký tự.'],
+          },
+        },
+      ),
+    );
+
+    expect(failure.message, 'Từ khóa tối đa 200 ký tự.');
+    expect((failure as ValidationFailure).fieldErrors['search'], [
+      'Từ khóa tối đa 200 ký tự.',
+    ]);
+  });
+
+  test('replaces English planning details with the Vietnamese default', () {
+    final failure = ErrorMapper.toFailure(
+      responseError(
+        statusCode: 422,
+        data: {
+          'errorCode': 'planning.constraints_infeasible',
+          'detail': 'No feasible plan for the given window.',
+        },
+      ),
+    );
+
+    expect(failure.message, const ConstraintFailure().message);
+  });
+
+  test('never shows English exception messages', () {
+    expect(
+      ErrorMapper.toFailure(const ServerException('Invalid response')).message,
+      const ServerFailure().message,
+    );
+    expect(
+      ErrorMapper.toFailure(const NetworkException()).message,
+      const NetworkFailure().message,
+    );
+    expect(
+      ErrorMapper.toFailure(
+        const AuthenticationException('Token expired'),
+      ).message,
+      const AuthenticationFailure().message,
+    );
+    expect(
+      ErrorMapper.toFailure(
+        const ServerException('Dữ liệu trả về không hợp lệ.'),
+      ).message,
+      'Dữ liệu trả về không hợp lệ.',
+    );
   });
 
   test('maps HTTP 404 to a generic NotFoundFailure', () {
@@ -107,14 +164,14 @@ void main() {
           statusCode: 400,
           data: {
             'errors': {
-              'GroupName': ['Group name is required.'],
+              'GroupName': ['Tên nhóm là bắt buộc.'],
             },
           },
         ),
       );
 
       expect(failure, isA<ValidationFailure>());
-      expect(failure.message, 'Group name is required.');
+      expect(failure.message, 'Tên nhóm là bắt buộc.');
     },
   );
 
@@ -324,7 +381,7 @@ void main() {
           requestOptions: RequestOptions(path: '/scheduling-requests'),
           statusCode: 422,
           data: {
-            'title': 'The selected time is too short for the required stops.',
+            'title': 'Thời gian đã chọn quá ngắn cho các điểm dừng bắt buộc.',
             'extensions': {'errorCode': 'planning.constraints_infeasible'},
           },
         ),
@@ -334,7 +391,7 @@ void main() {
     expect(failure, isA<ConstraintFailure>());
     expect(
       failure.message,
-      'The selected time is too short for the required stops.',
+      'Thời gian đã chọn quá ngắn cho các điểm dừng bắt buộc.',
     );
   });
 
@@ -344,14 +401,14 @@ void main() {
         statusCode: 422,
         path: '/api/v1/itineraries/10/items',
         data: {
-          'title': 'The selected order cannot produce an itinerary.',
+          'title': 'Thứ tự đã chọn không tạo được lịch trình.',
           'errorCode': 'itinerary.constraints_infeasible',
         },
       ),
     );
 
     expect(failure, isA<ConstraintFailure>());
-    expect(failure.message, 'The selected order cannot produce an itinerary.');
+    expect(failure.message, 'Thứ tự đã chọn không tạo được lịch trình.');
   });
 
   test('reads which stop does not fit from the problem details', () {

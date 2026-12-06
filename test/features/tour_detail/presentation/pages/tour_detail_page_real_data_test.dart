@@ -255,7 +255,10 @@ void main() {
       expect(find.text('Central Vietnam Travel'), findsOneWidget);
       expect(find.text('Explore Da Nang, Son Tra and Hoi An.'), findsOneWidget);
       expect(find.text('Điểm đến: Da Nang • Hoi An'), findsOneWidget);
-      expect(find.text('Liên hệ nhà điều hành: 1900 1808'), findsOneWidget);
+      expect(
+        find.text('Liên hệ đơn vị tổ chức tour: 1900 1808'),
+        findsOneWidget,
+      );
       expect(find.text('3 ngày'), findsOneWidget);
       expect(find.text('4.5 (12)'), findsOneWidget);
 
@@ -389,7 +392,7 @@ void main() {
       expect(find.text(TourDetailStrings.noSchedules), findsOneWidget);
       expect(find.text(TourDetailStrings.noItinerary), findsOneWidget);
       expect(find.text(TourDetailStrings.noCancellationPolicy), findsOneWidget);
-      expect(find.textContaining('Liên hệ nhà điều hành'), findsNothing);
+      expect(find.textContaining('Liên hệ đơn vị tổ chức tour'), findsNothing);
       expect(find.text(TourDetailStrings.inclusionsTitle), findsNothing);
       expect(find.text(TourDetailState.msg128), findsOneWidget);
       final book = tester.widget<FilledButton>(

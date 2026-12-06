@@ -151,7 +151,7 @@ class _OperatorApplicationPageState extends State<OperatorApplicationPage> {
           if (state.status == OperatorApplicationStatus.approved) ...[
             const SizedBox(height: AppSpacing.md),
             const AppAlert(
-              message: 'Hồ sơ nhà điều hành tour của bạn đã được phê duyệt.',
+              message: 'Hồ sơ đơn vị tổ chức tour của bạn đã được phê duyệt.',
               type: AppAlertType.success,
             ),
             if (awaitsContract) ...[

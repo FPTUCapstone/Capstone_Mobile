@@ -651,7 +651,7 @@ class _OperatorCouponsViewState extends State<OperatorCouponsView> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '[DỮ LIỆU THỬ NGHIỆM - DEMO] Danh sách mã giảm giá dưới đây là dữ liệu mẫu.',
+                    '[DỮ LIỆU THỬ NGHIỆM - DEMO] Danh sách mã ưu đãi dưới đây là dữ liệu mẫu.',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,

@@ -32,9 +32,10 @@ abstract final class PartialRefundProposalStrings {
   // Screen
   static const String title = 'Đề xuất hoàn tiền một phần';
   static const String bookingLabel = 'MÃ ĐẶT TOUR';
-  static const String proposedAmount = 'Số tiền nhà điều hành đề xuất hoàn';
+  static const String proposedAmount =
+      'Số tiền đơn vị tổ chức tour đề xuất hoàn';
   static const String refundableAmount = 'Mức hoàn tối đa';
-  static const String proposalReason = 'Lý do đề xuất từ nhà điều hành';
+  static const String proposalReason = 'Lý do đề xuất từ đơn vị tổ chức tour';
   static const String responseDeadline = 'Hạn phản hồi';
   static const String negotiationRound = 'Lượt thương lượng';
   static const String accept = 'Chấp nhận';
@@ -71,10 +72,10 @@ abstract final class PartialRefundProposalStrings {
   static const String acceptTitle = 'Chấp nhận hoàn tiền một phần?';
   static String acceptMessage(String amount) =>
       'Bạn đồng ý nhận khoản hoàn tiền $amount cho khiếu nại này. '
-      'Khoản tiền sẽ được chi trả sau khi nhà điều hành tour xác nhận.';
+      'Khoản tiền sẽ được chi trả sau khi đơn vị tổ chức tour xác nhận.';
   static const String counterOfferTitle = 'Đề xuất mức hoàn tiền khác';
   static String counterOfferSubtitle(String maxAmount) =>
-      'Nhập số tiền bạn đề xuất (tối đa $maxAmount) và lý do để nhà điều hành tour xem xét lại.';
+      'Nhập số tiền bạn đề xuất (tối đa $maxAmount) và lý do để đơn vị tổ chức tour xem xét lại.';
   static const String declineTitle = 'Từ chối đề xuất và chuyển nhân viên?';
   static const String declineMessage =
       'Khiếu nại sẽ được chuyển cho nhân viên TripMate xem xét và đưa ra quyết định cuối cùng.';
@@ -85,37 +86,37 @@ abstract final class PartialRefundProposalStrings {
   static const String statusAwaitingTravelerFinal =
       'Chờ phản hồi (Vòng 2 — Đề xuất cuối)';
   static const String descriptionAwaitingTraveler =
-      'Nhà điều hành tour đã đề xuất hoàn tiền một phần cho khiếu nại của bạn. '
+      'Đơn vị tổ chức tour đã đề xuất hoàn tiền một phần cho khiếu nại của bạn. '
       'Hãy chấp nhận hoặc gửi 1 lần đề xuất mức khác trước hạn phản hồi.';
   static const String descriptionAwaitingTravelerFinal =
-      'Nhà điều hành đã gửi đề xuất hoàn tiền cuối cùng. '
+      'Đơn vị tổ chức tour đã gửi đề xuất hoàn tiền cuối cùng. '
       'Bạn có thể chấp nhận hoặc từ chối để chuyển nhân viên TripMate xem xét.';
   static const String statusOverdue = 'Quá hạn phản hồi';
   static const String descriptionOverdue =
       'Đã qua thời hạn 72 giờ phản hồi của bạn. '
       'Đề xuất không còn có thể trả lời và khiếu nại sẽ được xử lý theo hợp đồng hợp tác.';
   static const String statusAwaitingReconsideration =
-      'Chờ nhà điều hành xem xét lại';
+      'Chờ đơn vị tổ chức tour xem xét lại';
   static const String descriptionAwaitingReconsideration =
       'Đề xuất mức hoàn tiền khác của bạn đã được gửi. '
-      'Nhà điều hành có 72 giờ để xem xét và phản hồi đề xuất cuối cùng (Vòng 2).';
+      'Đơn vị tổ chức tour có 72 giờ để xem xét và phản hồi đề xuất cuối cùng (Vòng 2).';
   static const String statusApproved = 'Đã duyệt hoàn tiền';
   static const String descriptionApproved =
       'Bạn đã chấp nhận mức tiền đề xuất. Khoản hoàn tiền sẽ được chi trả '
-      'sau khi nhà điều hành tour xác nhận.';
+      'sau khi đơn vị tổ chức tour xác nhận.';
   static const String statusDeclined = 'Đã từ chối';
   static const String descriptionDeclined =
       'Đề xuất đã bị từ chối. Khiếu nại sẽ được xử lý theo hợp đồng hợp tác.';
-  static const String statusAwaitingOperator = 'Chờ nhà điều hành';
+  static const String statusAwaitingOperator = 'Chờ đơn vị tổ chức tour';
   static const String descriptionAwaitingOperator =
-      'Nhà điều hành tour chưa phản hồi khiếu nại này.';
+      'Đơn vị tổ chức tour chưa phản hồi khiếu nại này.';
   static const String statusRejected = 'Bị từ chối';
   static const String descriptionRejected =
-      'Nhà điều hành tour đã từ chối khiếu nại này. Khiếu nại sẽ được xử lý '
+      'Đơn vị tổ chức tour đã từ chối khiếu nại này. Khiếu nại sẽ được xử lý '
       'theo hợp đồng hợp tác.';
   static const String statusExpired = 'Đã hết hạn';
   static const String descriptionExpired =
-      'Nhà điều hành tour không phản hồi đúng hạn. Khiếu nại sẽ được xử lý '
+      'Đơn vị tổ chức tour không phản hồi đúng hạn. Khiếu nại sẽ được xử lý '
       'theo hợp đồng hợp tác.';
   static const String statusAwaitingStaffReview = 'Chờ nhân viên xem xét';
   static const String descriptionAwaitingStaffReview =

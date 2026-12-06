@@ -5,8 +5,8 @@ enum TripType {
 
   String get label => switch (this) {
     TripType.tour => 'Tour',
-    TripType.commercialService => 'Commercial Service',
-    TripType.itinerary => 'Itinerary',
+    TripType.commercialService => 'Dịch vụ thương mại',
+    TripType.itinerary => 'Lịch trình',
   };
 }
 
@@ -16,8 +16,8 @@ enum TripStatus {
   cancelled;
 
   String get label => switch (this) {
-    TripStatus.upcoming => 'Upcoming',
-    TripStatus.completed => 'Completed',
-    TripStatus.cancelled => 'Cancelled',
+    TripStatus.upcoming => 'Sắp tới',
+    TripStatus.completed => 'Đã hoàn tất',
+    TripStatus.cancelled => 'Đã hủy',
   };
 }
