@@ -139,7 +139,7 @@ void main() {
       // Deactivate active coupon with BR-100 confirmation dialog
       await tester.tap(find.byKey(const Key('deactivate_coupon_10')));
       await tester.pumpAndSettle();
-      expect(find.text('Tạm ngưng mã giảm giá?'), findsOneWidget);
+      expect(find.text('Tạm ngưng mã ưu đãi?'), findsOneWidget);
       await tester.tap(find.byKey(const Key('confirm_deactivate_coupon_10')));
       await tester.pumpAndSettle();
 
@@ -149,7 +149,7 @@ void main() {
       // Reactivate disabled non-expired coupon via Coastal confirmation sheet
       await tester.tap(find.byKey(const Key('activate_coupon_10')));
       await tester.pumpAndSettle();
-      expect(find.text('Kích hoạt lại mã giảm giá?'), findsOneWidget);
+      expect(find.text('Kích hoạt lại mã ưu đãi?'), findsOneWidget);
       await tester.tap(find.byKey(const Key('confirm_activate_coupon_10')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('deactivate_coupon_10')), findsOneWidget);

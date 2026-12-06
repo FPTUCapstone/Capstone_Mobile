@@ -243,7 +243,7 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
             context: context,
             barrierDismissible: false,
             builder: (dialogContext) => AlertDialog(
-              title: const Text('Đã tạo mã giảm giá'),
+              title: const Text('Đã tạo mã ưu đãi'),
               content: Text(
                 'Mã ${state.createdCode} đã sẵn sàng áp dụng cho các tour bạn chọn.',
               ),
@@ -281,7 +281,7 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
         final c = context.tmColors;
         return Scaffold(
           backgroundColor: c.canvas,
-          appBar: const AppCoastalAppBar(title: 'Tạo mã giảm giá'),
+          appBar: const AppCoastalAppBar(title: 'Tạo mã ưu đãi'),
           body: SafeArea(
             child: Form(
               key: _formKey,
@@ -295,7 +295,7 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
                     ).textTheme.bodyMedium?.copyWith(color: c.textSecondary),
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  _section(context, 'Mã giảm giá', Icons.local_offer_outlined, [
+                  _section(context, 'Mã ưu đãi', Icons.local_offer_outlined, [
                     Row(
                       children: [
                         Expanded(
@@ -504,7 +504,7 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
                         )
                       else if (state.tours.isEmpty)
                         const Text(
-                          'Chưa có tour nào được duyệt. Vui lòng gửi duyệt và mở bán tour trước khi tạo mã giảm giá.',
+                          'Chưa có tour nào được duyệt. Vui lòng gửi duyệt và mở bán tour trước khi tạo mã ưu đãi.',
                         )
                       else ...[
                         TextField(
@@ -584,8 +584,8 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
                       padding: const EdgeInsets.all(AppSpacing.sm),
                       child: Text(
                         state.status == CreateCouponStatus.submitting
-                            ? 'Đang tạo mã giảm giá…'
-                            : 'Tạo mã giảm giá',
+                            ? 'Đang tạo mã ưu đãi…'
+                            : 'Tạo mã ưu đãi',
                       ),
                     ),
                   ),

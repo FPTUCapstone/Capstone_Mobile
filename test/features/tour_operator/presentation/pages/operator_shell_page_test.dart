@@ -500,7 +500,7 @@ void main() {
 
       expect(
         find.text(
-          '[DỮ LIỆU THỬ NGHIỆM - DEMO] Danh sách mã giảm giá dưới đây là dữ liệu mẫu.',
+          '[DỮ LIỆU THỬ NGHIỆM - DEMO] Danh sách mã ưu đãi dưới đây là dữ liệu mẫu.',
         ),
         findsOneWidget,
       );

@@ -57,8 +57,7 @@ void main() {
       () async {
         final remote = _FakeRemoteDataSource(
           error: _dioError(400, const {
-            'title':
-                'New password must be different from the current password.',
+            'title': 'Mật khẩu mới phải khác mật khẩu hiện tại.',
             'status': 400,
             'errorCode': 'MSG05',
           }),
@@ -75,12 +74,12 @@ void main() {
                 .having(
                   (failure) => failure.message,
                   'message',
-                  'New password must be different from the current password.',
+                  'Mật khẩu mới phải khác mật khẩu hiện tại.',
                 )
                 .having(
                   (failure) => failure.fieldErrors['newPassword'],
                   'newPassword field',
-                  ['New password must be different from the current password.'],
+                  ['Mật khẩu mới phải khác mật khẩu hiện tại.'],
                 ),
           ),
         );

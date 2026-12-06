@@ -132,7 +132,9 @@ class MessagingUseCases {
     _id(message.id);
     if (message.thread.kind != ChatKind.group ||
         message.type != ChatMessageType.poll) {
-      throw const ValidationFailure('Choose a travel group poll.');
+      throw const ValidationFailure(
+        'Vui lòng chọn một bình chọn trong nhóm du lịch.',
+      );
     }
     return repository.voters(message);
   }
@@ -160,16 +162,12 @@ class MessagingUseCases {
         text.isEmpty ||
         text.length > 4000 ||
         !isChatNonce(clientRequestId)) {
-      throw const ValidationFailure(
-        'Only the creator can edit this group card.',
-      );
+      throw const ValidationFailure('Chỉ người tạo mới được sửa thẻ nhóm này.');
     }
     await _validateTool(thread, message.type, metadata);
     if (message.type == ChatMessageType.broadcast &&
         (message.groupState?.readByCount ?? 0) > 0) {
-      throw const ConflictFailure(
-        'Acknowledged announcements cannot be edited.',
-      );
+      throw const ConflictFailure('Không thể sửa thông báo đã được xác nhận.');
     }
     if (message.type == ChatMessageType.poll &&
         (message.groupState?.pollVoteCounts.values.any((count) => count > 0) ??
@@ -183,7 +181,7 @@ class MessagingUseCases {
             (i) => i,
           ).any((i) => metadata.pollOptions[i] != before[i])) {
         throw const ConflictFailure(
-          'Only new options may be appended after voting begins.',
+          'Khi đã có người bình chọn, chỉ được thêm lựa chọn mới.',
         );
       }
     }
@@ -217,7 +215,7 @@ class MessagingUseCases {
         ids.any((id) => id <= 0) ||
         !isChatNonce(clientRequestId)) {
       throw const ValidationFailure(
-        'Enter a group name and choose 2 to 49 other people.',
+        'Nhập tên nhóm và chọn từ 2 đến 49 người khác.',
       );
     }
     return repository.createChatGroup(
@@ -235,18 +233,16 @@ class MessagingUseCases {
     _writable(thread);
     if (currentUserId <= 0) throw const AuthenticationFailure();
     if (thread.kind != ChatKind.chatGroup) {
-      throw const ValidationFailure('Choose an independent chat group.');
+      throw const ValidationFailure('Vui lòng chọn một nhóm chat độc lập.');
     }
     if (thread.hostUserId != currentUserId) {
       throw const PermissionFailure(
-        'Only the group host can rename this group.',
+        'Chỉ trưởng nhóm mới được đổi tên nhóm này.',
       );
     }
     final title = name.trim();
     if (title.isEmpty || title.length > 100) {
-      throw const ValidationFailure(
-        'Enter a group name of 1 to 100 characters.',
-      );
+      throw const ValidationFailure('Nhập tên nhóm từ 1 đến 100 ký tự.');
     }
     return repository.renameChatGroup(groupId: thread.id, name: title);
   }
@@ -260,13 +256,13 @@ class MessagingUseCases {
     if (currentUserId <= 0) throw const AuthenticationFailure();
     _id(memberUserId);
     if (thread.kind != ChatKind.chatGroup) {
-      throw const ValidationFailure('Choose an independent chat group.');
+      throw const ValidationFailure('Vui lòng chọn một nhóm chat độc lập.');
     }
     if (thread.hostUserId != currentUserId) {
-      throw const PermissionFailure('Only the group host can remove members.');
+      throw const PermissionFailure('Chỉ trưởng nhóm mới được xóa thành viên.');
     }
     if (memberUserId == currentUserId || memberUserId == thread.hostUserId) {
-      throw const ValidationFailure('The group host cannot be removed.');
+      throw const ValidationFailure('Không thể xóa trưởng nhóm.');
     }
     await repository.kickChatGroupMember(
       groupId: thread.id,
@@ -281,11 +277,11 @@ class MessagingUseCases {
     _writable(thread);
     if (currentUserId <= 0) throw const AuthenticationFailure();
     if (thread.kind != ChatKind.chatGroup) {
-      throw const ValidationFailure('Choose an independent chat group.');
+      throw const ValidationFailure('Vui lòng chọn một nhóm chat độc lập.');
     }
     if (thread.hostUserId != currentUserId) {
       throw const PermissionFailure(
-        'Only the group host can dissolve this group.',
+        'Chỉ trưởng nhóm mới được giải tán nhóm này.',
       );
     }
     await repository.dissolveChatGroup(groupId: thread.id);
@@ -300,10 +296,10 @@ class MessagingUseCases {
     _writable(thread);
     if (currentUserId <= 0) throw const AuthenticationFailure();
     if (thread.kind != ChatKind.chatGroup) {
-      throw const ValidationFailure('Choose an independent chat group.');
+      throw const ValidationFailure('Vui lòng chọn một nhóm chat độc lập.');
     }
     if (!isChatNonce(idempotencyKey)) {
-      throw const ValidationFailure('A valid idempotency key is required.');
+      throw const ValidationFailure('Yêu cầu chưa hợp lệ. Vui lòng thử lại.');
     }
     final isHost = thread.hostUserId == currentUserId;
     if (isHost) {
@@ -311,12 +307,12 @@ class MessagingUseCases {
           replacementHostUserId <= 0 ||
           replacementHostUserId == currentUserId) {
         throw const ValidationFailure(
-          'Select an eligible member as the new host before leaving.',
+          'Hãy chọn một thành viên đủ điều kiện làm trưởng nhóm mới trước khi rời nhóm.',
         );
       }
     } else if (replacementHostUserId != null) {
       throw const ValidationFailure(
-        'Only the group host can transfer host privileges.',
+        'Chỉ trưởng nhóm mới được chuyển quyền trưởng nhóm.',
       );
     }
     return repository.leaveChatGroup(
@@ -343,7 +339,7 @@ class MessagingUseCases {
     _thread(thread);
     _cursor(beforeMessageId);
     if (thread.kind != ChatKind.group) {
-      throw const ValidationFailure('Choose a travel group.');
+      throw const ValidationFailure('Vui lòng chọn một nhóm du lịch.');
     }
     return repository.important(thread, beforeMessageId: beforeMessageId);
   }

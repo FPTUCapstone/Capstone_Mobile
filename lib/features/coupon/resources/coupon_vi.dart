@@ -1,18 +1,18 @@
-/// Tài nguyên ngôn ngữ Tiếng Việt tập trung cho tính năng Quản lý mã giảm giá
+/// Tài nguyên ngôn ngữ Tiếng Việt tập trung cho tính năng Quản lý mã ưu đãi
 /// (UC-38, UC-39). Không hardcode chuỗi hiển thị trực tiếp trong widget.
 abstract final class CouponVi {
   // Màn hình danh sách (OperatorCouponsView)
   static const listTitle = 'Mã khuyến mãi';
-  static const createCouponButton = 'Tạo mã giảm giá';
+  static const createCouponButton = 'Tạo mã ưu đãi';
   static const emptyTitle = 'Chưa có mã khuyến mãi';
   static const emptyMessage =
       'Hiện chưa có mã khuyến mãi nào. Bạn có thể tạo mã ưu đãi mới cho các gói tour của mình.';
   static const emptyFilteredTitle = 'Không có mã phù hợp';
   static const emptyFilteredMessage =
-      'Không có mã giảm giá nào thuộc trạng thái đang chọn.';
+      'Không có mã ưu đãi nào thuộc trạng thái đang chọn.';
   static const loadListError = 'Không thể tải danh sách mã khuyến mãi.';
   static const retry = 'Thử lại';
-  static String countSummary(int count) => '$count mã giảm giá';
+  static String countSummary(int count) => '$count mã ưu đãi';
 
   // Chip lọc trạng thái
   static const filterAll = 'Tất cả';
@@ -37,8 +37,8 @@ abstract final class CouponVi {
       limit != null ? 'Đã dùng $used / $limit lượt' : 'Đã dùng $used lượt';
 
   // Màn hình cập nhật (UpdateCouponPage)
-  static const updateTitle = 'Cập nhật mã giảm giá';
-  static const loadDetailError = 'Không thể tải thông tin mã giảm giá.';
+  static const updateTitle = 'Cập nhật mã ưu đãi';
+  static const loadDetailError = 'Không thể tải thông tin mã ưu đãi.';
   static const immutableNote = 'Mã & loại giảm cố định sau khi tạo';
   static const usageProgressLabel = 'Tiến độ lượt dùng';
   static String usageProgressCompact(int used, int? limit) =>
@@ -85,8 +85,8 @@ abstract final class CouponVi {
   static const savingButton = 'Đang lưu thay đổi…';
 
   // Bottom Sheet xác nhận trạng thái (Coastal Heritage)
-  static const deactivateSheetTitle = 'Tạm ngưng mã giảm giá?';
-  static const activateSheetTitle = 'Kích hoạt lại mã giảm giá?';
+  static const deactivateSheetTitle = 'Tạm ngưng mã ưu đãi?';
+  static const activateSheetTitle = 'Kích hoạt lại mã ưu đãi?';
   static String deactivateSheetBody(String code) =>
       'Mã $code sẽ ngừng áp dụng cho các đơn đặt tour mới ngay lập tức.';
   static String deactivateSheetPreservation(int usedCount) =>

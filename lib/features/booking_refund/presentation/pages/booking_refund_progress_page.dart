@@ -268,21 +268,21 @@ _presentation(BookingRefundStatus status, TripMateColors c) => switch (status) {
   BookingRefundStatus.pendingOperatorConfirmation => (
     label: 'Chờ xác nhận',
     description:
-        'Yêu cầu hoàn tiền của bạn đang chờ nhà điều hành tour xác nhận.',
+        'Yêu cầu hoàn tiền của bạn đang chờ đơn vị tổ chức tour xác nhận.',
     badgeType: StatusBadgeType.info,
     background: c.infoContainer,
   ),
   BookingRefundStatus.awaitingPartnerReturn => (
     label: 'Chờ đối tác hoàn trả',
     description:
-        'Chúng tôi đang chờ nhà điều hành tour hoàn trả phần tiền đối ứng trước khi xử lý hoàn tiền cho bạn.',
+        'Chúng tôi đang chờ đơn vị tổ chức tour hoàn trả phần tiền đối ứng trước khi xử lý hoàn tiền cho bạn.',
     badgeType: StatusBadgeType.info,
     background: c.infoContainer,
   ),
   BookingRefundStatus.returnReported => (
     label: 'Đối tác đã báo hoàn trả',
     description:
-        'Nhà điều hành tour đã báo cáo hoàn trả phần tiền đối ứng. Đội ngũ của chúng tôi đang xác nhận trước khi xử lý hoàn tiền.',
+        'Đơn vị tổ chức tour đã báo cáo hoàn trả phần tiền đối ứng. Đội ngũ của chúng tôi đang xác nhận trước khi xử lý hoàn tiền.',
     badgeType: StatusBadgeType.info,
     background: c.infoContainer,
   ),

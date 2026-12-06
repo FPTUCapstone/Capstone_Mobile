@@ -66,13 +66,9 @@ void main() {
         fail('Expected ValidationFailure');
       } on ValidationFailure catch (failure) {
         expect(failure.fieldErrors, contains('minPrice'));
-        expect(failure.fieldErrors['minPrice'], [
-          'minPrice cannot be negative.',
-        ]);
+        expect(failure.fieldErrors['minPrice'], ['Giá trị không hợp lệ.']);
         expect(failure.fieldErrors, contains('pageSize'));
-        expect(failure.fieldErrors['pageSize'], [
-          'pageSize must be between 1 and 100.',
-        ]);
+        expect(failure.fieldErrors['pageSize'], ['Giá trị không hợp lệ.']);
       }
     },
   );

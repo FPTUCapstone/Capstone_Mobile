@@ -179,7 +179,7 @@ class _OperatorDashboardMetricsPanelState
                   onTap: () => widget.onNavigateToTab(3),
                 ),
                 _MetricCard(
-                  title: 'Mã giảm giá đang hiệu lực',
+                  title: 'Mã ưu đãi đang hiệu lực',
                   value: '${metrics.activeCouponCount} mã',
                   subtitle: 'Còn thời hạn và lượt dùng',
                   icon: Icons.local_offer_outlined,

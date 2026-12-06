@@ -4,7 +4,7 @@ import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/features/coupon/domain/entities/operator_coupon.dart';
 import 'package:trip_mate_mobile/features/coupon/resources/coupon_vi.dart';
 
-/// Coastal Heritage bottom sheet xác nhận Tạm ngưng / Kích hoạt lại mã giảm giá
+/// Coastal Heritage bottom sheet xác nhận Tạm ngưng / Kích hoạt lại mã ưu đãi
 /// (đồng bộ ngôn ngữ thiết kế với UC-20).
 Future<bool?> showCouponStatusConfirmSheet(
   BuildContext context, {

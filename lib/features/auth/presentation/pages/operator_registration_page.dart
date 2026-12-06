@@ -96,7 +96,7 @@ class _OperatorRegistrationPageState extends State<OperatorRegistrationPage> {
           appBar: AppCoastalAppBar(
             title: state.phase == RegisterOperatorPhase.awaitingVerification
                 ? 'Xác minh email'
-                : 'Đăng ký nhà điều hành tour',
+                : 'Đăng ký đơn vị tổ chức tour',
           ),
           body: SafeArea(
             bottom: false,

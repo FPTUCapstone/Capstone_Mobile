@@ -20,8 +20,8 @@ abstract final class TourDetailStrings {
 
   // Overview Section
   static const String destinationsLabel = 'Điểm đến';
-  static const String operatorLabel = 'Nhà điều hành';
-  static const String contactOperator = 'Liên hệ nhà điều hành';
+  static const String operatorLabel = 'Đơn vị tổ chức tour';
+  static const String contactOperator = 'Liên hệ đơn vị tổ chức tour';
   static String contactOperatorLine(String phone) => '$contactOperator: $phone';
   static String destinationsLine(String destinations) =>
       '$destinationsLabel: $destinations';

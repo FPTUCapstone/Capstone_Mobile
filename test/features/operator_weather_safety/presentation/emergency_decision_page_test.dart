@@ -29,13 +29,13 @@ final class _FakeWindow implements DeviceWindow {
 }
 
 const cancelRefundCopy =
-    'Mỗi booking đã thanh toán sẽ được hoàn 100% số tiền đã trả. '
-    'Booking chưa thanh toán không phát sinh hoàn tiền.';
+    'Mỗi đơn đặt tour đã thanh toán sẽ được hoàn 100% số tiền đã trả. '
+    'Đơn đặt chưa thanh toán không phát sinh hoàn tiền.';
 const stopRefundCopy =
     'Booking đã thanh toán sẽ được TripMate xem xét hoàn phần dịch vụ '
     'chưa thực hiện.';
 const stopReviewResultCopy =
-    'Các booking đã thanh toán đã được chuyển cho TripMate xem xét hoàn tiền.';
+    'Các đơn đặt tour đã thanh toán đã được chuyển cho TripMate xem xét hoàn tiền.';
 
 void main() {
   late FakeOperatorWeatherSafetyRepository repository;

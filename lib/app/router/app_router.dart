@@ -1154,7 +1154,7 @@ GoRouter createAppRouter(
           final couponId = int.tryParse(state.pathParameters['couponId'] ?? '');
           if (couponId == null || couponId <= 0) {
             return const Scaffold(
-              appBar: AppCoastalAppBar(title: 'Cập nhật mã giảm giá'),
+              appBar: AppCoastalAppBar(title: 'Cập nhật mã ưu đãi'),
               body: ErrorView(message: 'Không tìm thấy mã ưu đãi này.'),
             );
           }

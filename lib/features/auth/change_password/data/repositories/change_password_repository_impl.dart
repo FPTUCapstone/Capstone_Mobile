@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:trip_mate_mobile/core/error/error_mapper.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
+import 'package:trip_mate_mobile/core/error/vietnamese_text.dart';
 import 'package:trip_mate_mobile/features/auth/change_password/data/datasources/change_password_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/auth/change_password/data/models/change_password_request.dart';
 import 'package:trip_mate_mobile/features/auth/change_password/domain/repositories/change_password_repository.dart';
@@ -73,9 +74,6 @@ final class ChangePasswordRepositoryImpl implements ChangePasswordRepository {
 
   String? _safeTitle(Object? data) {
     if (data is! Map) return null;
-    final title = data['title'];
-    if (title is! String) return null;
-    final normalized = title.trim();
-    return normalized.isEmpty ? null : normalized;
+    return vietnameseText(data['title'])?.trim();
   }
 }

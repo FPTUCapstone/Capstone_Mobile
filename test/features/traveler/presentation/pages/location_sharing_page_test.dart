@@ -30,7 +30,7 @@ void main() {
 
     expect(find.byKey(const Key('share-location-switch')), findsOneWidget);
     expect(
-      find.textContaining('thành viên Traveler đang hoạt động'),
+      find.textContaining('du khách là thành viên đang hoạt động'),
       findsWidgets,
     );
     expect(find.textContaining('quyền vị trí'), findsWidgets);

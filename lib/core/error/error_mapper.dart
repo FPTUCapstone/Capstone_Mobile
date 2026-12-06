@@ -1,19 +1,26 @@
 import 'package:dio/dio.dart';
 import 'package:trip_mate_mobile/core/error/exceptions.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
+import 'package:trip_mate_mobile/core/error/vietnamese_text.dart';
 
 abstract final class ErrorMapper {
-  static const _safeValidationTitles = {
-    'One or more validation errors occurred.',
-  };
-
   static Failure toFailure(Object error) {
     if (error is Failure) return error;
     if (error is AuthenticationException) {
-      return AuthenticationFailure(error.message);
+      return AuthenticationFailure(
+        vietnameseText(error.message) ?? const AuthenticationFailure().message,
+      );
     }
-    if (error is NetworkException) return NetworkFailure(error.message);
-    if (error is ServerException) return ServerFailure(error.message);
+    if (error is NetworkException) {
+      return NetworkFailure(
+        vietnameseText(error.message) ?? const NetworkFailure().message,
+      );
+    }
+    if (error is ServerException) {
+      return ServerFailure(
+        vietnameseText(error.message) ?? const ServerFailure().message,
+      );
+    }
     if (error is DioException) return _mapDioException(error);
     return const UnknownFailure();
   }
@@ -66,9 +73,7 @@ abstract final class ErrorMapper {
         return const ValidationFailure('Phản hồi thanh toán không hợp lệ.');
       }
       return ValidationFailure(
-        _extractValidationMessage(responseData) ??
-            _safeTitle(responseData) ??
-            'Dữ liệu nhập không hợp lệ.',
+        _extractValidationMessage(responseData) ?? 'Dữ liệu nhập không hợp lệ.',
         fieldErrors: _fieldErrors(responseData),
       );
     }
@@ -272,11 +277,9 @@ abstract final class ErrorMapper {
     final errors = data['errors'];
     if (errors is! Map) return null;
     for (final value in errors.values) {
-      if (value is List && value.isNotEmpty && value.first is String) {
-        final first = (value.first as String).trim();
-        if (first.isNotEmpty) return first;
-      }
-      if (value is String && value.trim().isNotEmpty) return value.trim();
+      final first = value is List && value.isNotEmpty ? value.first : value;
+      final message = vietnameseText(first)?.trim();
+      if (message != null) return message;
     }
     return null;
   }
@@ -319,8 +322,8 @@ abstract final class ErrorMapper {
     if (data is! Map) return null;
     final dynamic raw = data['detail'] ?? data['title'];
     if (raw is! String) return null;
-    final message = raw.trim();
-    if (message.isEmpty || message.length > 300) return null;
+    final message = vietnameseText(raw)?.trim();
+    if (message == null || message.length > 300) return null;
     if (message.toLowerCase().contains('exception') ||
         message.toLowerCase().contains('sql')) {
       return null;
@@ -363,14 +366,6 @@ abstract final class ErrorMapper {
     return null;
   }
 
-  static String? _safeTitle(Object? data) {
-    if (data is! Map) return null;
-    final title = data['title'];
-    if (title is! String) return null;
-    final normalized = title.trim();
-    return _safeValidationTitles.contains(normalized) ? normalized : null;
-  }
-
   static Map<String, List<String>> _fieldErrors(Object? data) {
     if (data is! Map) return const {};
     final errors = data['errors'];
@@ -378,11 +373,14 @@ abstract final class ErrorMapper {
     return {
       for (final entry in errors.entries)
         if (entry.key is String)
-          entry.key as String: switch (entry.value) {
-            final List values => values.whereType<String>().toList(),
-            final String value => [value],
-            _ => const <String>[],
-          },
+          entry.key as String: [
+            for (final value in switch (entry.value) {
+              final List values => values.whereType<String>(),
+              final String value => [value],
+              _ => const <String>[],
+            })
+              vietnameseText(value) ?? 'Giá trị không hợp lệ.',
+          ],
     };
   }
 }
