@@ -414,4 +414,23 @@ void main() {
     expect(failure, isA<ConstraintFailure>());
     expect(failure.message, contains('phương án tối ưu nhất'));
   });
+
+  test(
+    'TM-58: explains that a finished itinerary can no longer be adjusted',
+    () {
+      final failure = ErrorMapper.toFailure(
+        responseError(
+          statusCode: 422,
+          path: '/api/v1/itineraries/10/items',
+          data: {'errorCode': 'itinerary.invalid_state'},
+        ),
+      );
+
+      expect(failure, isA<ConstraintFailure>());
+      expect(
+        failure.message,
+        'Lịch trình này đã kết thúc hoặc bị hủy và không thể chỉnh sửa thêm.',
+      );
+    },
+  );
 }

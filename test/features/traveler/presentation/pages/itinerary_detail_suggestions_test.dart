@@ -328,6 +328,29 @@ void main() {
     expect(find.text('Bỏ khỏi lịch'), findsNothing);
   });
 
+  /// TM-58 P1-TM58-1: a finished itinerary must not offer add/replace/remove
+  /// even for its owner (`canManage: true`), matching the parallel Backend
+  /// fix in `AdjustItineraryItemsCommandHandler` for Completed/Cancelled.
+  for (final finishedStatus in ['Completed', 'Cancelled']) {
+    testWidgets(
+      'a $finishedStatus itinerary hides add/replace/remove for its owner',
+      (tester) async {
+        await pump(
+          tester,
+          editablePlan(status: finishedStatus, validTo: vn(15, 0)),
+        );
+
+        expect(find.text('Thêm quán ăn'), findsNothing);
+        expect(find.text('🍜 Bữa trưa?'), findsNothing);
+        await tester.tap(find.byTooltip('Tùy chọn cho Cham Museum'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Thay địa điểm'), findsNothing);
+        expect(find.text('Bỏ khỏi lịch'), findsNothing);
+      },
+    );
+  }
+
   testWidgets('regenerating warns that added restaurants are dropped', (
     tester,
   ) async {

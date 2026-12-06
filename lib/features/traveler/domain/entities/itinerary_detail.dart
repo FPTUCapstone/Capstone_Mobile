@@ -62,8 +62,19 @@ final class ItineraryDetail extends Equatable {
   /// it was recorded and for older backends.
   final ScheduleProvenance? provenance;
 
-  /// The owner may change the plan only while nobody is navigating it.
-  bool get canEdit => canManage && !isNavigationInProgress;
+  /// Statuses where the itinerary has run its course and can no longer be
+  /// adjusted (TM-58 P1-TM58-1): matches the Backend's `Itinerary.CompletedStatus`
+  /// / `Itinerary.CancelledStatus` and the `AdjustItineraryItemsCommandHandler`
+  /// check for the same reason.
+  static const _finishedStatuses = {'Completed', 'Cancelled'};
+
+  /// The itinerary has finished or been cancelled and can no longer accept
+  /// stop changes, even when nobody is currently navigating it.
+  bool get isFinished => _finishedStatuses.contains(status);
+
+  /// The owner may change the plan only while nobody is navigating it and the
+  /// itinerary has not already finished or been cancelled.
+  bool get canEdit => canManage && !isNavigationInProgress && !isFinished;
 
   /// The same itinerary with other [items] (UC-10: AI sentences arriving).
   ItineraryDetail withItems(List<ItineraryDetailItem> items) => ItineraryDetail(

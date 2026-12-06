@@ -193,6 +193,13 @@ abstract final class ErrorMapper {
       if (errorCode == 'itinerary.stop_infeasible') {
         return _stopInfeasible(data);
       }
+      // TM-58 P1-TM58-1: the itinerary already finished or was cancelled
+      // between page load and this edit (AdjustItineraryItemsCommandHandler).
+      if (errorCode == 'itinerary.invalid_state') {
+        return const ConstraintFailure(
+          'Lịch trình này đã kết thúc hoặc bị hủy và không thể chỉnh sửa thêm.',
+        );
+      }
       if (errorCode == 'itinerary.no_alternative') {
         return const ConstraintFailure(
           'Không còn địa điểm nào khác phù hợp với thời gian, khu vực và ngân sách. Lịch trình hiện tại đã là phương án tối ưu nhất.',

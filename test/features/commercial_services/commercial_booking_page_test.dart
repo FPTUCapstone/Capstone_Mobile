@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_page.dart';
@@ -158,6 +159,73 @@ void main() {
     expect(find.text('Yêu cầu SR-42'), findsOneWidget);
     expect(find.text('Chờ nhà cung cấp xác nhận'), findsOneWidget);
   });
+
+  testWidgets(
+    'TM-77 P2-TM77-3: a 404 availability error shows an unavailable notice, '
+    'not a generic retry',
+    (tester) async {
+      final repository = _Repository(
+        fetchAvailability: (_) => Future<List<CommercialSlot>>.delayed(
+          const Duration(milliseconds: 1),
+          () => throw const NotFoundFailure(),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider(
+            create: (_) => CommercialBookingCubit(repository),
+            child: const CommercialBookingPage(poiId: 352, serviceId: 3),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButton<CommercialOption>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Double room').last);
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Dịch vụ hiện không khả dụng. Vui lòng chọn dịch vụ khác.'),
+        findsOneWidget,
+      );
+      expect(find.text('Không tải được lịch · Thử lại'), findsNothing);
+      expect(find.byType(TextFormField), findsNothing);
+      expect(find.text('Gửi yêu cầu'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a transient availability failure still offers the generic retry',
+    (tester) async {
+      final repository = _Repository(
+        fetchAvailability: (_) => Future<List<CommercialSlot>>.delayed(
+          const Duration(milliseconds: 1),
+          () => throw const NetworkFailure(),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider(
+            create: (_) => CommercialBookingCubit(repository),
+            child: const CommercialBookingPage(poiId: 352, serviceId: 3),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButton<CommercialOption>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Double room').last);
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Không tải được lịch · Thử lại'), findsOneWidget);
+      expect(
+        find.text('Dịch vụ hiện không khả dụng. Vui lòng chọn dịch vụ khác.'),
+        findsNothing,
+      );
+    },
+  );
 }
 
 CommercialServiceCatalogItem _catalogItem(String category, int id) => (
@@ -174,10 +242,11 @@ CommercialServiceCatalogItem _catalogItem(String category, int id) => (
 );
 
 final class _Repository implements CommercialBookingRepository {
-  _Repository({this.fetchCatalog});
+  _Repository({this.fetchCatalog, this.fetchAvailability});
 
   final Future<CommercialServiceCatalogPage> Function(String, String?, int)?
   fetchCatalog;
+  final Future<List<CommercialSlot>> Function(int)? fetchAvailability;
   CommercialBookingRequest? request;
   String? key;
   int? cancelledId;
@@ -245,9 +314,9 @@ final class _Repository implements CommercialBookingRepository {
   ];
 
   @override
-  Future<List<CommercialSlot>> availability(int serviceId) async => [
-    (startsAt: DateTime.utc(2026, 11, 27, 7), remainingQuantity: 2),
-  ];
+  Future<List<CommercialSlot>> availability(int serviceId) async =>
+      await fetchAvailability?.call(serviceId) ??
+      [(startsAt: DateTime.utc(2026, 11, 27, 7), remainingQuantity: 2)];
 
   @override
   Future<CommercialBookingReceipt> submit(
