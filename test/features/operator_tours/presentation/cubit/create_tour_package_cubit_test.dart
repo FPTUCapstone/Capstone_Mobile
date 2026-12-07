@@ -520,7 +520,7 @@ void main() {
       'invalidates an in-flight preview as soon as a newer edit is debounced',
       () async {
         final repo = FakeOperatorTourRepository();
-        final gate = Completer<List<TourWarning>>();
+        final gate = Completer<TourItineraryEvaluation>();
         repo.warningEvaluationGate = gate;
         final cubit = previewCubit(repo);
         addTearDown(cubit.close);
@@ -529,9 +529,16 @@ void main() {
           sampleWarningRequest(mode: TourTransportMode.walking),
         );
         cubit.scheduleItineraryWarnings(sampleWarningRequest());
-        gate.complete(const [
-          TourWarning(code: 'insufficient_travel_time', shortfallMinutes: 105),
-        ]);
+        gate.complete(
+          const TourItineraryEvaluation(
+            warnings: [
+              TourWarning(
+                code: 'insufficient_travel_time',
+                shortfallMinutes: 105,
+              ),
+            ],
+          ),
+        );
         await oldPreview;
 
         // The replacement request has not started yet: its debounce is 350 ms.
@@ -568,7 +575,7 @@ void main() {
       'ignores stale slow preview responses so newer edits are not overwritten (Case 20)',
       () async {
         final repo = FakeOperatorTourRepository();
-        final gate1 = Completer<List<TourWarning>>();
+        final gate1 = Completer<TourItineraryEvaluation>();
         repo.warningEvaluationGate = gate1;
         final cubit = previewCubit(repo);
         addTearDown(cubit.close);
@@ -589,14 +596,18 @@ void main() {
         expect(cubit.state.warningsChecking, isFalse);
 
         // Stale Request 1 resolves late with obsolete warning -> ignored!
-        gate1.complete(const [
-          TourWarning(
-            code: 'insufficient_travel_time',
-            dayNo: 1,
-            sequenceNo: 1,
-            shortfallMinutes: 105,
+        gate1.complete(
+          const TourItineraryEvaluation(
+            warnings: [
+              TourWarning(
+                code: 'insufficient_travel_time',
+                dayNo: 1,
+                sequenceNo: 1,
+                shortfallMinutes: 105,
+              ),
+            ],
           ),
-        ]);
+        );
         await slowFuture;
 
         expect(cubit.state.effectiveWarnings, isEmpty);
@@ -604,7 +615,7 @@ void main() {
     );
 
     test(
-      'surfaces failure and clears stale warnings on provider outage, then recovers on retry',
+      'stores resolved legs alongside warnings and recovers on retry',
       () async {
         final repo = FakeOperatorTourRepository()
           ..failWarningEvaluationWith = const NetworkFailure();
@@ -615,6 +626,7 @@ void main() {
 
         expect(cubit.state.warningsFailure, isNotNull);
         expect(cubit.state.effectiveWarnings, isEmpty);
+        expect(cubit.state.effectiveLegs, isEmpty);
 
         repo.failWarningEvaluationWith = null;
         repo.evaluatedWarningsResult = const [
@@ -630,12 +642,112 @@ void main() {
             shortfallMinutes: 105,
           ),
         ];
+        repo.evaluatedLegsResult = const [
+          TourItineraryLeg(
+            dayNo: 1,
+            fromSequenceNo: 1,
+            toSequenceNo: 2,
+            travelMinutes: 120,
+            availableMinutes: 15,
+            status: 'Insufficient',
+          ),
+        ];
 
         await cubit.evaluateItineraryWarningsNow(sampleWarningRequest());
 
         expect(cubit.state.warningsFailure, isNull);
         expect(cubit.state.effectiveWarnings, hasLength(1));
         expect(cubit.state.effectiveWarnings.single.shortfallMinutes, 105);
+        expect(cubit.state.effectiveLegs, hasLength(1));
+        expect(cubit.state.effectiveLegs.single.travelMinutes, 120);
+      },
+    );
+
+    test(
+      'openPendingChange preserves newly added live departures and booking counts',
+      () async {
+        final liveDep1 = TourDepartureDetail(
+          id: 101,
+          status: 'Cancelled',
+          startAtUtc: DateTime.utc(2027, 4, 1, 1),
+          endAtUtc: DateTime.utc(2027, 4, 1, 9),
+          minimumCapacity: 1,
+          totalCapacity: 20,
+          reservedCapacity: 4,
+        );
+        final liveDepAddedLater = TourDepartureDetail(
+          id: 102,
+          status: 'Scheduled',
+          startAtUtc: DateTime.utc(2027, 4, 8, 1),
+          endAtUtc: DateTime.utc(2027, 4, 8, 9),
+          minimumCapacity: 1,
+          totalCapacity: 15,
+          reservedCapacity: 2,
+        );
+        final liveTour = TourPackageDetail(
+          id: 42,
+          title: 'Live Tour',
+          description: 'Desc',
+          status: TourPackageStatus.published,
+          basePrice: 1000000,
+          durationDays: 1,
+          destinationIds: const [1],
+          destinationNames: const ['Da Nang'],
+          itineraryItems: const [],
+          departures: [liveDep1, liveDepAddedLater],
+          reviewBlockers: const [],
+          warnings: const [],
+          canSubmitForReview: false,
+          hasPrimaryImage: true,
+          mediaCount: 1,
+        );
+        final staleSnapshot = TourPackageDetail(
+          id: 42,
+          title: 'Draft Tour',
+          description: 'Desc',
+          status: TourPackageStatus.draft,
+          basePrice: 1000000,
+          durationDays: 1,
+          destinationIds: const [1],
+          destinationNames: const ['Da Nang'],
+          itineraryItems: const [],
+          departures: [
+            TourDepartureDetail(
+              id: 101,
+              status: 'Scheduled',
+              startAtUtc: DateTime.utc(2027, 4, 1, 1),
+              endAtUtc: DateTime.utc(2027, 4, 1, 9),
+              minimumCapacity: 1,
+              totalCapacity: 20,
+              reservedCapacity: 0,
+            ),
+          ],
+          reviewBlockers: const [],
+          warnings: const [],
+          canSubmitForReview: true,
+          hasPrimaryImage: true,
+          mediaCount: 1,
+        );
+        final repo = FakeOperatorTourRepository(detail: liveTour)
+          ..pendingChange = (77, staleSnapshot);
+        final cubit = CreateTourPackageCubit(
+          createTour: CreateTourPackageUseCase(repo),
+          loadOptions: LoadTourPackageOptionsUseCase(repo),
+          getTour: GetTourPackageUseCase(repo),
+          updateTour: UpdateTourPackageUseCase(repo),
+          pendingChanges: ManagePendingTourChangeUseCase(repo),
+          media: ManageTourMediaUseCase(repo),
+        );
+        addTearDown(cubit.close);
+
+        await cubit.loadDetail(42);
+        await cubit.openPendingChange();
+
+        expect(cubit.state.pendingChangeId, 77);
+        expect(cubit.state.detail?.departures.map((d) => d.id), [101, 102]);
+        expect(cubit.state.detail?.departures[0].reservedCapacity, 4);
+        expect(cubit.state.detail?.departures[0].status, 'Cancelled');
+        expect(cubit.state.detail?.departures[1].reservedCapacity, 2);
       },
     );
   });

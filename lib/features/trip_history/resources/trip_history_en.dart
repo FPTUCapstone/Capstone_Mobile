@@ -62,6 +62,7 @@ abstract final class TripHistoryStringsEn {
   static const String actionViewReview = 'Xem đánh giá';
   static const String actionViewRefundStatus = 'Theo dõi hoàn tiền';
   static const String actionViewEmergencyNotice = 'Thông báo khẩn cấp';
+  static const String actionCancelBooking = 'Hủy đặt tour';
   static const String actionViewDetails = 'Xem chi tiết';
   static const String actionCancel = 'Hủy';
   static const String actionClose = 'Đóng';

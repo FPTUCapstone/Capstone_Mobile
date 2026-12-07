@@ -334,11 +334,12 @@ final class FakeOperatorTourRepository implements OperatorTourRepository {
   final List<TourItineraryWarningsEvaluationRequest> evaluatedWarningRequests =
       [];
   List<TourWarning>? evaluatedWarningsResult;
+  List<TourItineraryLeg>? evaluatedLegsResult;
   Object? failWarningEvaluationWith;
-  Completer<List<TourWarning>>? warningEvaluationGate;
+  Completer<TourItineraryEvaluation>? warningEvaluationGate;
 
   @override
-  Future<List<TourWarning>> evaluateItineraryWarnings(
+  Future<TourItineraryEvaluation> evaluateItineraryWarnings(
     TourItineraryWarningsEvaluationRequest request,
   ) async {
     evaluatedWarningRequests.add(request);
@@ -348,7 +349,10 @@ final class FakeOperatorTourRepository implements OperatorTourRepository {
     if (failWarningEvaluationWith != null) {
       throw failWarningEvaluationWith!;
     }
-    return evaluatedWarningsResult ?? detail.warnings;
+    return TourItineraryEvaluation(
+      warnings: evaluatedWarningsResult ?? detail.warnings,
+      legs: evaluatedLegsResult ?? const [],
+    );
   }
 }
 

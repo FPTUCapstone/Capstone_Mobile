@@ -169,6 +169,7 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
         media: photos,
         poiNames: names,
         liveWarnings: detail.warnings,
+        liveLegs: const <TourItineraryLeg>[],
         warningsChecking: false,
         warningsFailure: null,
       ),
@@ -210,8 +211,9 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
       state.copyWith(status: CreateTourPackageStatus.submitting, failure: null),
     );
     try {
-      final (id, proposed) = await pendingChanges.open(live.id);
+      final (id, rawProposed) = await pendingChanges.open(live.id);
       if (isClosed) return;
+      final proposed = reconcilePendingChangeDepartures(rawProposed, live);
       final names = await _resolvePoiNames({
         for (final item in proposed.itineraryItems) item.poiId,
       }, state.poiNames);
@@ -327,8 +329,12 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
       state.copyWith(status: CreateTourPackageStatus.submitting, failure: null),
     );
     try {
-      final (id, proposed) = await _pendingChanges!.current(tourId);
+      final live = state.detail;
+      final (id, rawProposed) = await _pendingChanges!.current(tourId);
       if (isClosed) return;
+      final proposed = live == null
+          ? rawProposed
+          : reconcilePendingChangeDepartures(rawProposed, live);
       emit(
         state.copyWith(
           status: CreateTourPackageStatus.initial,
@@ -732,6 +738,7 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
       emit(
         state.copyWith(
           liveWarnings: const <TourWarning>[],
+          liveLegs: const <TourItineraryLeg>[],
           warningsChecking: false,
           warningsFailure: null,
         ),
@@ -741,6 +748,7 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
     emit(
       state.copyWith(
         liveWarnings: const <TourWarning>[],
+        liveLegs: const <TourItineraryLeg>[],
         warningsChecking: true,
         warningsFailure: null,
       ),
@@ -763,6 +771,7 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
       emit(
         state.copyWith(
           liveWarnings: const <TourWarning>[],
+          liveLegs: const <TourItineraryLeg>[],
           warningsChecking: false,
           warningsFailure: null,
         ),
@@ -773,16 +782,18 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
     emit(
       state.copyWith(
         liveWarnings: const <TourWarning>[],
+        liveLegs: const <TourItineraryLeg>[],
         warningsChecking: true,
         warningsFailure: null,
       ),
     );
     try {
-      final warnings = await evaluator(request);
+      final evaluation = await evaluator(request);
       if (isClosed || epoch != _warningEpoch) return;
       emit(
         state.copyWith(
-          liveWarnings: warnings,
+          liveWarnings: evaluation.warnings,
+          liveLegs: evaluation.legs,
           warningsChecking: false,
           warningsFailure: null,
         ),
@@ -792,6 +803,7 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
       emit(
         state.copyWith(
           liveWarnings: const <TourWarning>[],
+          liveLegs: const <TourItineraryLeg>[],
           warningsChecking: false,
           warningsFailure: ErrorMapper.toFailure(error),
         ),
@@ -804,4 +816,82 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
     _warningTimer?.cancel();
     return super.close();
   }
+}
+
+/// Preserves live schedule occupancy/status and any departures opened after the pending-change snapshot.
+TourPackageDetail reconcilePendingChangeDepartures(
+  TourPackageDetail proposed,
+  TourPackageDetail live,
+) {
+  final liveById = <int, TourDepartureDetail>{
+    for (final dep in live.departures)
+      if (dep.id != null) dep.id!: dep,
+  };
+  if (liveById.isEmpty) return proposed;
+  final seenIds = <int>{};
+  final merged = <TourDepartureDetail>[
+    for (final dep in proposed.departures)
+      if (dep.id != null && liveById.containsKey(dep.id))
+        (() {
+          final liveDep = liveById[dep.id]!;
+          seenIds.add(dep.id!);
+          return TourDepartureDetail(
+            id: dep.id,
+            status: liveDep.status ?? dep.status,
+            startAtUtc: dep.startAtUtc,
+            endAtUtc: dep.endAtUtc,
+            minimumCapacity: dep.minimumCapacity,
+            totalCapacity: dep.totalCapacity,
+            reservedCapacity: liveDep.reservedCapacity,
+            meetingPoint: dep.meetingPoint,
+            registrationDeadlineAtUtc: dep.registrationDeadlineAtUtc,
+            adultPrice: dep.adultPrice,
+            childPrice: dep.childPrice,
+            infantPrice: dep.infantPrice,
+            meetingLatitude: dep.meetingLatitude,
+            meetingLongitude: dep.meetingLongitude,
+            isCompleted: liveDep.isCompleted || dep.isCompleted,
+          );
+        })()
+      else
+        dep,
+    for (final dep in live.departures)
+      if (dep.id != null && !seenIds.contains(dep.id)) dep,
+  ]..sort((a, b) => a.startAtUtc.compareTo(b.startAtUtc));
+
+  return TourPackageDetail(
+    id: proposed.id,
+    title: proposed.title,
+    description: proposed.description,
+    status: proposed.status,
+    basePrice: proposed.basePrice,
+    durationDays: proposed.durationDays,
+    categoryId: proposed.categoryId,
+    rejectionReason: proposed.rejectionReason,
+    submissionNote: proposed.submissionNote,
+    submittedAtUtc: proposed.submittedAtUtc,
+    inclusions: proposed.inclusions,
+    exclusions: proposed.exclusions,
+    highlights: proposed.highlights,
+    travellerRequirements: proposed.travellerRequirements,
+    timeZoneId: proposed.timeZoneId,
+    transportMode: proposed.transportMode,
+    destinationIds: proposed.destinationIds,
+    destinationNames: proposed.destinationNames,
+    cancellationPolicyTemplateId: proposed.cancellationPolicyTemplateId,
+    cancellationFeeRules: proposed.cancellationFeeRules,
+    itineraryItems: proposed.itineraryItems,
+    departures: merged,
+    reviewBlockers: proposed.reviewBlockers,
+    warnings: proposed.warnings,
+    canSubmitForReview: proposed.canSubmitForReview,
+    hasPrimaryImage: proposed.hasPrimaryImage,
+    mediaCount: proposed.mediaCount,
+    versionNo: proposed.versionNo,
+    publishedAtUtc: proposed.publishedAtUtc,
+    allowDeposit: proposed.allowDeposit,
+    depositPercent: proposed.depositPercent,
+    balanceDueDaysBeforeDeparture: proposed.balanceDueDaysBeforeDeparture,
+    versions: proposed.versions,
+  );
 }

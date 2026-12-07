@@ -310,6 +310,36 @@ void main() {
       expect(preview.single.code, 'travel_time_unverifiable');
       expect(preview.single.transportMode, TourTransportMode.publicTransit);
       expect(preview.single.reason, 'public_transit_route_unavailable');
+
+      final evaluation = parseTourItineraryEvaluation({
+        'warnings': const [],
+        'legs': [
+          {
+            'dayNo': 1,
+            'fromSequenceNo': 1,
+            'toSequenceNo': 2,
+            'fromPoiId': 11,
+            'toPoiId': 12,
+            'fromPoiName': 'Chợ Hàn',
+            'toPoiName': 'Ngũ Hành Sơn',
+            'transportMode': 'Car',
+            'travelMinutes': 22,
+            'availableMinutes': 30,
+            'idleMinutes': 8,
+            'durationSource': 'Mapbox',
+            'status': 'Ok',
+          },
+        ],
+      });
+      expect(evaluation.warnings, isEmpty);
+      expect(evaluation.legs, hasLength(1));
+      expect(evaluation.legs.single.travelMinutes, 22);
+      expect(evaluation.legs.single.idleMinutes, 8);
+      expect(evaluation.legs.single.transportMode, TourTransportMode.car);
+      expect(evaluation.legs.single.durationSource, 'Mapbox');
+
+      final legacy = parseTourItineraryEvaluation({'warnings': const []});
+      expect(legacy.legs, isEmpty);
     },
   );
 }

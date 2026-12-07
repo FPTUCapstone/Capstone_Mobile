@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/features/operator_tours/domain/entities/tour_package_detail.dart';
+import 'package:trip_mate_mobile/features/operator_tours/domain/entities/tour_package_draft.dart';
 import 'package:trip_mate_mobile/features/operator_tours/domain/usecases/create_tour_package_use_case.dart';
 import 'package:trip_mate_mobile/features/operator_tours/domain/usecases/load_tour_package_options_use_case.dart';
 import 'package:trip_mate_mobile/features/operator_tours/domain/usecases/tour_package_use_cases.dart';
@@ -784,6 +785,146 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Sửa lịch trình'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'live published tour shows Hủy chuyến on scheduled departure and renders leg connector',
+      (tester) async {
+        final livePublished = TourPackageDetail(
+          id: 42,
+          title: 'Live Tour',
+          description: 'Desc',
+          status: TourPackageStatus.published,
+          basePrice: 1200000,
+          durationDays: 1,
+          destinationIds: const [1],
+          destinationNames: const ['Da Nang'],
+          itineraryItems: const [
+            TourItineraryItemDetail(
+              dayNo: 1,
+              sequenceNo: 1,
+              poiId: 11,
+              stayDurationMinutes: 60,
+              plannedTime: '08:00:00',
+            ),
+            TourItineraryItemDetail(
+              dayNo: 1,
+              sequenceNo: 2,
+              poiId: 12,
+              stayDurationMinutes: 60,
+              plannedTime: '10:00:00',
+            ),
+          ],
+          departures: [
+            TourDepartureDetail(
+              id: 501,
+              status: 'Scheduled',
+              startAtUtc: DateTime.utc(2027, 4, 1, 1),
+              endAtUtc: DateTime.utc(2027, 4, 1, 9),
+              minimumCapacity: 1,
+              totalCapacity: 20,
+              reservedCapacity: 2,
+            ),
+            TourDepartureDetail(
+              id: 502,
+              status: 'Cancelled',
+              startAtUtc: DateTime.utc(2027, 4, 8, 1),
+              endAtUtc: DateTime.utc(2027, 4, 8, 9),
+              minimumCapacity: 1,
+              totalCapacity: 20,
+              reservedCapacity: 0,
+            ),
+          ],
+          reviewBlockers: const [],
+          warnings: const [],
+          canSubmitForReview: false,
+          hasPrimaryImage: true,
+          mediaCount: 1,
+        );
+
+        final repo = FakeOperatorTourRepository(detail: livePublished);
+        final cubit = await _loadedCubit(repo);
+        addTearDown(cubit.close);
+        await _pumpEditor(tester, cubit);
+
+        await tester.tap(find.text('Lịch khởi hành (2)'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('tour-schedule-cancel-501')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('tour-schedule-cancel-502')), findsNothing);
+        expect(find.textContaining('Đã hủy'), findsOneWidget);
+
+        // Also verify resolved leg connector renders on a draft with liveLegs.
+        final draftWithStops = sampleDetail(status: TourPackageStatus.draft);
+        final draftDetail = TourPackageDetail(
+          id: draftWithStops.id,
+          title: draftWithStops.title,
+          description: draftWithStops.description,
+          status: TourPackageStatus.draft,
+          basePrice: draftWithStops.basePrice,
+          durationDays: 1,
+          destinationIds: draftWithStops.destinationIds,
+          destinationNames: draftWithStops.destinationNames,
+          itineraryItems: livePublished.itineraryItems,
+          departures: draftWithStops.departures,
+          reviewBlockers: const [],
+          warnings: const [],
+          canSubmitForReview: true,
+          hasPrimaryImage: true,
+          mediaCount: 1,
+        );
+        final draftRepo = FakeOperatorTourRepository(detail: draftDetail)
+          ..evaluatedLegsResult = const [
+            TourItineraryLeg(
+              dayNo: 1,
+              fromSequenceNo: 1,
+              toSequenceNo: 2,
+              transportMode: TourTransportMode.car,
+              travelMinutes: 15,
+              availableMinutes: 60,
+              idleMinutes: 45,
+              status: 'Ok',
+            ),
+          ];
+        final draftCubit = await _loadedCubit(draftRepo, previewWarnings: true);
+        addTearDown(draftCubit.close);
+        await _pumpEditor(tester, draftCubit);
+        await draftCubit.evaluateItineraryWarningsNow(
+          const TourItineraryWarningsEvaluationRequest(
+            itineraryItems: [
+              TourItineraryStopDraft(
+                poiId: 11,
+                dayNo: 1,
+                sequenceNo: 1,
+                stayDurationMinutes: 60,
+                plannedTime: '08:00:00',
+              ),
+              TourItineraryStopDraft(
+                poiId: 12,
+                dayNo: 1,
+                sequenceNo: 2,
+                stayDurationMinutes: 60,
+                plannedTime: '10:00:00',
+              ),
+            ],
+            durationDays: 1,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Lịch trình (2)'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining(
+            'Di chuyển ~15 phút (Ô tô / Xe du lịch) · Dư 45 phút',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Kéo điểm sau lên 09:15'), findsOneWidget);
       },
     );
   });

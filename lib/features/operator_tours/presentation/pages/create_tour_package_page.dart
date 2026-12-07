@@ -1129,7 +1129,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
         ),
         Step(
           title: Text('Lịch khởi hành (${_departures.length})'),
-          content: _scheduleStep(),
+          content: _scheduleStep(state.detail ?? widget.initial),
           isActive: _step >= 2,
         ),
         Step(
@@ -1494,6 +1494,21 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                           warnings: stopWarnings,
                           poiNames: cubitState.poiNames,
                         ),
+                      if (entry.key + 1 < _stops.length &&
+                          _stops[entry.key + 1].dayNo == entry.value.dayNo)
+                        _legTravelConnector(
+                          fromStop: entry.value,
+                          toIndex: entry.key + 1,
+                          toStop: _stops[entry.key + 1],
+                          leg: cubitState.effectiveLegs
+                              .where(
+                                (item) =>
+                                    item.dayNo == entry.value.dayNo &&
+                                    item.fromSequenceNo == seqNo &&
+                                    item.toSequenceNo == seqNo + 1,
+                              )
+                              .firstOrNull,
+                        ),
                     ],
                   );
                 },
@@ -1513,8 +1528,110 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     );
   }
 
-  Widget _scheduleStep() {
+  Widget _legTravelConnector({
+    required _TourStop fromStop,
+    required int toIndex,
+    required _TourStop toStop,
+    required TourItineraryLeg? leg,
+  }) {
+    if (leg == null || leg.travelMinutes == null) {
+      return const SizedBox.shrink();
+    }
     final c = context.tmColors;
+    final travelMinutes = leg.travelMinutes!;
+    final modeText = leg.transportMode == null
+        ? ''
+        : ' (${leg.transportMode!.label})';
+    String gapText = '';
+    if (leg.availableMinutes != null && leg.availableMinutes! < travelMinutes) {
+      gapText = ' · Thiếu ${travelMinutes - leg.availableMinutes!} phút';
+    } else if (leg.idleMinutes != null && leg.idleMinutes! > 0) {
+      gapText = ' · Dư ${leg.idleMinutes!} phút';
+    }
+    String? suggestionLabel;
+    String? suggestedTime;
+    final fromMinutes = _parseTimeMinutes(fromStop.plannedTime);
+    final toMinutes = _parseTimeMinutes(toStop.plannedTime);
+    if (!_readOnly && fromMinutes != null && toMinutes != null) {
+      final targetMinutes = fromMinutes + fromStop.stayMinutes + travelMinutes;
+      if (targetMinutes >= 0 &&
+          targetMinutes < 24 * 60 &&
+          targetMinutes != toMinutes) {
+        final formatted = _formatTimeMinutes(targetMinutes);
+        suggestedTime = formatted;
+        suggestionLabel = toMinutes < targetMinutes
+            ? 'Dời điểm sau sang $formatted'
+            : 'Kéo điểm sau lên $formatted';
+      }
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs, left: 16),
+      child: Row(
+        children: [
+          Icon(Icons.directions_outlined, size: 15, color: c.brandTeal),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'Di chuyển ~$travelMinutes phút$modeText$gapText',
+              style: TextStyle(fontSize: 12, color: c.textSecondary),
+            ),
+          ),
+          if (suggestionLabel != null && suggestedTime != null)
+            TextButton(
+              key: Key('leg-sync-$toIndex'),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () {
+                setState(
+                  () => _stops[toIndex] = toStop.copyWith(
+                    plannedTime: suggestedTime,
+                  ),
+                );
+                _scheduleWarningsEvaluation();
+              },
+              child: Text(
+                suggestionLabel,
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static int? _parseTimeMinutes(String? value) {
+    if (value == null) return null;
+    final parts = value.trim().split(':');
+    if (parts.length < 2) return null;
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null || h < 0 || h >= 24 || m < 0 || m >= 60) {
+      return null;
+    }
+    return h * 60 + m;
+  }
+
+  static String _formatTimeMinutes(int totalMinutes) {
+    final h = (totalMinutes ~/ 60).toString().padLeft(2, '0');
+    final m = (totalMinutes % 60).toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
+  String _departureStatusLabel(String? status) => switch (status) {
+    'Cancelled' => ' · Đã hủy',
+    'InProgress' => ' · Đang chạy',
+    'Completed' => ' · Đã hoàn thành',
+    _ => '',
+  };
+
+  Widget _scheduleStep(TourPackageDetail? activeDetail) {
+    final c = context.tmColors;
+    final canEmergencyCancel =
+        activeDetail != null &&
+        activeDetail.isLivePublished &&
+        !_hasPendingChange;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1556,16 +1673,71 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                     ),
                   ),
                   subtitle: Text(
-                    '${entry.value.capacity} chỗ · Người lớn ${entry.value.adultPrice ?? _price.text} VND${entry.value.meetingPoint.trim().isEmpty ? '' : ' · ${entry.value.meetingPoint}'}',
+                    '${entry.value.capacity} chỗ · Người lớn ${entry.value.adultPrice ?? _price.text} VND${entry.value.meetingPoint.trim().isEmpty ? '' : ' · ${entry.value.meetingPoint}'}${_departureStatusLabel(entry.value.status)}',
                     style: TextStyle(fontSize: 12.5, color: c.textSecondary),
                   ),
                   onTap: _lockedDeparture(entry.value)
                       ? null
                       : () => _editDeparture(entry.key),
                   trailing:
-                      _readOnly ||
-                          _lockedDeparture(entry.value) ||
-                          _departures.length == 1
+                      canEmergencyCancel &&
+                          entry.value.scheduleId != null &&
+                          entry.value.status == 'Scheduled'
+                      ? TextButton(
+                          key: Key(
+                            'tour-schedule-cancel-${entry.value.scheduleId}',
+                          ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: c.error,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () async {
+                            final cubit = context
+                                .read<CreateTourPackageCubit>();
+                            await context.push(
+                              AppRoutes.operatorEmergencyDecisionPath(
+                                tourId: activeDetail.id,
+                                scheduleId: entry.value.scheduleId!,
+                              ),
+                            );
+                            if (mounted) {
+                              await cubit.loadDetail(activeDetail.id);
+                              final refreshed = cubit.state.detail;
+                              if (mounted && refreshed != null) {
+                                setState(() {
+                                  _departures
+                                    ..clear()
+                                    ..addAll(
+                                      refreshed.departures.map(
+                                        (dep) => _Departure(
+                                          scheduleId: dep.id,
+                                          start: dep.startAtUtc.toLocal(),
+                                          end: dep.endAtUtc.toLocal(),
+                                          status: dep.status,
+                                          capacity: dep.totalCapacity,
+                                          minimumCapacity: dep.minimumCapacity,
+                                          adultPrice: dep.adultPrice,
+                                          childPrice: dep.childPrice,
+                                          infantPrice: dep.infantPrice,
+                                          meetingPoint: dep.meetingPoint ?? '',
+                                          registrationDeadline: dep
+                                              .registrationDeadlineAtUtc
+                                              ?.toLocal(),
+                                          meetingLatitude: dep.meetingLatitude,
+                                          meetingLongitude:
+                                              dep.meetingLongitude,
+                                        ),
+                                      ),
+                                    );
+                                });
+                              }
+                            }
+                          },
+                          child: const Text('Hủy chuyến'),
+                        )
+                      : _readOnly ||
+                            _lockedDeparture(entry.value) ||
+                            _departures.length == 1
                       ? null
                       : IconButton(
                           icon: Icon(Icons.delete_outline, color: c.error),
