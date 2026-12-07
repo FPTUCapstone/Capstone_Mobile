@@ -104,6 +104,8 @@ abstract final class OfflineTripManifestModel {
     'transportMode': _transport(trip.transportMode),
     'startLocation': _locationJson(trip.startLocation),
     'endLocation': _locationJson(trip.endLocation),
+    if (trip.initialLeg case final leg?) 'initialLeg': _boundaryLegJson(leg),
+    if (trip.returnLeg case final leg?) 'returnLeg': _boundaryLegJson(leg),
     'items': trip.items
         .map(
           (item) => {
@@ -222,14 +224,15 @@ abstract final class OfflineTripManifestModel {
           'latitude': location.latitude,
           'longitude': location.longitude,
           'address': location.address,
+          'name': ?location.name,
         };
-  static String? _transport(TransportMode? mode) => switch (mode) {
-    TransportMode.walking => 'Walking',
-    TransportMode.motorbike => 'Motorbike',
-    TransportMode.car => 'Car',
-    TransportMode.publicTransit => 'PublicTransit',
-    null => null,
+  static Map<String, Object?> _boundaryLegJson(ItineraryBoundaryLeg leg) => {
+    'durationMinutes': leg.durationMinutes,
+    'distanceMeters': leg.distanceMeters,
+    'transportMode': transportModeApiName(leg.transportMode),
   };
+  static String? _transport(TransportMode? mode) =>
+      mode == null ? null : transportModeApiName(mode);
   static String? _costKind(CostKind? kind) => switch (kind) {
     CostKind.admissionTicket => 'AdmissionTicket',
     CostKind.averageSpend => 'AverageSpend',

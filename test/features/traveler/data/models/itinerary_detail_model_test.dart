@@ -334,4 +334,87 @@ void main() {
       isNot(equals(parse(item(friendly: 'Other')))),
     );
   });
+
+  test(
+    'parses initialLeg, returnLeg, location.name, tolerates legacy/malformed, and preserves in withItems',
+    () {
+      final detail = ItineraryDetailModel.fromJson({
+        'itineraryId': 10,
+        'schedulingRequestId': 20,
+        'version': 1,
+        'status': 'Draft',
+        'canManage': true,
+        'totalDurationMinutes': 60,
+        'startLocation': {
+          'latitude': 16.068,
+          'longitude': 108.214,
+          'address': null,
+          'name': 'Chợ Cồn',
+        },
+        'endLocation': {
+          'latitude': 16.07,
+          'longitude': 108.25,
+          'address': 'Phước Mỹ',
+          'name': 'Bãi biển Mỹ Khê',
+        },
+        'initialLeg': {
+          'durationMinutes': 11,
+          'distanceMeters': 4500,
+          'transportMode': 'Motorbike',
+        },
+        'returnLeg': {
+          'durationMinutes': 0,
+          'distanceMeters': null,
+          'transportMode': 'Car',
+        },
+        'items': <Object>[],
+      }).toEntity();
+
+      expect(detail.startLocation?.name, 'Chợ Cồn');
+      expect(detail.endLocation?.name, 'Bãi biển Mỹ Khê');
+      expect(detail.endLocation?.address, 'Phước Mỹ');
+      expect(
+        detail.initialLeg,
+        const ItineraryBoundaryLeg(
+          durationMinutes: 11,
+          distanceMeters: 4500,
+          transportMode: TransportMode.motorbike,
+        ),
+      );
+      expect(
+        detail.returnLeg,
+        const ItineraryBoundaryLeg(
+          durationMinutes: 0,
+          distanceMeters: null,
+          transportMode: TransportMode.car,
+        ),
+      );
+
+      final refreshed = detail.withItems(const []);
+      expect(refreshed.initialLeg, detail.initialLeg);
+      expect(refreshed.returnLeg, detail.returnLeg);
+
+      final malformed = ItineraryDetailModel.fromJson({
+        'itineraryId': 10,
+        'schedulingRequestId': 20,
+        'version': 1,
+        'status': 'Draft',
+        'canManage': true,
+        'totalDurationMinutes': 60,
+        'initialLeg': {
+          'durationMinutes': -5,
+          'distanceMeters': 100,
+          'transportMode': 'Motorbike',
+        },
+        'returnLeg': {
+          'durationMinutes': 10,
+          'distanceMeters': 100,
+          'transportMode': 'Plane',
+        },
+        'items': <Object>[],
+      }).toEntity();
+      expect(malformed.initialLeg, isNull);
+      expect(malformed.returnLeg, isNull);
+    },
+  );
 }

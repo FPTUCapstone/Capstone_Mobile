@@ -30,6 +30,8 @@ final class ItineraryDetail extends Equatable {
     this.endLocation,
     this.budgetVnd,
     this.provenance,
+    this.initialLeg,
+    this.returnLeg,
   });
 
   final int itineraryId;
@@ -61,6 +63,12 @@ final class ItineraryDetail extends Equatable {
   /// How the backend produced the schedule; null for itineraries saved before
   /// it was recorded and for older backends.
   final ScheduleProvenance? provenance;
+
+  /// Approach leg (Start -> Stop 1); null for legacy/manual/booked-tour trips.
+  final ItineraryBoundaryLeg? initialLeg;
+
+  /// Return leg (Last Stop -> End); null for legacy/manual/booked-tour trips.
+  final ItineraryBoundaryLeg? returnLeg;
 
   /// Statuses where the itinerary has run its course and can no longer be
   /// adjusted (TM-58 P1-TM58-1): matches the Backend's `Itinerary.CompletedStatus`
@@ -96,6 +104,8 @@ final class ItineraryDetail extends Equatable {
     endLocation: endLocation,
     budgetVnd: budgetVnd,
     provenance: provenance,
+    initialLeg: initialLeg,
+    returnLeg: returnLeg,
   );
 
   List<ItineraryDetailItem> get visitItems => items
@@ -125,6 +135,8 @@ final class ItineraryDetail extends Equatable {
     endLocation,
     budgetVnd,
     provenance,
+    initialLeg,
+    returnLeg,
   ];
 }
 
@@ -170,14 +182,16 @@ final class ItineraryLocation extends Equatable {
     required this.latitude,
     required this.longitude,
     this.address,
+    this.name,
   });
 
   final double latitude;
   final double longitude;
   final String? address;
+  final String? name;
 
   @override
-  List<Object?> get props => [latitude, longitude, address];
+  List<Object?> get props => [latitude, longitude, address, name];
 }
 
 final class ItineraryDetailItem extends Equatable {

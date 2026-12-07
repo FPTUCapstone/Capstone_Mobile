@@ -616,6 +616,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
         mandatoryPoiIds: _mandatoryPois.map((poi) => poi.id).toList(),
         restPreference: _restPreference,
         budgetVnd: _budgetVnd,
+        startLocationName: normalizeStartLocationName(_startLabel),
       ),
     );
   }
