@@ -283,24 +283,27 @@ void main() {
       expect(find.text(TourRecommendationsStrings.retry), findsOneWidget);
     });
 
-    test('formatMatchingReason localizes known backend reasons to Vietnamese', () {
-      expect(
-        TourRecommendationsStrings.formatMatchingReason('Interest tags'),
-        'Khớp sở thích trải nghiệm',
-      );
-      expect(
-        TourRecommendationsStrings.formatMatchingReason('Destination'),
-        'Đúng điểm đến',
-      );
-      expect(
-        TourRecommendationsStrings.formatMatchingReason('Budget'),
-        'Phù hợp ngân sách',
-      );
-      expect(
-        TourRecommendationsStrings.formatMatchingReason('Custom reason'),
-        'Custom reason',
-      );
-    });
+    test(
+      'formatMatchingReason localizes known backend reasons to Vietnamese',
+      () {
+        expect(
+          TourRecommendationsStrings.formatMatchingReason('Interest tags'),
+          'Khớp sở thích trải nghiệm',
+        );
+        expect(
+          TourRecommendationsStrings.formatMatchingReason('Destination'),
+          'Đúng điểm đến',
+        );
+        expect(
+          TourRecommendationsStrings.formatMatchingReason('Budget'),
+          'Phù hợp ngân sách',
+        );
+        expect(
+          TourRecommendationsStrings.formatMatchingReason('Custom reason'),
+          'Custom reason',
+        );
+      },
+    );
 
     group('Responsive and accessibility checks', () {
       final viewports = <String, Size>{

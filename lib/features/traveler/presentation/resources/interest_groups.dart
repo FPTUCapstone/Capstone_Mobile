@@ -140,18 +140,72 @@ final Map<String, InterestGroupId> _tokenToGroup = () {
 }();
 
 const Map<String, String> _vietnameseCharMap = {
-  'à': 'a', 'á': 'a', 'ạ': 'a', 'ả': 'a', 'ã': 'a',
-  'â': 'a', 'ầ': 'a', 'ấ': 'a', 'ậ': 'a', 'ẩ': 'a', 'ẫ': 'a',
-  'ă': 'a', 'ằ': 'a', 'ắ': 'a', 'ặ': 'a', 'ẳ': 'a', 'ẵ': 'a',
-  'è': 'e', 'é': 'e', 'ẹ': 'e', 'ẻ': 'e', 'ẽ': 'e',
-  'ê': 'e', 'ề': 'e', 'ế': 'e', 'ệ': 'e', 'ể': 'e', 'ễ': 'e',
-  'ì': 'i', 'í': 'i', 'ị': 'i', 'ỉ': 'i', 'ĩ': 'i',
-  'ò': 'o', 'ó': 'o', 'ọ': 'o', 'ỏ': 'o', 'õ': 'o',
-  'ô': 'o', 'ồ': 'o', 'ố': 'o', 'ộ': 'o', 'ổ': 'o', 'ỗ': 'o',
-  'ơ': 'o', 'ờ': 'o', 'ớ': 'o', 'ợ': 'o', 'ở': 'o', 'ỡ': 'o',
-  'ù': 'u', 'ú': 'u', 'ụ': 'u', 'ủ': 'u', 'ũ': 'u',
-  'ư': 'u', 'ừ': 'u', 'ứ': 'u', 'ự': 'u', 'ử': 'u', 'ữ': 'u',
-  'ỳ': 'y', 'ý': 'y', 'ỵ': 'y', 'ỷ': 'y', 'ỹ': 'y',
+  'à': 'a',
+  'á': 'a',
+  'ạ': 'a',
+  'ả': 'a',
+  'ã': 'a',
+  'â': 'a',
+  'ầ': 'a',
+  'ấ': 'a',
+  'ậ': 'a',
+  'ẩ': 'a',
+  'ẫ': 'a',
+  'ă': 'a',
+  'ằ': 'a',
+  'ắ': 'a',
+  'ặ': 'a',
+  'ẳ': 'a',
+  'ẵ': 'a',
+  'è': 'e',
+  'é': 'e',
+  'ẹ': 'e',
+  'ẻ': 'e',
+  'ẽ': 'e',
+  'ê': 'e',
+  'ề': 'e',
+  'ế': 'e',
+  'ệ': 'e',
+  'ể': 'e',
+  'ễ': 'e',
+  'ì': 'i',
+  'í': 'i',
+  'ị': 'i',
+  'ỉ': 'i',
+  'ĩ': 'i',
+  'ò': 'o',
+  'ó': 'o',
+  'ọ': 'o',
+  'ỏ': 'o',
+  'õ': 'o',
+  'ô': 'o',
+  'ồ': 'o',
+  'ố': 'o',
+  'ộ': 'o',
+  'ổ': 'o',
+  'ỗ': 'o',
+  'ơ': 'o',
+  'ờ': 'o',
+  'ớ': 'o',
+  'ợ': 'o',
+  'ở': 'o',
+  'ỡ': 'o',
+  'ù': 'u',
+  'ú': 'u',
+  'ụ': 'u',
+  'ủ': 'u',
+  'ũ': 'u',
+  'ư': 'u',
+  'ừ': 'u',
+  'ứ': 'u',
+  'ự': 'u',
+  'ử': 'u',
+  'ữ': 'u',
+  'ỳ': 'y',
+  'ý': 'y',
+  'ỵ': 'y',
+  'ỷ': 'y',
+  'ỹ': 'y',
   'đ': 'd',
 };
 
@@ -167,10 +221,7 @@ String foldVietnamese(String value) {
   return buffer.toString();
 }
 
-InterestGroupId getInterestGroupId(
-  InterestOption option,
-  String displayLabel,
-) {
+InterestGroupId getInterestGroupId(InterestOption option, String displayLabel) {
   return _tokenToGroup[foldVietnamese(option.key)] ??
       _tokenToGroup[foldVietnamese(displayLabel)] ??
       InterestGroupId.other;
@@ -192,20 +243,25 @@ List<InterestGroupSection> groupInterestOptions(
   String Function(InterestOption) getLabel,
 ) {
   final buckets = <InterestGroupId, List<InterestOptionWithLabel>>{
-    for (final meta in kInterestGroupOrder) meta.id: <InterestOptionWithLabel>[],
+    for (final meta in kInterestGroupOrder)
+      meta.id: <InterestOptionWithLabel>[],
   };
 
   for (final option in options) {
     final label = getLabel(option);
     final groupId = getInterestGroupId(option, label);
-    buckets[groupId]!.add(InterestOptionWithLabel(option: option, label: label));
+    buckets[groupId]!.add(
+      InterestOptionWithLabel(option: option, label: label),
+    );
   }
 
   final sections = <InterestGroupSection>[];
   for (final meta in kInterestGroupOrder) {
     final items = buckets[meta.id]!;
     if (items.isEmpty) continue;
-    items.sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+    items.sort(
+      (a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()),
+    );
     sections.add(InterestGroupSection(meta: meta, items: items));
   }
   return sections;

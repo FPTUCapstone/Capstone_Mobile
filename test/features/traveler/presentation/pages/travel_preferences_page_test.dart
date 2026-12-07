@@ -25,9 +25,7 @@ final class _FakeTravelPreferencesRepository
   Future<TravelPreferences> getPreferences() async => preferences;
 
   @override
-  Future<TravelPreferences> updatePreferences(
-    TravelPreferences updated,
-  ) async {
+  Future<TravelPreferences> updatePreferences(TravelPreferences updated) async {
     preferences = updated;
     return updated;
   }

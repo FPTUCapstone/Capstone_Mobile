@@ -542,7 +542,9 @@ class _InterestsSectionState extends State<_InterestsSection> {
                     ),
                     ...groups.map((group) {
                       final inGroupSelected = group.items
-                          .where((item) => selectedSet.contains(item.option.key))
+                          .where(
+                            (item) => selectedSet.contains(item.option.key),
+                          )
                           .length;
                       final title = inGroupSelected > 0
                           ? '${group.label} ($inGroupSelected)'
@@ -690,7 +692,9 @@ class _InterestsSectionState extends State<_InterestsSection> {
       child: FilterChip(
         label: Text(label),
         selected: selected,
-        onSelected: widget.isSaving ? null : (_) => widget.onToggleInterest(key),
+        onSelected: widget.isSaving
+            ? null
+            : (_) => widget.onToggleInterest(key),
       ),
     );
   }

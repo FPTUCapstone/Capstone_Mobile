@@ -595,8 +595,9 @@ class _RecommendationListSliver extends StatelessWidget {
                                       const SizedBox(width: 4),
                                       Flexible(
                                         child: Text(
-                                          TourRecommendationsStrings
-                                              .formatMatchingReason(reason),
+                                          TourRecommendationsStrings.formatMatchingReason(
+                                            reason,
+                                          ),
                                           style: TextStyle(
                                             fontSize: 11,
                                             color: c.textSecondary,
