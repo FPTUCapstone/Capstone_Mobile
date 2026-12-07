@@ -102,6 +102,13 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
   static const offRouteConsecutiveFixes = 3;
   static const maxAccuracyAllowanceMeters = 30.0;
   static const routeRequestCooldown = Duration(seconds: 30);
+
+  /// Online guidance reacts faster than the offline fallback above.
+  static const routeDeviationMeters = 30.0;
+  static const routeDeviationFixes = 2;
+
+  /// Shorter wait when the Traveler left the route: the old line is useless.
+  static const offRouteRequestCooldown = Duration(seconds: 5);
   static const arrivalReevaluationInterval = Duration(seconds: 5);
   static const defaultOverstayThreshold = Duration(minutes: 15);
 
@@ -400,6 +407,7 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
       _withProgress(
         state.copyWith(
           status: status,
+          currentPosition: position,
           currentLatitude: position.coordinate.latitude,
           currentLongitude: position.coordinate.longitude,
         ),
@@ -483,12 +491,12 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
 
     final progress = tracker.progress(position.coordinate);
     final threshold =
-        offRouteThresholdMeters +
+        routeDeviationMeters +
         math.min(position.accuracyMeters ?? 0, maxAccuracyAllowanceMeters);
     _offRouteFixes = progress.distanceFromRouteMeters > threshold
         ? _offRouteFixes + 1
         : 0;
-    final isOffRoute = _offRouteFixes >= offRouteConsecutiveFixes;
+    final isOffRoute = _offRouteFixes >= routeDeviationFixes;
     if (isOffRoute &&
         next.status != ActiveTripStatus.navigationOffRouteDeviation) {
       unawaited(_reportDeviation(target.itemId));
@@ -534,12 +542,16 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
         state.status == ActiveTripStatus.navigationOffRouteDeviation;
     if (!needsRoute) return;
     final lastRequest = _lastRouteRequestAt;
+    final cooldown =
+        state.status == ActiveTripStatus.navigationOffRouteDeviation
+        ? offRouteRequestCooldown
+        : routeRequestCooldown;
     // The cooldown applies per target whether or not the last request
     // succeeded, so an offline device or an unroutable stop cannot cause a
     // request on every GPS fix.
     if (lastRequest != null &&
         _lastRouteRequestTargetId == target.itemId &&
-        _clock().difference(lastRequest) < routeRequestCooldown) {
+        _clock().difference(lastRequest) < cooldown) {
       return;
     }
     unawaited(_fetchRoute(directions, position.coordinate, target));

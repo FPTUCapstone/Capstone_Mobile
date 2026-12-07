@@ -496,6 +496,50 @@ class TripMapState extends State<TripMap> {
     }
   }
 
+  Future<void> _drawLines(
+    PolylineAnnotationManager casingLayer,
+    PolylineAnnotationManager routeLayer,
+  ) async {
+    await casingLayer.deleteAll();
+    await routeLayer.deleteAll();
+    final lines = widget.lines
+        .where((line) => line.points.length >= 2)
+        .toList();
+    if (lines.isNotEmpty) {
+      final casings = lines.where((line) => line.casingColor != null).toList();
+      if (casings.isNotEmpty) {
+        await casingLayer.createMulti([
+          for (final line in casings)
+            PolylineAnnotationOptions(
+              geometry: LineString(
+                coordinates: [
+                  for (final point in line.points)
+                    Position(point.longitude, point.latitude),
+                ],
+              ),
+              lineColor: line.casingColor!.toARGB32(),
+              lineWidth: line.casingWidth ?? (line.width + 3),
+              lineOpacity: line.opacity,
+            ),
+        ]);
+      }
+      await routeLayer.createMulti([
+        for (final line in lines)
+          PolylineAnnotationOptions(
+            geometry: LineString(
+              coordinates: [
+                for (final point in line.points)
+                  Position(point.longitude, point.latitude),
+              ],
+            ),
+            lineColor: line.color.toARGB32(),
+            lineWidth: line.width,
+            lineOpacity: line.opacity,
+          ),
+      ]);
+    }
+  }
+
   Future<void> _sync({required bool fit}) async {
     final map = _map;
     final polygonLayer = _polygonLayer;
@@ -538,44 +582,7 @@ class TripMapState extends State<TripMap> {
       ]);
     }
 
-    await casingLayer.deleteAll();
-    await routeLayer.deleteAll();
-    final lines = widget.lines
-        .where((line) => line.points.length >= 2)
-        .toList();
-    if (lines.isNotEmpty) {
-      final casings = lines.where((line) => line.casingColor != null).toList();
-      if (casings.isNotEmpty) {
-        await casingLayer.createMulti([
-          for (final line in casings)
-            PolylineAnnotationOptions(
-              geometry: LineString(
-                coordinates: [
-                  for (final point in line.points)
-                    Position(point.longitude, point.latitude),
-                ],
-              ),
-              lineColor: line.casingColor!.toARGB32(),
-              lineWidth: line.casingWidth ?? (line.width + 3),
-              lineOpacity: line.opacity,
-            ),
-        ]);
-      }
-      await routeLayer.createMulti([
-        for (final line in lines)
-          PolylineAnnotationOptions(
-            geometry: LineString(
-              coordinates: [
-                for (final point in line.points)
-                  Position(point.longitude, point.latitude),
-              ],
-            ),
-            lineColor: line.color.toARGB32(),
-            lineWidth: line.width,
-            lineOpacity: line.opacity,
-          ),
-      ]);
-    }
+    await _drawLines(casingLayer, routeLayer);
 
     await stopLayer.deleteAll();
     await pinLayer.deleteAll();
@@ -671,74 +678,85 @@ class TripMapState extends State<TripMap> {
     final cacheKey = '$badge|${color.toARGB32()}|$highlighted';
     final cached = _pinImageCache[cacheKey];
     if (cached != null) return cached;
-
-    // Rendered at 2x pixel density (drawn at iconSize: 0.5) for razor-sharp
-    // circular numbered badges matching Web's Coastal Heritage markers.
-    final canvasSize = highlighted ? 84.0 : 68.0;
-    final center = Offset(canvasSize / 2, canvasSize / 2);
-    final circleRadius = highlighted ? 30.0 : 25.0;
-
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-
-    if (highlighted) {
-      canvas.drawCircle(
-        center,
-        circleRadius + 9,
-        Paint()..color = const Color(0x55174B4A),
-      );
-    }
-
-    // Subtle elevation shadow under the pin.
-    canvas.drawCircle(
-      center.translate(0, 3),
-      circleRadius + 1,
-      Paint()
-        ..color = const Color(0x3D000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    final bytes = await renderTripMapPinBitmap(
+      badge: badge,
+      color: color,
+      highlighted: highlighted,
     );
-
-    // Fill circle + crisp white border.
-    canvas
-      ..drawCircle(center, circleRadius, Paint()..color = color)
-      ..drawCircle(
-        center,
-        circleRadius,
-        Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4.5,
-      );
-
-    final textPainter = TextPainter(
-      text: TextSpan(
-        text: badge,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: badge.length >= 2 ? 22 : 25,
-          fontWeight: FontWeight.w800,
-          height: 1,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    textPainter.paint(
-      canvas,
-      Offset(
-        center.dx - textPainter.width / 2,
-        center.dy - textPainter.height / 2,
-      ),
-    );
-
-    final picture = recorder.endRecording();
-    final image = await picture.toImage(canvasSize.toInt(), canvasSize.toInt());
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    final bytes = data!.buffer.asUint8List();
     _pinImageCache[cacheKey] = bytes;
     return bytes;
   }
 
   static Point _point(NavigationCoordinate coordinate) =>
       Point(coordinates: Position(coordinate.longitude, coordinate.latitude));
+}
+
+/// Renders a crisp 2x circular numbered pin PNG for Mapbox point annotations
+/// (drawn at `iconSize: 0.5`). Shared by [TripMap] and [MapboxNavigationMap].
+Future<Uint8List> renderTripMapPinBitmap({
+  required String badge,
+  required Color color,
+  required bool highlighted,
+}) async {
+  final canvasSize = highlighted ? 84.0 : 68.0;
+  final center = Offset(canvasSize / 2, canvasSize / 2);
+  final circleRadius = highlighted ? 30.0 : 25.0;
+
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+
+  if (highlighted) {
+    canvas.drawCircle(
+      center,
+      circleRadius + 9,
+      Paint()..color = const Color(0x55174B4A),
+    );
+  }
+
+  // Subtle elevation shadow under the pin.
+  canvas.drawCircle(
+    center.translate(0, 3),
+    circleRadius + 1,
+    Paint()
+      ..color = const Color(0x3D000000)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+  );
+
+  // Fill circle + crisp white border.
+  canvas
+    ..drawCircle(center, circleRadius, Paint()..color = color)
+    ..drawCircle(
+      center,
+      circleRadius,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.5,
+    );
+
+  final textPainter = TextPainter(
+    text: TextSpan(
+      text: badge,
+      style: TextStyle(
+        color: Colors.white,
+        fontSize: badge.length >= 2 ? 22 : 25,
+        fontWeight: FontWeight.w800,
+        height: 1,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  textPainter.paint(
+    canvas,
+    Offset(
+      center.dx - textPainter.width / 2,
+      center.dy - textPainter.height / 2,
+    ),
+  );
+
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(canvasSize.toInt(), canvasSize.toInt());
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  return data!.buffer.asUint8List();
 }

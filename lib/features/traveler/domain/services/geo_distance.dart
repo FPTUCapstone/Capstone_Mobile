@@ -44,4 +44,24 @@ double distanceMeters(NavigationCoordinate a, NavigationCoordinate b) {
   return (distanceMeters: distance, fraction: fraction);
 }
 
+/// Compass bearing in degrees `[0, 360)` clockwise from true north.
+double bearingDegrees(NavigationCoordinate from, NavigationCoordinate to) {
+  final lat1 = _radians(from.latitude);
+  final lat2 = _radians(to.latitude);
+  final dLng = _radians(to.longitude - from.longitude);
+  final y = math.sin(dLng) * math.cos(lat2);
+  final x =
+      math.cos(lat1) * math.sin(lat2) -
+      math.sin(lat1) * math.cos(lat2) * math.cos(dLng);
+  if (x == 0 && y == 0) return 0;
+  final degrees = math.atan2(y, x) * 180 / math.pi;
+  return (degrees + 360) % 360;
+}
+
+/// Interpolates between two compass bearings `[0, 360)` along the shortest arc.
+double lerpBearingDegrees(double from, double to, double t) {
+  final delta = ((to - from + 540) % 360) - 180;
+  return (from + delta * t + 360) % 360;
+}
+
 double _radians(double degrees) => degrees * math.pi / 180;

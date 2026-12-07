@@ -62,6 +62,7 @@ final class ActiveTripState extends Equatable {
     this.currentManeuver,
     this.distanceToTargetMeters,
     this.remainingDurationSeconds,
+    this.currentPosition,
     this.currentLatitude,
     this.currentLongitude,
     this.arrivalPromptItemId,
@@ -104,6 +105,7 @@ final class ActiveTripState extends Equatable {
   final ActiveTripManeuver? currentManeuver;
   final double? distanceToTargetMeters;
   final double? remainingDurationSeconds;
+  final NavigationPosition? currentPosition;
   final double? currentLatitude;
   final double? currentLongitude;
 
@@ -160,6 +162,7 @@ final class ActiveTripState extends Equatable {
     bool clearDistance = false,
     double? remainingDurationSeconds,
     bool clearRemainingDuration = false,
+    NavigationPosition? currentPosition,
     double? currentLatitude,
     double? currentLongitude,
     int? arrivalPromptItemId,
@@ -209,6 +212,7 @@ final class ActiveTripState extends Equatable {
       remainingDurationSeconds: clearRemainingDuration
           ? null
           : (remainingDurationSeconds ?? this.remainingDurationSeconds),
+      currentPosition: currentPosition ?? this.currentPosition,
       currentLatitude: currentLatitude ?? this.currentLatitude,
       currentLongitude: currentLongitude ?? this.currentLongitude,
       arrivalPromptItemId: clearArrivalPrompt
@@ -256,6 +260,7 @@ final class ActiveTripState extends Equatable {
     currentManeuver,
     distanceToTargetMeters,
     remainingDurationSeconds,
+    currentPosition,
     currentLatitude,
     currentLongitude,
     arrivalPromptItemId,
