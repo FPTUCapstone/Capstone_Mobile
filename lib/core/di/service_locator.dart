@@ -272,6 +272,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/cubit/my_trips_c
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_preferences_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/traveler_profile_cubit.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/create_itinerary_draft_store.dart';
 import 'package:trip_mate_mobile/features/traveler_emergency/data/datasources/traveler_emergency_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/traveler_emergency/data/repositories/traveler_emergency_repository_impl.dart';
 import 'package:trip_mate_mobile/features/traveler_emergency/domain/repositories/traveler_emergency_repository.dart';
@@ -371,6 +372,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
       () => ConnectivityNetworkInfo(serviceLocator()),
     )
     ..registerLazySingleton<SessionCoordinator>(SessionCoordinator.new)
+    ..registerLazySingleton<CreateItineraryDraftStore>(
+      CreateItineraryDraftStore.new,
+    )
     ..registerLazySingleton<DeviceLocationService>(
       GeolocatorDeviceLocationService.new,
     )
