@@ -94,6 +94,8 @@ class ActiveTripPage extends StatefulWidget {
 class _ActiveTripPageState extends State<ActiveTripPage>
     with WidgetsBindingObserver {
   final _mapKey = GlobalKey<MapboxNavigationMapState>();
+  final _topOverlayKey = GlobalKey();
+  final _bottomPanelKey = GlobalKey();
   bool _isRerouteSheetOpen = false;
   bool _isArrivalDialogOpen = false;
   BuildContext? _arrivalDialogContext;
@@ -108,6 +110,35 @@ class _ActiveTripPageState extends State<ActiveTripPage>
   bool _isOfflineGuidanceActive = false;
   bool _isOfflineError = false;
   bool _isBottomPanelCollapsed = false;
+  double _topOverlayHeight = 156.0;
+  double _bottomPanelHeight = 276.0;
+  bool _overlayMeasureScheduled = false;
+
+  void _scheduleOverlayMeasure() {
+    if (_overlayMeasureScheduled || !_useMapbox) return;
+    _overlayMeasureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _overlayMeasureScheduled = false;
+      if (!mounted) return;
+      final topBox =
+          _topOverlayKey.currentContext?.findRenderObject() as RenderBox?;
+      final bottomBox =
+          _bottomPanelKey.currentContext?.findRenderObject() as RenderBox?;
+      final nextTop = topBox != null && topBox.hasSize
+          ? topBox.size.height
+          : _topOverlayHeight;
+      final nextBottom = bottomBox != null && bottomBox.hasSize
+          ? bottomBox.size.height
+          : _bottomPanelHeight;
+      if ((nextTop - _topOverlayHeight).abs() >= 2.0 ||
+          (nextBottom - _bottomPanelHeight).abs() >= 2.0) {
+        setState(() {
+          _topOverlayHeight = nextTop;
+          _bottomPanelHeight = nextBottom;
+        });
+      }
+    });
+  }
 
   /// Created once after metadata is resolved; closed with the page.
   ActiveTripCubit? _ownedCubit;
@@ -514,188 +545,250 @@ class _ActiveTripPageState extends State<ActiveTripPage>
           prev.isDemoMode != curr.isDemoMode,
       builder: (context, state) {
         final cubit = context.read<ActiveTripCubit>();
+        _scheduleOverlayMeasure();
         return Scaffold(
           backgroundColor: palette.canvas,
           body: SafeArea(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: _useMapbox
-                      ? MapboxNavigationMap(
-                          key: _mapKey,
-                          items: state.items,
-                          targetItemId: state.targetItemId,
-                          route: state.route,
-                        )
-                      : NavigationMapCanvas(
-                          items: state.items,
-                          targetItemId: state.targetItemId,
-                          hasRerouteProposal: state.hasPendingRerouteProposal,
-                          isDeviation:
-                              state.status ==
-                              ActiveTripStatus.navigationOffRouteDeviation,
-                          showNotice: false,
-                        ),
-                ),
-                // Bottom dock sits below top alerts in z-order so floating map
-                // controls never block the alert dismiss button on compact
-                // viewports, and can be collapsed to a mini bar for more map.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final cameraPadding = navigationCameraPadding(
+                  viewportHeight: constraints.maxHeight,
+                  topOverlayHeight: _topOverlayHeight,
+                  bottomOverlayHeight: _bottomPanelHeight,
+                );
+                return NotificationListener<SizeChangedLayoutNotification>(
+                  onNotification: (_) {
+                    _scheduleOverlayMeasure();
+                    return false;
+                  },
+                  child: Stack(
                     children: [
-                      if (_useMapbox)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            right: AppSpacing.md,
-                            bottom: 8,
-                          ),
-                          child: Row(
+                      Positioned.fill(
+                        child: _useMapbox
+                            ? BlocSelector<
+                                ActiveTripCubit,
+                                ActiveTripState,
+                                (NavigationPosition?, bool)
+                              >(
+                                selector: (s) => (
+                                  s.currentPosition,
+                                  s.status ==
+                                      ActiveTripStatus
+                                          .navigationOffRouteDeviation,
+                                ),
+                                builder: (context, nav) {
+                                  final (position, isOffRoute) = nav;
+                                  return MapboxNavigationMap(
+                                    key: _mapKey,
+                                    items: state.items,
+                                    targetItemId: state.targetItemId,
+                                    route: state.route,
+                                    position: position,
+                                    isOffRoute: isOffRoute,
+                                    cameraPadding: cameraPadding,
+                                  );
+                                },
+                              )
+                            : NavigationMapCanvas(
+                                items: state.items,
+                                targetItemId: state.targetItemId,
+                                hasRerouteProposal:
+                                    state.hasPendingRerouteProposal,
+                                isDeviation:
+                                    state.status ==
+                                    ActiveTripStatus
+                                        .navigationOffRouteDeviation,
+                                showNotice: false,
+                              ),
+                      ),
+                      // Bottom dock sits below top alerts in z-order so floating map
+                      // controls never block the alert dismiss button on compact
+                      // viewports, and can be collapsed to a mini bar for more map.
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            if (_useMapbox)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  right: AppSpacing.md,
+                                  bottom: 8,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _FloatingMapButton(
+                                      icon: Icons.open_in_full_rounded,
+                                      tooltip: 'Xem toàn tuyến',
+                                      onPressed: () =>
+                                          _mapKey.currentState?.fitAll(),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _FloatingMapButton(
+                                      icon: Icons.my_location_rounded,
+                                      tooltip: 'Định vị lại vị trí của tôi',
+                                      onPressed: () =>
+                                          _mapKey.currentState?.recenter(),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            SizeChangedLayoutNotifier(
+                              key: _bottomPanelKey,
+                              child: _BottomTripPanel(
+                                state: state,
+                                isCollapsed: _isBottomPanelCollapsed,
+                                onSetCollapsed: (collapsed) {
+                                  if (_isBottomPanelCollapsed == collapsed) {
+                                    return;
+                                  }
+                                  setState(
+                                    () => _isBottomPanelCollapsed = collapsed,
+                                  );
+                                  _scheduleOverlayMeasure();
+                                },
+                                onArrive: (item) =>
+                                    _confirmManualArrival(context, item),
+                                onSkip: (item) => _confirmSkip(context, item),
+                                onDepart: () => cubit.depart(),
+                                onOpenStopsSheet: () =>
+                                    _StopsTimelineSheet.show(
+                                      context,
+                                      cubit: cubit,
+                                      onNavigateTo: (item) =>
+                                          cubit.selectTarget(item.itemId),
+                                      onSkip: (item) =>
+                                          _confirmSkip(context, item),
+                                      onFinish: () =>
+                                          _confirmFinish(context, cubit.state),
+                                    ),
+                                onFinish: () => _confirmFinish(context, state),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: SizeChangedLayoutNotifier(
+                          key: _topOverlayKey,
+                          child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              _FloatingMapButton(
-                                icon: Icons.open_in_full_rounded,
-                                tooltip: 'Xem toàn tuyến',
-                                onPressed: () => _mapKey.currentState?.fitAll(),
+                              _TopHeaderBar(
+                                title: state.itineraryTitle,
+                                version: state.itineraryVersion,
+                                reachedCount: state.reachedWaypointsCount,
+                                totalCount: state.totalWaypointsCount,
+                                isOnline: state.isOnline,
+                                alertCount: state.alerts.length,
+                                isDemoMode: state.isDemoMode,
+                                onBack: () => Navigator.of(context).maybePop(),
+                                onOpenAlerts: () =>
+                                    _openAlertsSheet(context, cubit),
+                                onOpenDemoControls: () =>
+                                    _showDemoControls(context, cubit),
                               ),
-                              const SizedBox(width: 8),
-                              _FloatingMapButton(
-                                icon: Icons.my_location_rounded,
-                                tooltip: 'Định vị lại vị trí của tôi',
-                                onPressed: () =>
-                                    _mapKey.currentState?.recenter(),
+                              if (!_useMapbox)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: AppSpacing.xxs),
+                                  child: NavigationMapPreviewNotice(),
+                                ),
+                              _LocationNotice(
+                                status: state.status,
+                                cubit: cubit,
                               ),
+                              if (!state.isDemoMode)
+                                if ((widget.offlineSyncCubit ??
+                                        locateOptional<OfflineSyncCubit>())
+                                    case final offlineSync?)
+                                  OfflineSyncBanner(
+                                    cubit: offlineSync,
+                                    onOpenDetails: () =>
+                                        context.push(AppRoutes.offlineSync),
+                                  ),
+                              if (!state.isExploring)
+                                const _ManeuverBannerSelector(),
+                              if (state.activeWeatherAdvisory != null)
+                                WeatherAdvisoryBanner(
+                                  advisory: state.activeWeatherAdvisory!,
+                                  onDismiss: cubit.dismissWeatherAdvisory,
+                                ),
+                              if (state.activeBannerAlert != null)
+                                TripAlertBanner(
+                                  alert: state.activeBannerAlert!,
+                                  onDismiss: () => cubit.dismissBannerAlert(
+                                    state.activeBannerAlert!.id,
+                                  ),
+                                  onOpen: () async {
+                                    final alert = state.activeBannerAlert!;
+                                    await cubit.acknowledgeAlert(alert);
+                                    if (!context.mounted) return;
+                                    await _openAlertsSheet(context, cubit);
+                                  },
+                                  onReviewReroute:
+                                      state
+                                          .activeBannerAlert!
+                                          .rerouteProposalAvailable
+                                      ? () => unawaited(
+                                          cubit.openRerouteProposal(
+                                            state.activeBannerAlert!,
+                                          ),
+                                        )
+                                      : null,
+                                  onConfirmArrival:
+                                      state.activeBannerAlert!.type ==
+                                              TripAlertType.delay &&
+                                          !state.activeBannerAlert!.isOverstay
+                                      ? () => unawaited(
+                                          _confirmAlertArrival(
+                                            context,
+                                            state.activeBannerAlert!,
+                                          ),
+                                        )
+                                      : null,
+                                  onDepartStop:
+                                      state.activeBannerAlert!.isOverstay &&
+                                          state.session?.isExploring == true
+                                      ? (state.hasPendingItems
+                                            ? () => unawaited(cubit.depart())
+                                            : () => _confirmFinish(
+                                                context,
+                                                state,
+                                              ))
+                                      : null,
+                                  onSkipAffectedStop:
+                                      state.items.any(
+                                        (item) =>
+                                            item.itemId ==
+                                                state
+                                                    .activeBannerAlert!
+                                                    .affectedItemId &&
+                                            item.status ==
+                                                NavigationItemStatus.pending,
+                                      )
+                                      ? () => unawaited(
+                                          _confirmAlertSkip(
+                                            context,
+                                            state.activeBannerAlert!,
+                                          ),
+                                        )
+                                      : null,
+                                ),
                             ],
                           ),
                         ),
-                      _BottomTripPanel(
-                        state: state,
-                        isCollapsed: _isBottomPanelCollapsed,
-                        onSetCollapsed: (collapsed) {
-                          if (_isBottomPanelCollapsed == collapsed) return;
-                          setState(() => _isBottomPanelCollapsed = collapsed);
-                        },
-                        onArrive: (item) =>
-                            _confirmManualArrival(context, item),
-                        onSkip: (item) => _confirmSkip(context, item),
-                        onDepart: () => cubit.depart(),
-                        onOpenStopsSheet: () => _StopsTimelineSheet.show(
-                          context,
-                          cubit: cubit,
-                          onNavigateTo: (item) =>
-                              cubit.selectTarget(item.itemId),
-                          onSkip: (item) => _confirmSkip(context, item),
-                          onFinish: () => _confirmFinish(context, cubit.state),
-                        ),
-                        onFinish: () => _confirmFinish(context, state),
                       ),
                     ],
                   ),
-                ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _TopHeaderBar(
-                        title: state.itineraryTitle,
-                        version: state.itineraryVersion,
-                        reachedCount: state.reachedWaypointsCount,
-                        totalCount: state.totalWaypointsCount,
-                        isOnline: state.isOnline,
-                        alertCount: state.alerts.length,
-                        isDemoMode: state.isDemoMode,
-                        onBack: () => Navigator.of(context).maybePop(),
-                        onOpenAlerts: () => _openAlertsSheet(context, cubit),
-                        onOpenDemoControls: () =>
-                            _showDemoControls(context, cubit),
-                      ),
-                      if (!_useMapbox)
-                        const Padding(
-                          padding: EdgeInsets.only(top: AppSpacing.xxs),
-                          child: NavigationMapPreviewNotice(),
-                        ),
-                      _LocationNotice(status: state.status, cubit: cubit),
-                      if (!state.isDemoMode)
-                        if ((widget.offlineSyncCubit ??
-                                locateOptional<OfflineSyncCubit>())
-                            case final offlineSync?)
-                          OfflineSyncBanner(
-                            cubit: offlineSync,
-                            onOpenDetails: () =>
-                                context.push(AppRoutes.offlineSync),
-                          ),
-                      if (!state.isExploring) const _ManeuverBannerSelector(),
-                      if (state.activeWeatherAdvisory != null)
-                        WeatherAdvisoryBanner(
-                          advisory: state.activeWeatherAdvisory!,
-                          onDismiss: cubit.dismissWeatherAdvisory,
-                        ),
-                      if (state.activeBannerAlert != null)
-                        TripAlertBanner(
-                          alert: state.activeBannerAlert!,
-                          onDismiss: () => cubit.dismissBannerAlert(
-                            state.activeBannerAlert!.id,
-                          ),
-                          onOpen: () async {
-                            final alert = state.activeBannerAlert!;
-                            await cubit.acknowledgeAlert(alert);
-                            if (!context.mounted) return;
-                            await _openAlertsSheet(context, cubit);
-                          },
-                          onReviewReroute:
-                              state.activeBannerAlert!.rerouteProposalAvailable
-                              ? () => unawaited(
-                                  cubit.openRerouteProposal(
-                                    state.activeBannerAlert!,
-                                  ),
-                                )
-                              : null,
-                          onConfirmArrival:
-                              state.activeBannerAlert!.type ==
-                                      TripAlertType.delay &&
-                                  !state.activeBannerAlert!.isOverstay
-                              ? () => unawaited(
-                                  _confirmAlertArrival(
-                                    context,
-                                    state.activeBannerAlert!,
-                                  ),
-                                )
-                              : null,
-                          onDepartStop:
-                              state.activeBannerAlert!.isOverstay &&
-                                  state.session?.isExploring == true
-                              ? (state.hasPendingItems
-                                    ? () => unawaited(cubit.depart())
-                                    : () => _confirmFinish(context, state))
-                              : null,
-                          onSkipAffectedStop:
-                              state.items.any(
-                                (item) =>
-                                    item.itemId ==
-                                        state
-                                            .activeBannerAlert!
-                                            .affectedItemId &&
-                                    item.status == NavigationItemStatus.pending,
-                              )
-                              ? () => unawaited(
-                                  _confirmAlertSkip(
-                                    context,
-                                    state.activeBannerAlert!,
-                                  ),
-                                )
-                              : null,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+                );
+              },
             ),
           ),
         );

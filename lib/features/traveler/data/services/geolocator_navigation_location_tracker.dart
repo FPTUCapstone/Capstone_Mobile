@@ -43,7 +43,7 @@ final class GeolocatorNavigationLocationTracker
       ? AndroidSettings(
           accuracy: LocationAccuracy.high,
           distanceFilter: 5,
-          intervalDuration: const Duration(seconds: 2),
+          intervalDuration: const Duration(seconds: 1),
           forceLocationManager: true,
           foregroundNotificationConfig: const ForegroundNotificationConfig(
             notificationTitle: 'TripMate đang dẫn đường',

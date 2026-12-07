@@ -14,7 +14,7 @@ void main() {
     expect(android.accuracy, LocationAccuracy.high);
     expect(android.distanceFilter, 5);
     expect(android.forceLocationManager, isTrue);
-    expect(android.intervalDuration, const Duration(seconds: 2));
+    expect(android.intervalDuration, const Duration(seconds: 1));
     final notification = android.foregroundNotificationConfig;
     expect(notification, isNotNull);
     expect(notification!.notificationTitle, 'TripMate đang dẫn đường');

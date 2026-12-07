@@ -740,7 +740,7 @@ void main() {
     });
 
     test(
-      'three far fixes mark off-route and request a new route after the cooldown',
+      'two far fixes mark off-route and request a new route right away',
       () async {
         final directions = FakeDirections();
         final alerts = FakeAlertRepository()..networkFailuresRemaining = 1;
@@ -752,6 +752,7 @@ void main() {
         final target = cubit.state.targetItem!;
         cubit.updatePosition(at(target, offset: -0.009));
         await pumpEventQueue();
+        now = now.add(ActiveTripCubit.offRouteRequestCooldown);
 
         final far = NavigationPosition(
           coordinate: NavigationCoordinate(
@@ -761,24 +762,66 @@ void main() {
           timestamp: now,
           accuracyMeters: 5,
         );
-        for (var i = 0; i < 3; i++) {
-          cubit.updatePosition(far);
-        }
-        await pumpEventQueue();
-        expect(
-          cubit.state.status,
-          ActiveTripStatus.navigationOffRouteDeviation,
-        );
+        cubit.updatePosition(far);
         expect(directions.requests, 1);
-        expect(alerts.deviations, [target.itemId, target.itemId]);
-        expect(alerts.deviationEventIds.toSet(), hasLength(1));
-
-        now = now.add(ActiveTripCubit.routeRequestCooldown);
         cubit.updatePosition(far);
         await pumpEventQueue();
 
+        // No cooldown wait: the new route is requested on the second fix.
         expect(directions.requests, 2);
         expect(cubit.state.status, ActiveTripStatus.navigationActive);
+        expect(alerts.deviations, [target.itemId, target.itemId]);
+        expect(alerts.deviationEventIds.toSet(), hasLength(1));
+        await cubit.close();
+      },
+    );
+
+    test('a failing off-route request is not retried on every fix', () async {
+      final directions = FakeDirections();
+      final cubit = createCubit(directions: directions);
+      await cubit.start();
+      final target = cubit.state.targetItem!;
+      cubit.updatePosition(at(target, offset: -0.009));
+      await pumpEventQueue();
+      now = now.add(ActiveTripCubit.offRouteRequestCooldown);
+      directions.failing = true;
+
+      final far = NavigationPosition(
+        coordinate: NavigationCoordinate(
+          latitude: target.latitude - 0.005,
+          longitude: target.longitude + 0.01,
+        ),
+        timestamp: now,
+        accuracyMeters: 5,
+      );
+      for (var i = 0; i < 6; i++) {
+        cubit.updatePosition(far);
+        await pumpEventQueue();
+      }
+      expect(directions.requests, 2);
+
+      now = now.add(ActiveTripCubit.offRouteRequestCooldown);
+      cubit.updatePosition(far);
+      await pumpEventQueue();
+      expect(directions.requests, 3);
+      await cubit.close();
+    });
+
+    test(
+      'exposes the latest NavigationPosition in state on GPS fixes',
+      () async {
+        final directions = FakeDirections();
+        final cubit = createCubit(directions: directions);
+        await cubit.start();
+        final target = cubit.state.targetItem!;
+        final firstFix = at(target, offset: -0.009);
+        cubit.updatePosition(firstFix);
+        await pumpEventQueue();
+        expect(cubit.state.currentPosition, firstFix);
+
+        final secondFix = at(target, offset: -0.003);
+        cubit.updatePosition(secondFix);
+        expect(cubit.state.currentPosition, secondFix);
         await cubit.close();
       },
     );
