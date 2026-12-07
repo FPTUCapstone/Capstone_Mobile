@@ -111,7 +111,7 @@ final class EvaluateTourItineraryWarningsUseCase {
   const EvaluateTourItineraryWarningsUseCase(this._repository);
   final OperatorTourRepository _repository;
 
-  Future<List<TourWarning>> call(
+  Future<TourItineraryEvaluation> call(
     TourItineraryWarningsEvaluationRequest request,
   ) => _repository.evaluateItineraryWarnings(request);
 }

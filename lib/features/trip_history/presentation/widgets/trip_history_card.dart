@@ -18,6 +18,7 @@ class TripHistoryCard extends StatelessWidget {
     required this.onViewRefund,
     required this.onViewDetails,
     this.onPayBalance,
+    this.onCancelBooking,
     this.onViewEmergencyNotice,
     this.hasEmergencyNotice = false,
     super.key,
@@ -30,6 +31,7 @@ class TripHistoryCard extends StatelessWidget {
   final ValueChanged<TripRecord> onViewRefund;
   final ValueChanged<TripRecord> onViewDetails;
   final ValueChanged<BookingTripRecord>? onPayBalance;
+  final ValueChanged<BookingTripRecord>? onCancelBooking;
 
   /// UC-70. Null where notices cannot be read, such as demo records.
   final ValueChanged<BookingTripRecord>? onViewEmergencyNotice;
@@ -209,6 +211,7 @@ class TripHistoryCard extends StatelessWidget {
               onViewRefund: onViewRefund,
               onViewDetails: onViewDetails,
               onPayBalance: onPayBalance,
+              onCancelBooking: onCancelBooking,
               onViewEmergencyNotice: hasEmergencyNotice
                   ? onViewEmergencyNotice
                   : null,
@@ -320,6 +323,7 @@ class _Actions extends StatelessWidget {
     required this.onViewRefund,
     required this.onViewDetails,
     required this.onPayBalance,
+    required this.onCancelBooking,
     required this.onViewEmergencyNotice,
   });
 
@@ -330,6 +334,7 @@ class _Actions extends StatelessWidget {
   final ValueChanged<TripRecord> onViewRefund;
   final ValueChanged<TripRecord> onViewDetails;
   final ValueChanged<BookingTripRecord>? onPayBalance;
+  final ValueChanged<BookingTripRecord>? onCancelBooking;
   final ValueChanged<BookingTripRecord>? onViewEmergencyNotice;
 
   @override
@@ -423,6 +428,33 @@ class _Actions extends StatelessWidget {
             onPressed: () => onViewRefund(record),
             style: softStyle,
             child: const Text(TripHistoryStringsEn.actionViewRefundStatus),
+          ),
+        if (record is BookingTripRecord &&
+            record.tab == TripStatus.upcoming &&
+            onCancelBooking != null &&
+            record.status != 'Cancelled' &&
+            record.status != 'Completed' &&
+            record.status != 'Interrupted')
+          OutlinedButton.icon(
+            key: const Key('trip-cancel-booking'),
+            onPressed: () => onCancelBooking!(record),
+            icon: Icon(Icons.cancel_outlined, size: 15, color: p.error),
+            label: const Text(TripHistoryStringsEn.actionCancelBooking),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: p.error,
+              backgroundColor: p.errorBg,
+              side: BorderSide(color: p.error.withValues(alpha: 0.35)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(11),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              visualDensity: VisualDensity.compact,
+              textStyle: const TextStyle(
+                fontFamily: AppTypography.uiFont,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         if (record is BookingTripRecord && openNotice != null)
           OutlinedButton.icon(

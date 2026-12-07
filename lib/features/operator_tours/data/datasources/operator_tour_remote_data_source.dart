@@ -44,7 +44,7 @@ abstract interface class OperatorTourRemoteDataSource {
   });
   Future<void> setPrimaryMedia(int tourId, int mediaId);
   Future<void> deleteMedia(int tourId, int mediaId);
-  Future<List<TourWarning>> evaluateItineraryWarnings(
+  Future<TourItineraryEvaluation> evaluateItineraryWarnings(
     TourItineraryWarningsEvaluationRequest request,
   );
 }
@@ -256,13 +256,13 @@ final class DioOperatorTourRemoteDataSource
   }
 
   @override
-  Future<List<TourWarning>> evaluateItineraryWarnings(
+  Future<TourItineraryEvaluation> evaluateItineraryWarnings(
     TourItineraryWarningsEvaluationRequest request,
   ) async {
     final response = await _dio.post<Object?>(
       '$_toursPath/itinerary-warnings',
       data: request.toJson(),
     );
-    return parseTourItineraryWarningsResponse(response.data);
+    return parseTourItineraryEvaluation(response.data);
   }
 }

@@ -294,6 +294,70 @@ final class TourWarning extends Equatable {
   ];
 }
 
+/// Resolved travel-time leg between two consecutive same-day itinerary stops.
+final class TourItineraryLeg extends Equatable {
+  const TourItineraryLeg({
+    required this.dayNo,
+    required this.fromSequenceNo,
+    required this.toSequenceNo,
+    required this.status,
+    this.fromPoiId,
+    this.toPoiId,
+    this.fromPoiName,
+    this.toPoiName,
+    this.transportMode,
+    this.travelMinutes,
+    this.availableMinutes,
+    this.idleMinutes,
+    this.durationSource,
+    this.reason,
+  });
+
+  final int dayNo;
+  final int fromSequenceNo;
+  final int toSequenceNo;
+  final int? fromPoiId;
+  final int? toPoiId;
+  final String? fromPoiName;
+  final String? toPoiName;
+  final TourTransportMode? transportMode;
+  final int? travelMinutes;
+  final int? availableMinutes;
+  final int? idleMinutes;
+  final String? durationSource;
+  final String status;
+  final String? reason;
+
+  @override
+  List<Object?> get props => [
+    dayNo,
+    fromSequenceNo,
+    toSequenceNo,
+    fromPoiId,
+    toPoiId,
+    fromPoiName,
+    toPoiName,
+    transportMode,
+    travelMinutes,
+    availableMinutes,
+    idleMinutes,
+    durationSource,
+    status,
+    reason,
+  ];
+}
+
+/// Combined response from `POST /api/v1/operator/tours/itinerary-warnings`.
+final class TourItineraryEvaluation extends Equatable {
+  const TourItineraryEvaluation({required this.warnings, this.legs = const []});
+
+  final List<TourWarning> warnings;
+  final List<TourItineraryLeg> legs;
+
+  @override
+  List<Object?> get props => [warnings, legs];
+}
+
 final class TourMediaItem extends Equatable {
   const TourMediaItem({
     required this.id,

@@ -346,10 +346,38 @@ TourReviewSubmission parseTourReviewSubmission(Object? payload, int tourId) {
   );
 }
 
-List<TourWarning> parseTourItineraryWarningsResponse(Object? payload) {
+TourItineraryEvaluation parseTourItineraryEvaluation(Object? payload) {
   final json = _object(payload, 'Warnings response');
-  return _parseTourWarnings(json['warnings']);
+  return TourItineraryEvaluation(
+    warnings: _parseTourWarnings(json['warnings']),
+    legs: _parseTourLegs(json['legs']),
+  );
 }
+
+List<TourWarning> parseTourItineraryWarningsResponse(Object? payload) =>
+    parseTourItineraryEvaluation(payload).warnings;
+
+List<TourItineraryLeg> _parseTourLegs(Object? rawLegs) =>
+    _objects(rawLegs ?? const [], 'Legs')
+        .map((item) {
+          return TourItineraryLeg(
+            dayNo: _int(item, 'dayNo'),
+            fromSequenceNo: _int(item, 'fromSequenceNo'),
+            toSequenceNo: _int(item, 'toSequenceNo'),
+            fromPoiId: _optInt(item, 'fromPoiId'),
+            toPoiId: _optInt(item, 'toPoiId'),
+            fromPoiName: _optString(item, 'fromPoiName'),
+            toPoiName: _optString(item, 'toPoiName'),
+            transportMode: TourTransportMode.tryParse(item['transportMode']),
+            travelMinutes: _optInt(item, 'travelMinutes'),
+            availableMinutes: _optInt(item, 'availableMinutes'),
+            idleMinutes: _optInt(item, 'idleMinutes'),
+            durationSource: _optString(item, 'durationSource'),
+            status: _optString(item, 'status') ?? 'Ok',
+            reason: _optString(item, 'reason'),
+          );
+        })
+        .toList(growable: false);
 
 List<TourWarning> _parseTourWarnings(Object? rawWarnings) =>
     _objects(rawWarnings ?? const [], 'Warnings')

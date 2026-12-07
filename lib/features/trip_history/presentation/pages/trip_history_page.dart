@@ -7,6 +7,7 @@ import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/app/theme/coastal_palette.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
+import 'package:trip_mate_mobile/features/booking_cancellation/presentation/widgets/booking_cancel_sheet.dart';
 import 'package:trip_mate_mobile/features/traveler_emergency/presentation/cubit/traveler_emergency_notices_cubit.dart';
 import 'package:trip_mate_mobile/features/trip_history/domain/entities/trip_enums.dart';
 import 'package:trip_mate_mobile/features/trip_history/domain/entities/trip_record.dart';
@@ -123,6 +124,20 @@ class _TripHistoryPageState extends State<TripHistoryPage>
       AppRoutes.canonicalTripReview(reviewable.wireKind, reviewable.id),
     );
     if (result == true && mounted) {
+      await cubit.retry();
+    }
+  }
+
+  Future<void> _cancelBooking(
+    BuildContext context,
+    BookingTripRecord record,
+  ) async {
+    final cubit = context.read<TripRecordsCubit>();
+    final cancelled = await BookingCancelSheet.show(
+      context,
+      bookingId: record.id,
+    );
+    if (cancelled == true && mounted) {
       await cubit.retry();
     }
   }
@@ -382,6 +397,9 @@ class _TripHistoryPageState extends State<TripHistoryPage>
                           currency: 'VND',
                         ),
                       ),
+                onCancelBooking: widget.isDemoMode
+                    ? null
+                    : (r) => _cancelBooking(context, r),
                 hasEmergencyNotice: hasNotice,
                 onViewEmergencyNotice: widget.isDemoMode
                     ? null

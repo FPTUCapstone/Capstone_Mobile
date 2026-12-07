@@ -3,6 +3,11 @@ import 'package:trip_mate_mobile/features/notifications/domain/entities/in_app_n
 
 String? travelerNotificationDestination(InAppNotification item) {
   final id = item.relatedEntityId;
+  if (item.type == 'EmergencyDepartureCancelled' ||
+      item.type == 'EmergencyDepartureStopped' ||
+      item.type == 'BookingCancelledByOperator') {
+    return AppRoutes.tripHistory;
+  }
   return switch (item.relatedEntityType) {
     'Booking' => AppRoutes.tripHistory,
     'ServiceBooking' => AppRoutes.commercialBookingRequests,
@@ -12,12 +17,18 @@ String? travelerNotificationDestination(InAppNotification item) {
 }
 
 String? operatorNotificationDestination(InAppNotification item) {
-  final tourId = item.relatedEntityId;
+  final id = item.relatedEntityId;
   if (item.type == 'TourApproved' &&
       item.relatedEntityType == 'Tour' &&
-      tourId != null &&
-      tourId > 0) {
-    return AppRoutes.editTourPackagePath(tourId);
+      id != null &&
+      id > 0) {
+    return AppRoutes.editTourPackagePath(id);
+  }
+  if ((item.type == 'BookingCancelledByTraveler' ||
+          item.relatedEntityType == 'Booking') &&
+      id != null &&
+      id > 0) {
+    return AppRoutes.operatorBookingPath('$id');
   }
   return null;
 }

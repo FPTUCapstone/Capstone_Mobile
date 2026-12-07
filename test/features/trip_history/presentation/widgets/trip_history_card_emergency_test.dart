@@ -32,6 +32,7 @@ void main() {
     WidgetTester tester,
     TripRecord record, {
     ValueChanged<BookingTripRecord>? onViewEmergencyNotice,
+    ValueChanged<BookingTripRecord>? onCancelBooking,
     bool hasEmergencyNotice = true,
   }) => tester.pumpWidget(
     MaterialApp(
@@ -44,6 +45,7 @@ void main() {
             onViewReview: (_) {},
             onViewRefund: (_) {},
             onViewDetails: (_) {},
+            onCancelBooking: onCancelBooking,
             onViewEmergencyNotice: onViewEmergencyNotice,
             hasEmergencyNotice: hasEmergencyNotice,
           ),
@@ -96,5 +98,54 @@ void main() {
     await pump(tester, booking('Cancelled', TripStatus.cancelled));
 
     expect(find.byKey(const Key('trip-emergency-notice')), findsNothing);
+  });
+
+  group('direct booking cancellation', () {
+    for (final status in ['Confirmed', 'DepositPaid']) {
+      testWidgets('renders Hủy đặt tour button on upcoming $status booking', (
+        tester,
+      ) async {
+        BookingTripRecord? cancelledRecord;
+        await pump(
+          tester,
+          booking(status, TripStatus.upcoming),
+          onCancelBooking: (record) => cancelledRecord = record,
+          hasEmergencyNotice: false,
+        );
+
+        final button = find.byKey(const Key('trip-cancel-booking'));
+        expect(button, findsOneWidget);
+        await tester.tap(button);
+        expect(cancelledRecord?.id, 42);
+      });
+    }
+
+    testWidgets(
+      'hides Hủy đặt tour button on cancelled/completed bookings and when demo',
+      (tester) async {
+        await pump(
+          tester,
+          booking('Cancelled', TripStatus.cancelled),
+          onCancelBooking: (_) {},
+          hasEmergencyNotice: false,
+        );
+        expect(find.byKey(const Key('trip-cancel-booking')), findsNothing);
+
+        await pump(
+          tester,
+          booking('Completed', TripStatus.completed),
+          onCancelBooking: (_) {},
+          hasEmergencyNotice: false,
+        );
+        expect(find.byKey(const Key('trip-cancel-booking')), findsNothing);
+
+        await pump(
+          tester,
+          booking('Confirmed', TripStatus.upcoming),
+          hasEmergencyNotice: false,
+        );
+        expect(find.byKey(const Key('trip-cancel-booking')), findsNothing);
+      },
+    );
   });
 }
