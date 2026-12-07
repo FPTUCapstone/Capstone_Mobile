@@ -134,3 +134,42 @@ String publicSearchPriceBound(
   bool useEnglish, {
   required bool minimum,
 }) => minimum ? 'Từ $price' : 'Đến $price';
+
+const Map<String, String> _tourCategoryViByCode = {
+  'BEACH_ISLAND': 'Biển & Đảo',
+  'CITY_HIGHLIGHTS': 'Điểm nhấn thành phố',
+  'CULTURE_HERITAGE': 'Văn hóa & Di sản',
+  'FAMILY_FUN': 'Gia đình & Giải trí',
+  'FOOD_CULINARY': 'Ẩm thực',
+  'NATURE_ADVENTURE': 'Thiên nhiên & Khám phá',
+};
+
+const Map<String, String> _tourCategoryViByName = {
+  'beach & island': 'Biển & Đảo',
+  'city highlights': 'Điểm nhấn thành phố',
+  'culture & heritage': 'Văn hóa & Di sản',
+  'family fun': 'Gia đình & Giải trí',
+  'food & culinary': 'Ẩm thực',
+  'nature & adventure': 'Thiên nhiên & Khám phá',
+};
+
+String tourCategoryDisplayName({
+  String? code,
+  String? name,
+  bool useEnglish = false,
+}) {
+  final trimmedCode = code?.trim() ?? '';
+  final trimmedName = name?.trim() ?? '';
+  if (useEnglish) {
+    return trimmedName.isNotEmpty ? trimmedName : trimmedCode;
+  }
+  if (trimmedCode.isNotEmpty) {
+    final byCode = _tourCategoryViByCode[trimmedCode.toUpperCase()];
+    if (byCode != null) return byCode;
+  }
+  if (trimmedName.isNotEmpty) {
+    final byName = _tourCategoryViByName[trimmedName.toLowerCase()];
+    if (byName != null) return byName;
+  }
+  return trimmedName.isNotEmpty ? trimmedName : trimmedCode;
+}

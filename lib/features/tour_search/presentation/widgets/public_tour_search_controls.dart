@@ -291,7 +291,13 @@ class _PublicTourSearchFilterSheetState
                 for (final category in state.categories)
                   DropdownMenuItem(
                     value: category.code,
-                    child: Text(category.name),
+                    child: Text(
+                      tourCategoryDisplayName(
+                        code: category.code,
+                        name: category.name,
+                        useEnglish: widget.useEnglish,
+                      ),
+                    ),
                   ),
               ],
               onChanged: (value) =>
