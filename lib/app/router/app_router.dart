@@ -31,6 +31,8 @@ import 'package:trip_mate_mobile/features/auth/presentation/services/operator_do
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_participant.dart';
 import 'package:trip_mate_mobile/features/booking/presentation/cubit/book_tour_cubit.dart';
 import 'package:trip_mate_mobile/features/booking/presentation/pages/book_tour_page.dart';
+import 'package:trip_mate_mobile/features/booking_invoice/presentation/cubit/booking_invoice_cubit.dart';
+import 'package:trip_mate_mobile/features/booking_invoice/presentation/pages/booking_invoice_page.dart';
 import 'package:trip_mate_mobile/features/booking_refund/presentation/cubit/booking_refund_progress_cubit.dart';
 import 'package:trip_mate_mobile/features/booking_refund/presentation/pages/booking_refund_progress_page.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
@@ -863,6 +865,22 @@ GoRouter createAppRouter(
           state.pathParameters['bookingId'],
           ETicketKey.booking,
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.bookingInvoicePattern,
+        name: AppRouteNames.bookingInvoice,
+        builder: (_, state) {
+          final bookingId = _positiveId(state.pathParameters['bookingId']);
+          if (bookingId == null) {
+            return const Scaffold(
+              body: Center(child: Text('Mã đơn đặt tour không hợp lệ.')),
+            );
+          }
+          return BlocProvider(
+            create: (_) => serviceLocator<BookingInvoiceCubit>(),
+            child: BookingInvoicePage(bookingId: bookingId),
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.travelerEmergencyPattern,

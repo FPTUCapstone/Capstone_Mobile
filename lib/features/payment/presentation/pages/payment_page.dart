@@ -277,6 +277,7 @@ final class _PaymentPageState extends State<PaymentPage>
               !hasPendingBalanceLink) {
             return _DepositPaidView(
               status: status,
+              bookingId: int.tryParse(widget.bookingId),
               currency: link?.currency ?? widget.initialCurrency ?? 'VND',
               onPayBalance: status.canPayBalance
                   ? () => context.read<PaymentCubit>().startPayment(
@@ -687,85 +688,108 @@ final class _PaidSuccessView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tmColors;
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            height: 80,
-            width: 80,
-            decoration: BoxDecoration(
-              color: c.successContainer,
-              shape: BoxShape.circle,
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              height: 80,
+              width: 80,
+              decoration: BoxDecoration(
+                color: c.successContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.check_circle_rounded,
+                color: c.success,
+                size: 48,
+              ),
             ),
-            child: Icon(Icons.check_circle_rounded, color: c.success, size: 48),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Thanh Toán Thành Công!',
-            style: TextStyle(
-              fontFamily: AppTypography.displayFont,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: c.textPrimary,
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'Thanh Toán Thành Công!',
+              style: TextStyle(
+                fontFamily: AppTypography.displayFont,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: c.textPrimary,
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Đơn đặt tour ${status.bookingCode} đã hoàn tất thanh toán.',
-            style: TextStyle(fontSize: 13.5, color: c.textSecondary),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          if (bookingId case final id? when id > 0) ...[
-            FilledButton.icon(
-              onPressed: () => context.go(AppRoutes.bookingETicket(id)),
-              style: FilledButton.styleFrom(
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Đơn đặt tour ${status.bookingCode} đã hoàn tất thanh toán.',
+              style: TextStyle(fontSize: 13.5, color: c.textSecondary),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            if (bookingId case final id? when id > 0) ...[
+              FilledButton.icon(
+                onPressed: () => context.go(AppRoutes.bookingETicket(id)),
+                style: FilledButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(TripMateRadius.sm),
+                  ),
+                  minimumSize: const Size.fromHeight(50),
+                ),
+                icon: const Icon(Icons.qr_code_2, size: 18),
+                label: const Text(
+                  'Xem vé điện tử',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              OutlinedButton.icon(
+                onPressed: () => context.push(AppRoutes.bookingInvoice(id)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: c.brandTeal,
+                  side: BorderSide(color: c.brandTeal.withValues(alpha: 0.45)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(TripMateRadius.sm),
+                  ),
+                  minimumSize: const Size.fromHeight(50),
+                ),
+                icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                label: const Text(
+                  'Xem hoá đơn thanh toán',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            OutlinedButton.icon(
+              onPressed: () => context.go(AppRoutes.tripHistoryPath()),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: c.brandTeal,
+                side: BorderSide(color: c.borderStrong),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(TripMateRadius.sm),
                 ),
                 minimumSize: const Size.fromHeight(50),
               ),
-              icon: const Icon(Icons.qr_code_2, size: 18),
+              icon: const Icon(Icons.card_travel, size: 18),
               label: const Text(
-                'Xem vé điện tử',
+                'Quản lý chuyến đi',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
+            OutlinedButton(
+              onPressed: () => context.go(AppRoutes.home),
+              style: OutlinedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(TripMateRadius.sm),
+                ),
+                minimumSize: const Size.fromHeight(50),
+              ),
+              child: const Text(
+                'Về Trang Chủ',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
           ],
-          OutlinedButton.icon(
-            onPressed: () => context.go(AppRoutes.tripHistoryPath()),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: c.brandTeal,
-              side: BorderSide(color: c.borderStrong),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(TripMateRadius.sm),
-              ),
-              minimumSize: const Size.fromHeight(50),
-            ),
-            icon: const Icon(Icons.card_travel, size: 18),
-            label: const Text(
-              'Quản lý chuyến đi',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          OutlinedButton(
-            onPressed: () => context.go(AppRoutes.home),
-            style: OutlinedButton.styleFrom(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(TripMateRadius.sm),
-              ),
-              minimumSize: const Size.fromHeight(50),
-            ),
-            child: const Text(
-              'Về Trang Chủ',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -775,10 +799,12 @@ final class _DepositPaidView extends StatelessWidget {
   const _DepositPaidView({
     required this.status,
     required this.currency,
+    this.bookingId,
     this.onPayBalance,
   });
 
   final BookingPaymentStatus status;
+  final int? bookingId;
   final String currency;
   final VoidCallback? onPayBalance;
 
@@ -868,6 +894,25 @@ final class _DepositPaidView extends StatelessWidget {
               icon: const Icon(Icons.payment_rounded, size: 18),
               label: const Text(
                 'Thanh toán số dư ngay',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          if (bookingId case final id? when id > 0) ...[
+            OutlinedButton.icon(
+              onPressed: () => context.push(AppRoutes.bookingInvoice(id)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: c.brandTeal,
+                side: BorderSide(color: c.brandTeal.withValues(alpha: 0.45)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(TripMateRadius.sm),
+                ),
+                minimumSize: const Size.fromHeight(50),
+              ),
+              icon: const Icon(Icons.receipt_long_outlined, size: 18),
+              label: const Text(
+                'Xem hoá đơn đặt cọc',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),

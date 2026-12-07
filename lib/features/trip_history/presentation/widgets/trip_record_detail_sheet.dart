@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/coastal_palette.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/widgets/post_trip_complaint_entry_action.dart';
@@ -241,6 +243,11 @@ class _BookingContent extends StatelessWidget {
     ];
     final cancellation = detail.cancellation;
     final refund = detail.refund;
+    final hasInvoice = switch (detail.record.paymentStatus) {
+      'Paid' || 'PartiallyRefunded' || 'Refunded' => true,
+      'DepositPaid' || 'DepositForfeited' => detail.record.status != 'Expired',
+      _ => false,
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -315,6 +322,25 @@ class _BookingContent extends StatelessWidget {
                 refund.channel ?? TripHistoryStringsEn.channelUnavailable,
               ),
             ],
+          ),
+        if (hasInvoice)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  final bookingId = detail.record.reviewableRecord.id;
+                  final router = GoRouter.maybeOf(context);
+                  if (router != null) {
+                    Navigator.of(context).pop();
+                    router.push(AppRoutes.bookingInvoice(bookingId));
+                  }
+                },
+                icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                label: const Text('Xem hoá đơn thanh toán'),
+              ),
+            ),
           ),
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
