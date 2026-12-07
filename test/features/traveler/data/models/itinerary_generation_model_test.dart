@@ -122,4 +122,55 @@ void main() {
       expect(result.items.single.friendlyExplanation, isNull);
     });
   });
+
+  test('parses optional initialLeg and returnLeg on GeneratedItinerary', () {
+    final withLegs = ItineraryGenerationModel.fromJson({
+      'schedulingRequestId': 24,
+      'itineraryId': 91,
+      'title': 'Generated itinerary',
+      'status': 'Draft',
+      'totalEstimatedCost': 0,
+      'totalDurationMinutes': 60,
+      'items': const [],
+      'initialLeg': {
+        'durationMinutes': 11,
+        'distanceMeters': 4500,
+        'transportMode': 'Motorbike',
+      },
+      'returnLeg': {
+        'durationMinutes': 12,
+        'distanceMeters': null,
+        'transportMode': 'Motorbike',
+      },
+    }).toEntity();
+
+    expect(
+      withLegs.initialLeg,
+      const ItineraryBoundaryLeg(
+        durationMinutes: 11,
+        distanceMeters: 4500,
+        transportMode: TransportMode.motorbike,
+      ),
+    );
+    expect(
+      withLegs.returnLeg,
+      const ItineraryBoundaryLeg(
+        durationMinutes: 12,
+        distanceMeters: null,
+        transportMode: TransportMode.motorbike,
+      ),
+    );
+
+    final withoutLegs = ItineraryGenerationModel.fromJson({
+      'schedulingRequestId': 24,
+      'itineraryId': 91,
+      'title': 'Generated itinerary',
+      'status': 'Draft',
+      'totalEstimatedCost': 0,
+      'totalDurationMinutes': 60,
+      'items': const [],
+    }).toEntity();
+    expect(withoutLegs.initialLeg, isNull);
+    expect(withoutLegs.returnLeg, isNull);
+  });
 }

@@ -151,6 +151,276 @@ void main() {
     expect(find.byKey(const Key('schedule_fallback_notice')), findsNothing);
   });
 
+  group('boundary anchors and legs (ADR-0007)', () {
+    Future<void> pumpDetail(WidgetTester tester, ItineraryDetail detail) async {
+      // Tall viewport: the boundary anchors sit below the summary cards.
+      tester.view.physicalSize = const Size(800, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final cubit = ItineraryDetailCubit(repository: _Repository(detail));
+      addTearDown(cubit.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider.value(
+            value: cubit,
+            child: const ItineraryDetailPage(itineraryId: 10),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    ItineraryDetail makeBoundaryDetail({
+      ItineraryLocation? startLocation,
+      ItineraryLocation? endLocation,
+      ItineraryBoundaryLeg? initialLeg,
+      ItineraryBoundaryLeg? returnLeg,
+      TransportMode? tripMode = TransportMode.motorbike,
+    }) => ItineraryDetail(
+      itineraryId: 10,
+      schedulingRequestId: 20,
+      title: 'Da Nang Boundary Trip',
+      version: 1,
+      status: 'Draft',
+      validFrom: DateTime.utc(2026, 10, 20, 1, 0), // 08:00 ICT
+      validTo: DateTime.utc(2026, 10, 20, 8, 36), // 15:36 ICT
+      canManage: true,
+      totalEstimatedCost: 50_000,
+      totalDurationMinutes: 456,
+      transportMode: tripMode,
+      startLocation: startLocation,
+      endLocation: endLocation,
+      initialLeg: initialLeg,
+      returnLeg: returnLeg,
+      items: [
+        ItineraryDetailItem(
+          itemId: 1,
+          sequenceNo: 1,
+          poiId: 101,
+          poiName: 'Công Viên Mỹ Khê',
+          category: 'Park',
+          itemKind: ItineraryItemKind.visit,
+          plannedArrival: DateTime.utc(2026, 10, 20, 1, 21),
+          plannedDeparture: DateTime.utc(2026, 10, 20, 2, 21),
+          travelDurationFromPreviousMinutes: null,
+          stayDurationMinutes: 60,
+          estimatedCost: 0,
+          isMandatory: false,
+          recommendationReason: 'Gần biển',
+          isUnavailable: false,
+        ),
+        ItineraryDetailItem(
+          itemId: 2,
+          sequenceNo: 2,
+          poiId: 102,
+          poiName: 'Cầu Rồng Đà Nẵng',
+          category: 'Landmark',
+          itemKind: ItineraryItemKind.visit,
+          plannedArrival: DateTime.utc(2026, 10, 20, 7, 0),
+          plannedDeparture: DateTime.utc(2026, 10, 20, 8, 9),
+          travelDurationFromPreviousMinutes: 10,
+          travelDistanceFromPreviousMeters: 3000,
+          transportModeFromPrevious: TransportMode.car,
+          stayDurationMinutes: 69,
+          estimatedCost: 0,
+          isMandatory: false,
+          recommendationReason: 'Biểu tượng',
+          isUnavailable: false,
+        ),
+      ],
+    );
+
+    testWidgets(
+      'renders Start/End anchors, read-only boundary pills, single buffer note, and keeps stop count unchanged',
+      (tester) async {
+        const start = ItineraryLocation(
+          latitude: 16.068,
+          longitude: 108.214,
+          name: 'Chợ Cồn',
+        );
+        await pumpDetail(
+          tester,
+          makeBoundaryDetail(
+            startLocation: start,
+            endLocation: start,
+            initialLeg: const ItineraryBoundaryLeg(
+              durationMinutes: 11,
+              distanceMeters: 4500,
+              transportMode: TransportMode.motorbike,
+            ),
+            returnLeg: const ItineraryBoundaryLeg(
+              durationMinutes: 12,
+              distanceMeters: 800,
+              transportMode: TransportMode.motorbike,
+            ),
+          ),
+        );
+
+        expect(
+          find.text('Lộ trình tham quan chi tiết (2 điểm dừng)'),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('motorbike_note')), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('boundary_start_anchor')),
+          200,
+        );
+        expect(find.text('Chợ Cồn'), findsOneWidget);
+        expect(find.text('08:00'), findsOneWidget);
+        expect(find.text('4,5 km · khoảng 11 phút · Xe máy'), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('boundary_end_anchor')),
+          200,
+        );
+        expect(find.text('Quay về Chợ Cồn'), findsOneWidget);
+        expect(find.text('15:36'), findsOneWidget);
+        expect(find.text('800 m · khoảng 12 phút · Xe máy'), findsOneWidget);
+        // Single buffer note below End anchor
+        expect(find.text('đã tính thêm thời gian dự phòng'), findsOneWidget);
+        // No walk hint on short boundary leg
+        expect(find.textContaining('có thể đi bộ'), findsNothing);
+        // Only the inter-stop leg has [Đổi] (never boundary legs)
+        expect(find.text('Đổi'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'hides boundary leg pills when durationMinutes == 0 while keeping anchors visible',
+      (tester) async {
+        const start = ItineraryLocation(
+          latitude: 16.068,
+          longitude: 108.214,
+          name: 'Chợ Cồn',
+        );
+        const end = ItineraryLocation(
+          latitude: 16.07,
+          longitude: 108.25,
+          name: 'Bãi biển Mỹ Khê',
+        );
+        await pumpDetail(
+          tester,
+          makeBoundaryDetail(
+            startLocation: start,
+            endLocation: end,
+            initialLeg: const ItineraryBoundaryLeg(
+              durationMinutes: 0,
+              distanceMeters: 0,
+              transportMode: TransportMode.car,
+            ),
+            returnLeg: const ItineraryBoundaryLeg(
+              durationMinutes: 0,
+              distanceMeters: 0,
+              transportMode: TransportMode.car,
+            ),
+            tripMode: TransportMode.car,
+          ),
+        );
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('boundary_start_anchor')),
+          200,
+        );
+        expect(find.text('Chợ Cồn'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('boundary_end_anchor')),
+          200,
+        );
+        expect(find.text('Bãi biển Mỹ Khê'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('boundary_end_anchor')),
+            matching: find.text('K'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('khoảng 0 phút'), findsNothing);
+        expect(find.text('đã tính thêm thời gian dự phòng'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'falls back to generic copy when the start has no name and the trip returns to it',
+      (tester) async {
+        const start = ItineraryLocation(latitude: 16.068, longitude: 108.214);
+        await pumpDetail(
+          tester,
+          makeBoundaryDetail(
+            startLocation: start,
+            endLocation: start,
+            initialLeg: const ItineraryBoundaryLeg(
+              durationMinutes: 11,
+              distanceMeters: 4500,
+              transportMode: TransportMode.motorbike,
+            ),
+            returnLeg: const ItineraryBoundaryLeg(
+              durationMinutes: 12,
+              distanceMeters: 800,
+              transportMode: TransportMode.motorbike,
+            ),
+          ),
+        );
+
+        expect(find.text('Điểm xuất phát'), findsOneWidget);
+        expect(find.text('Quay về điểm xuất phát'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'shows the single buffer note under the approach leg when there is no return leg',
+      (tester) async {
+        const start = ItineraryLocation(
+          latitude: 16.068,
+          longitude: 108.214,
+          name: 'Chợ Cồn',
+        );
+        await pumpDetail(
+          tester,
+          makeBoundaryDetail(
+            startLocation: start,
+            endLocation: start,
+            initialLeg: const ItineraryBoundaryLeg(
+              durationMinutes: 11,
+              distanceMeters: 4500,
+              transportMode: TransportMode.motorbike,
+            ),
+            returnLeg: null,
+          ),
+        );
+
+        expect(find.byKey(const Key('boundary_start_anchor')), findsOneWidget);
+        expect(find.byKey(const Key('boundary_end_anchor')), findsNothing);
+        expect(find.text('đã tính thêm thời gian dự phòng'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'hides boundary anchors and pills completely when boundary legs are null',
+      (tester) async {
+        const start = ItineraryLocation(
+          latitude: 16.068,
+          longitude: 108.214,
+          name: 'Chợ Cồn',
+        );
+        await pumpDetail(
+          tester,
+          makeBoundaryDetail(
+            startLocation: start,
+            endLocation: start,
+            initialLeg: null,
+            returnLeg: null,
+            tripMode: TransportMode.car,
+          ),
+        );
+
+        expect(find.byKey(const Key('boundary_start_anchor')), findsNothing);
+        expect(find.byKey(const Key('boundary_end_anchor')), findsNothing);
+        expect(find.text('đã tính thêm thời gian dự phòng'), findsNothing);
+      },
+    );
+  });
+
   testWidgets('owner cannot change a trip that is being navigated', (
     tester,
   ) async {

@@ -291,12 +291,27 @@ final class _DetailContent extends StatelessWidget {
       validFrom: detail.validFrom,
       fallback: 'Lịch trình của bạn',
     );
-    final usesMotorbike = detail.items.any(
-      (item) =>
-          item.travelDurationFromPreviousMinutes != null &&
-          (item.transportModeFromPrevious ?? detail.transportMode) ==
-              TransportMode.motorbike,
+    final usesMotorbike =
+        _isVisibleMotorbikeLeg(detail.initialLeg) ||
+        _isVisibleMotorbikeLeg(detail.returnLeg) ||
+        detail.items.any(
+          (item) =>
+              item.travelDurationFromPreviousMinutes != null &&
+              (item.transportModeFromPrevious ?? detail.transportMode) ==
+                  TransportMode.motorbike,
+        );
+    final rawStartName = detail.startLocation?.name?.trim();
+    final hasStartName = rawStartName != null && rawStartName.isNotEmpty;
+    final startLabel = hasStartName ? rawStartName : 'Điểm xuất phát';
+    final endsAtStart = isSameLocation(
+      detail.startLocation,
+      detail.endLocation,
     );
+    final rawEndName = detail.endLocation?.name?.trim();
+    final hasEndName = rawEndName != null && rawEndName.isNotEmpty;
+    final endLabel = endsAtStart
+        ? (hasStartName ? 'Quay về $rawStartName' : 'Quay về điểm xuất phát')
+        : (hasEndName ? rawEndName : 'Điểm kết thúc');
     final canAddFood = state.canEditNow && suggestionRepository != null;
     final lunchSlot = ItineraryStops.lunchSlotAfterItemId(detail);
     final hasStickyBar =
@@ -617,6 +632,32 @@ final class _DetailContent extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 10),
+                if (detail.initialLeg case final initialLeg?) ...[
+                  _BoundaryAnchorRow(
+                    key: const Key('boundary_start_anchor'),
+                    badge: 'B',
+                    badgeColor: ItineraryMap.colorOf(ItineraryMarkerKind.start),
+                    timeLabel: switch (detail.validFrom) {
+                      final from? => tripClock(from),
+                      null => null,
+                    },
+                    title: startLabel,
+                  ),
+                  if (initialLeg.durationMinutes > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: ItineraryLegRow(
+                        minutes: initialLeg.durationMinutes,
+                        meters: initialLeg.distanceMeters,
+                        mode: initialLeg.transportMode,
+                        destinationName: detail.items.isNotEmpty
+                            ? detail.items.first.poiName
+                            : null,
+                        showWalkHint: false,
+                      ),
+                    ),
+                  if (detail.returnLeg == null) const _BoundaryBufferNote(),
+                ],
                 ...detail.items.asMap().entries.expand((entry) {
                   final item = entry.value;
                   final travelMinutes = item.travelDurationFromPreviousMinutes;
@@ -683,7 +724,8 @@ final class _DetailContent extends StatelessWidget {
                         key: rowKeyOf(item.itemId),
                         item: item,
                         isHighlighted: item.itemId == highlightedItemId,
-                        showTimelineConnector: hasNext,
+                        showTimelineConnector:
+                            hasNext || detail.returnLeg != null,
                         onTap: visitIndex < 0 ? null : () => onSelectItem(item),
                         onOpenDetail: visitIndex < 0 || item.poiId == null
                             ? null
@@ -731,6 +773,34 @@ final class _DetailContent extends StatelessWidget {
                       ),
                   ];
                 }),
+                if (detail.returnLeg case final returnLeg?) ...[
+                  if (returnLeg.durationMinutes > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: ItineraryLegRow(
+                        minutes: returnLeg.durationMinutes,
+                        meters: returnLeg.distanceMeters,
+                        mode: returnLeg.transportMode,
+                        destinationName: endLabel,
+                        showWalkHint: false,
+                      ),
+                    ),
+                  _BoundaryAnchorRow(
+                    key: const Key('boundary_end_anchor'),
+                    badge: endsAtStart ? 'B' : 'K',
+                    badgeColor: ItineraryMap.colorOf(
+                      endsAtStart
+                          ? ItineraryMarkerKind.start
+                          : ItineraryMarkerKind.end,
+                    ),
+                    timeLabel: switch (detail.validTo) {
+                      final to? => tripClock(to),
+                      null => null,
+                    },
+                    title: endLabel,
+                  ),
+                  const _BoundaryBufferNote(top: 2),
+                ],
                 if (canAddFood && visits.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(left: 36),
@@ -1511,6 +1581,101 @@ final class _EditItemsSheetState extends State<_EditItemsSheet> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+bool _isVisibleMotorbikeLeg(ItineraryBoundaryLeg? leg) => switch (leg) {
+  ItineraryBoundaryLeg(
+    durationMinutes: > 0,
+    transportMode: TransportMode.motorbike,
+  ) =>
+    true,
+  _ => false,
+};
+
+final class _BoundaryAnchorRow extends StatelessWidget {
+  const _BoundaryAnchorRow({
+    required this.badge,
+    required this.badgeColor,
+    required this.title,
+    this.timeLabel,
+    super.key,
+  });
+
+  final String badge;
+  final Color badgeColor;
+  final String? timeLabel;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = CoastalPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: badgeColor,
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              badge,
+              style: TextStyle(
+                color: palette.onPrimary,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (timeLabel case final label?) ...[
+            Text(
+              label,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: palette.ink,
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: palette.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final class _BoundaryBufferNote extends StatelessWidget {
+  const _BoundaryBufferNote({this.top = 0});
+
+  final double top;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = CoastalPalette.of(context);
+    return Padding(
+      padding: EdgeInsets.only(left: 36, top: top, bottom: 8),
+      child: Text(
+        'đã tính thêm thời gian dự phòng',
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(fontSize: 11, color: palette.secondary),
       ),
     );
   }

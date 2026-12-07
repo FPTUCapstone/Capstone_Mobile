@@ -217,6 +217,7 @@ void main() {
       final request = repository.lastRequest!;
       expect(request.startLatitude, 16.07);
       expect(request.startLongitude, 108.22);
+      expect(request.startLocationName, 'Khách sạn Sông Hàn · 12 Bạch Đằng');
       expect(request.returnToStart, isTrue);
       expect(request.mandatoryPoiIds, [1]);
 

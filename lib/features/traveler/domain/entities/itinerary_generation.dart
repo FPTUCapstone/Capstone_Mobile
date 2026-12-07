@@ -50,6 +50,33 @@ enum RestPreference { auto, none, frequent }
 
 enum ItineraryItemKind { visit, rest }
 
+/// Maximum length accepted by backend for optional starting location name.
+const startLocationNameMaxLength = 200;
+
+/// Trims [value], collapses empty/whitespace to null, and caps at 200 chars.
+String? normalizeStartLocationName(String? value) {
+  final trimmed = value?.trim();
+  if (trimmed == null || trimmed.isEmpty) return null;
+  if (trimmed.length <= startLocationNameMaxLength) return trimmed;
+  return trimmed.substring(0, startLocationNameMaxLength);
+}
+
+/// Read-only boundary leg (Approach: Start -> Stop 1, Return: Last Stop -> End).
+final class ItineraryBoundaryLeg extends Equatable {
+  const ItineraryBoundaryLeg({
+    required this.durationMinutes,
+    required this.distanceMeters,
+    required this.transportMode,
+  });
+
+  final int durationMinutes;
+  final int? distanceMeters;
+  final TransportMode transportMode;
+
+  @override
+  List<Object?> get props => [durationMinutes, distanceMeters, transportMode];
+}
+
 final class GeneratedItinerary extends Equatable {
   const GeneratedItinerary({
     required this.schedulingRequestId,
@@ -60,6 +87,8 @@ final class GeneratedItinerary extends Equatable {
     required this.totalDurationMinutes,
     required this.items,
     this.explanationPending = false,
+    this.initialLeg,
+    this.returnLeg,
   });
 
   final int schedulingRequestId;
@@ -73,6 +102,12 @@ final class GeneratedItinerary extends Equatable {
   /// UC-10: true when the items carry template sentences and the AI sentences
   /// are written in the background.
   final bool explanationPending;
+
+  /// Approach leg (Start -> Stop 1); null for legacy or non-generated itineraries.
+  final ItineraryBoundaryLeg? initialLeg;
+
+  /// Return leg (Last Stop -> End); null for legacy or non-generated itineraries.
+  final ItineraryBoundaryLeg? returnLeg;
 
   /// What the detail page needs to refresh the sentences later; null unless
   /// [explanationPending]. [createdAt] is when this response arrived.
@@ -98,6 +133,8 @@ final class GeneratedItinerary extends Equatable {
     totalDurationMinutes,
     items,
     explanationPending,
+    initialLeg,
+    returnLeg,
   ];
 }
 
@@ -167,6 +204,7 @@ final class ItineraryGenerationRequest extends Equatable {
     required this.restPreference,
     this.endPoiId,
     this.budgetVnd,
+    this.startLocationName,
   });
 
   final String startAt;
@@ -183,9 +221,13 @@ final class ItineraryGenerationRequest extends Equatable {
   final double? budgetVnd;
   final List<int> mandatoryPoiIds;
   final RestPreference restPreference;
+  final String? startLocationName;
 
   List<int> get normalizedMandatoryPoiIds =>
       List.unmodifiable([...mandatoryPoiIds]..sort());
+
+  String? get normalizedStartLocationName =>
+      normalizeStartLocationName(startLocationName);
 
   Map<String, dynamic> toJson() => {
     'startAt': startAt,
@@ -202,6 +244,7 @@ final class ItineraryGenerationRequest extends Equatable {
     'budgetVnd': budgetVnd,
     'mandatoryPoiIds': normalizedMandatoryPoiIds,
     'restPreference': _restPreferenceName(restPreference),
+    'startLocationName': normalizedStartLocationName,
   };
 
   @override
@@ -220,6 +263,7 @@ final class ItineraryGenerationRequest extends Equatable {
     budgetVnd,
     normalizedMandatoryPoiIds,
     restPreference,
+    normalizedStartLocationName,
   ];
 }
 

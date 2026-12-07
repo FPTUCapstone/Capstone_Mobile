@@ -54,6 +54,8 @@ final class ItineraryDetailModel {
     endLocation: _location(_json['endLocation']),
     budgetVnd: readDouble(_json['budgetVnd']),
     provenance: _provenance(_json['provenance']),
+    initialLeg: parseBoundaryLeg(_json['initialLeg']),
+    returnLeg: parseBoundaryLeg(_json['returnLeg']),
   );
 
   ItineraryDetailItem _item(Map<String, dynamic> json) {
@@ -127,10 +129,12 @@ final class ItineraryDetailModel {
     final longitude = readDouble(value['longitude']);
     if (latitude == null || longitude == null) return null;
     final address = value['address'];
+    final name = value['name'];
     return ItineraryLocation(
       latitude: latitude,
       longitude: longitude,
       address: address is String ? address : null,
+      name: name is String ? name : null,
     );
   }
 

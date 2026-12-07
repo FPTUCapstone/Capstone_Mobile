@@ -1,3 +1,4 @@
+import 'package:trip_mate_mobile/features/traveler/data/models/json_readers.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 
 final class ItineraryGenerationModel {
@@ -26,6 +27,8 @@ final class ItineraryGenerationModel {
     totalEstimatedCost: (_json['totalEstimatedCost'] as num).toDouble(),
     totalDurationMinutes: _json['totalDurationMinutes'] as int,
     explanationPending: _json['explanationPending'] == true,
+    initialLeg: parseBoundaryLeg(_json['initialLeg']),
+    returnLeg: parseBoundaryLeg(_json['returnLeg']),
     items: (_json['items'] as List)
         .map((item) => _itemFromJson(item as Map<String, dynamic>))
         .toList(growable: false),

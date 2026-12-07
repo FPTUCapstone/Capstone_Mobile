@@ -137,4 +137,51 @@ void main() {
     expect(data.markers, isEmpty);
     expect(data.legs, isEmpty);
   });
+
+  test(
+    'uses samePlace 1e-6 threshold and prefers location.name over address',
+    () {
+      const namedStart = ItineraryLocation(
+        latitude: 16.068,
+        longitude: 108.214,
+        address: 'Địa chỉ cũ',
+        name: 'Chợ Cồn',
+      );
+      const nearEnd = ItineraryLocation(
+        latitude: 16.068 + 5e-7,
+        longitude: 108.214 - 5e-7,
+        address: 'Địa chỉ cũ',
+        name: 'Chợ Cồn',
+      );
+      final roundTrip = ItineraryMapData.fromDetail(
+        withEnds(editablePlan(), start: namedStart, end: nearEnd),
+      );
+      expect(
+        roundTrip.markers.where((m) => m.kind == ItineraryMarkerKind.end),
+        isEmpty,
+      );
+      expect(roundTrip.markers.first.title, 'Chợ Cồn');
+      expect(
+        samePlace(
+          const NavigationCoordinate(latitude: 16.068, longitude: 108.214),
+          const NavigationCoordinate(
+            latitude: 16.068 + 5e-7,
+            longitude: 108.214 - 5e-7,
+          ),
+        ),
+        isTrue,
+      );
+
+      const distinctEnd = ItineraryLocation(
+        latitude: 16.07,
+        longitude: 108.25,
+        address: 'Phước Mỹ',
+        name: 'Bãi biển Mỹ Khê',
+      );
+      final oneWay = ItineraryMapData.fromDetail(
+        withEnds(editablePlan(), start: namedStart, end: distinctEnd),
+      );
+      expect(oneWay.markers.last.title, 'Bãi biển Mỹ Khê');
+    },
+  );
 }

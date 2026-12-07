@@ -34,5 +34,42 @@ void main() {
     expect(request.normalizedMandatoryPoiIds, [12, 28]);
     expect(request.toJson()['transportMode'], 'Motorbike');
     expect(request.toJson()['restPreference'], 'Auto');
+    expect(request.toJson()['startLocationName'], isNull);
+  });
+
+  test('normalizes startLocationName by trimming and capping at 200 chars', () {
+    final request = ItineraryGenerationRequest(
+      startAt: '2026-10-20T08:00:00+07:00',
+      timeZoneId: 'Asia/Ho_Chi_Minh',
+      startLatitude: 16.0544,
+      startLongitude: 108.2022,
+      explorationLatitude: 16.0471,
+      explorationLongitude: 108.2068,
+      returnToStart: true,
+      availableMinutes: 480,
+      transportMode: TransportMode.motorbike,
+      searchRadiusKm: 10,
+      mandatoryPoiIds: const [],
+      restPreference: RestPreference.auto,
+      startLocationName: '  ${'A' * 220}  ',
+    );
+    expect(request.toJson()['startLocationName'], 'A' * 200);
+
+    const blank = ItineraryGenerationRequest(
+      startAt: '2026-10-20T08:00:00+07:00',
+      timeZoneId: 'Asia/Ho_Chi_Minh',
+      startLatitude: 16.0544,
+      startLongitude: 108.2022,
+      explorationLatitude: 16.0471,
+      explorationLongitude: 108.2068,
+      returnToStart: true,
+      availableMinutes: 480,
+      transportMode: TransportMode.motorbike,
+      searchRadiusKm: 10,
+      mandatoryPoiIds: [],
+      restPreference: RestPreference.auto,
+      startLocationName: '   ',
+    );
+    expect(blank.toJson()['startLocationName'], isNull);
   });
 }
