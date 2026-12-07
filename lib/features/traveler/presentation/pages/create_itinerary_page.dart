@@ -23,6 +23,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_iti
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_itinerary_state.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/poi_search_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/poi_search_state.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/create_itinerary_draft_store.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_text.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/coastal_date_time_sheets.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/trip_map.dart';
@@ -80,11 +81,14 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
   final _budgetController = TextEditingController();
   String? _formError;
   bool _waitingForCurrentLocation = false;
+  final _draftStore = locateOptional<CreateItineraryDraftStore>();
 
   @override
   void initState() {
     super.initState();
     _startAt = planningWallClockNow().add(const Duration(minutes: 30));
+    _restoreDraft();
+    // A stay passed to this page wins over the drafted start point.
     final stay = widget.initialStay;
     final start = stay?.startPoint;
     if (stay != null && start != null) {
@@ -95,6 +99,75 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       final address = stay.address?.trim() ?? '';
       _startLabel = address.isEmpty ? stay.name : '${stay.name} · $address';
     }
+  }
+
+  /// Every edit goes through setState, so the draft is always current. Saving
+  /// on dispose would be too late: "Tùy chỉnh lại" opens a second planning page
+  /// while the first one is still on the stack.
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _draftStore?.draft = (
+      startLocation: _startLocation,
+      startLabel: _startLabel,
+      explorationPoi: _explorationPoi,
+      endPoi: _endPoi,
+      mandatoryPois: List.of(_mandatoryPois),
+      startAt: _startAt,
+      availableMinutes: _availableMinutes,
+      hoursText: _hoursController.text,
+      minutesText: _minutesController.text,
+      durationError: _durationError,
+      transportMode: _transportMode,
+      restPreference: _restPreference,
+      returnToStart: _returnToStart,
+      searchRadiusKm: _searchRadiusKm,
+      budgetText: _budgetController.text,
+      budgetVnd: _budgetVnd,
+      budgetError: _budgetError,
+    );
+  }
+
+  void _restoreDraft() {
+    final draft = _draftStore?.draft;
+    if (draft == null) return;
+    _startLocation = draft.startLocation;
+    _startLabel = draft.startLabel;
+    _explorationPoi = draft.explorationPoi;
+    _endPoi = draft.endPoi;
+    _mandatoryPois.addAll(draft.mandatoryPois);
+    _startAt = _upcomingStart(draft.startAt);
+    _availableMinutes = draft.availableMinutes;
+    _hoursController.text = draft.hoursText;
+    _minutesController.text = draft.minutesText;
+    _durationError = draft.durationError;
+    _transportMode = draft.transportMode;
+    _restPreference = draft.restPreference;
+    _returnToStart = draft.returnToStart;
+    _searchRadiusKm = draft.searchRadiusKm;
+    _budgetController.text = draft.budgetText;
+    _budgetVnd = draft.budgetVnd;
+    _budgetError = draft.budgetError;
+  }
+
+  /// A drafted start that has passed moves to tomorrow at the same time.
+  DateTime _upcomingStart(DateTime drafted) {
+    final now = planningWallClockNow();
+    final wallClock = DateTime.utc(
+      drafted.year,
+      drafted.month,
+      drafted.day,
+      drafted.hour,
+      drafted.minute,
+    );
+    if (wallClock.isAfter(now)) return drafted;
+    return DateTime.utc(
+      now.year,
+      now.month,
+      now.day + 1,
+      drafted.hour,
+      drafted.minute,
+    );
   }
 
   @override

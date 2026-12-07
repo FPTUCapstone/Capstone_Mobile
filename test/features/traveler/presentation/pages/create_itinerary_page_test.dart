@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
+import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/location/device_location_service.dart';
 import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/address_suggestion.dart';
@@ -21,6 +22,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/point_of_
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/address_search_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_itinerary_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/poi_search_cubit.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/create_itinerary_draft_store.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/create_itinerary_page.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 
@@ -45,6 +47,61 @@ void main() {
     ],
     child: MaterialApp(home: CreateItineraryPage(initialStay: initialStay)),
   );
+
+  testWidgets('keeps what was entered when the page is opened again', (
+    tester,
+  ) async {
+    serviceLocator.registerSingleton(CreateItineraryDraftStore());
+    addTearDown(serviceLocator.unregister<CreateItineraryDraftStore>);
+    await tester.pumpWidget(buildPage());
+    await tester.tap(find.text('Dùng vị trí hiện tại'));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(buildPage());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Vị trí hiện tại'), findsOneWidget);
+  });
+
+  testWidgets('keeps duration and budget, and moves a past start forward', (
+    tester,
+  ) async {
+    final store = CreateItineraryDraftStore();
+    serviceLocator.registerSingleton(store);
+    addTearDown(serviceLocator.unregister<CreateItineraryDraftStore>);
+    store.draft = (
+      startLocation: null,
+      startLabel: 'Điểm đã nhập',
+      explorationPoi: null,
+      endPoi: null,
+      mandatoryPois: const [],
+      startAt: DateTime.utc(2020, 1, 1, 9, 30),
+      availableMinutes: 300,
+      hoursText: '5',
+      minutesText: '0',
+      durationError: null,
+      transportMode: TransportMode.car,
+      restPreference: RestPreference.auto,
+      returnToStart: true,
+      searchRadiusKm: 25,
+      budgetText: '500000',
+      budgetVnd: 500000,
+      budgetError: null,
+    );
+    // Tall enough for the lazy list to build every card.
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(buildPage());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Điểm đã nhập'), findsOneWidget);
+    expect(find.text('09:30'), findsOneWidget);
+    expect(find.text('01/01/2020'), findsNothing);
+    expect(find.text('25 km'), findsOneWidget);
+  });
 
   testWidgets('offers GPS and POI selection instead of coordinate entry', (
     tester,

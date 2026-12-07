@@ -26,6 +26,7 @@ import 'package:trip_mate_mobile/features/messaging/presentation/cubit/itinerary
 import 'package:trip_mate_mobile/features/operator_weather_safety/presentation/cubit/operator_safety_reviews_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/navigation_session_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/group_location_publisher.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/create_itinerary_draft_store.dart';
 import 'package:trip_mate_mobile/features/traveler_emergency/presentation/cubit/traveler_emergency_notices_cubit.dart';
 
 class TripMateApp extends StatefulWidget {
@@ -188,10 +189,10 @@ class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
       child: BlocListener<AuthSessionCubit, Object?>(
         listener: (_, _) {
           final session = _sessionCubit.state;
-          if ((!session.isAuthenticated ||
-                  session.operation == AuthSessionOperation.signOut) &&
-              serviceLocator.isRegistered<ItineraryShareRetryStore>()) {
-            serviceLocator<ItineraryShareRetryStore>().clear();
+          if (!session.isAuthenticated ||
+              session.operation == AuthSessionOperation.signOut) {
+            locateOptional<ItineraryShareRetryStore>()?.clear();
+            locateOptional<CreateItineraryDraftStore>()?.clear();
           }
           _router.refresh();
           _syncGroupLocations();
