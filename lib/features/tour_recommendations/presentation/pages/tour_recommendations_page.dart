@@ -584,13 +584,28 @@ class _RecommendationListSliver extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(6),
                                     border: Border.all(color: c.borderSubtle),
                                   ),
-                                  child: Text(
-                                    reason,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: c.textSecondary,
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.verified_outlined,
+                                        size: 13,
+                                        color: c.brandTeal,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          TourRecommendationsStrings.formatMatchingReason(
+                                            reason,
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: c.textSecondary,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               )
