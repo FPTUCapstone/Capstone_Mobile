@@ -606,7 +606,7 @@ Future<void> configureDependencies({AppConfig? config}) async {
     // TM-89 / UC-43: Operator Check-In
     ..registerFactoryParam<OperatorCheckInRepository, bool, void>(
       (isDemoMode, _) => isDemoMode
-          ? const DemoOperatorCheckInRepository()
+          ? DemoOperatorCheckInRepository()
           : OperatorCheckInRepositoryImpl(serviceLocator()),
     )
     ..registerFactoryParam<GetOperatorTodayDeparturesUseCase, bool, void>(
@@ -624,11 +624,23 @@ Future<void> configureDependencies({AppConfig? config}) async {
         serviceLocator<OperatorCheckInRepository>(param1: isDemoMode),
       ),
     )
+    ..registerFactoryParam<MarkParticipantPresenceUseCase, bool, void>(
+      (isDemoMode, _) => MarkParticipantPresenceUseCase(
+        serviceLocator<OperatorCheckInRepository>(param1: isDemoMode),
+      ),
+    )
+    ..registerFactoryParam<GetParticipantChecklistUseCase, bool, void>(
+      (isDemoMode, _) => GetParticipantChecklistUseCase(
+        serviceLocator<OperatorCheckInRepository>(param1: isDemoMode),
+      ),
+    )
     ..registerFactoryParam<OperatorCheckInCubit, bool, void>(
       (isDemoMode, _) => OperatorCheckInCubit(
         getTodayDepartures: serviceLocator(param1: isDemoMode),
         getDepartureProgress: serviceLocator(param1: isDemoMode),
         scanCheckIn: serviceLocator(param1: isDemoMode),
+        markParticipantPresence: serviceLocator(param1: isDemoMode),
+        getParticipantChecklist: serviceLocator(param1: isDemoMode),
       ),
     )
     ..registerFactory<CreateTourPackageCubit>(

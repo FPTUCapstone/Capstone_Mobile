@@ -83,6 +83,41 @@ final class OperatorCheckInRepositoryImpl implements OperatorCheckInRepository {
     }
   }
 
+  @override
+  Future<List<BookingParticipantPresence>> markParticipantPresence({
+    required int bookingParticipantId,
+    required bool present,
+  }) async {
+    try {
+      final response = await _client.dio.post<dynamic>(
+        '$_base/participants/$bookingParticipantId/presence',
+        data: {'present': present},
+      );
+      return OperatorCheckInJson.participantPresenceList(response.data);
+    } on DioException catch (e) {
+      throw _parseFailure(e);
+    } catch (e) {
+      if (e is CheckInFailure) rethrow;
+      throw const CheckInFailure(kind: CheckInFailureKind.system);
+    }
+  }
+
+  @override
+  Future<List<BookingParticipantPresence>> getParticipantChecklist(
+    String ticketCode,
+  ) async {
+    try {
+      final response = await _client.dio.get<dynamic>(
+        '$_base/tickets/$ticketCode/participants',
+      );
+      return OperatorCheckInJson.participantPresenceList(response.data);
+    } on DioException catch (e) {
+      throw _parseFailure(e);
+    } catch (_) {
+      throw const CheckInFailure(kind: CheckInFailureKind.system);
+    }
+  }
+
   CheckInFailure _parseFailure(DioException error) {
     if (error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||
@@ -126,6 +161,8 @@ final class OperatorCheckInRepositoryImpl implements OperatorCheckInRepository {
       'checkin.already_used' => CheckInFailureKind.alreadyUsed,
       'checkin.ticket_invalid' => CheckInFailureKind.ticketInvalid,
       'checkin.invalid_input' => CheckInFailureKind.invalidInput,
+      'checkin.ticket_not_scanned' => CheckInFailureKind.ticketNotScanned,
+      'checkin.participant_not_found' => CheckInFailureKind.participantNotFound,
       'MSG127' => CheckInFailureKind.system,
       _ => _kindFromStatus(error.response?.statusCode),
     };

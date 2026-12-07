@@ -113,6 +113,31 @@ class OperatorDepartureSummary extends Equatable {
   ];
 }
 
+/// One named booking participant on a booking's post-scan presence checklist (UC-43 Option C).
+/// `isPresent` reflects commerce.BookingParticipantCheckIns on the backend, never the ticket's own
+/// single-use scan state.
+class BookingParticipantPresence extends Equatable {
+  const BookingParticipantPresence({
+    required this.bookingParticipantId,
+    required this.fullName,
+    required this.isPresent,
+  });
+
+  final int bookingParticipantId;
+  final String fullName;
+  final bool isPresent;
+
+  BookingParticipantPresence copyWith({bool? isPresent}) =>
+      BookingParticipantPresence(
+        bookingParticipantId: bookingParticipantId,
+        fullName: fullName,
+        isPresent: isPresent ?? this.isPresent,
+      );
+
+  @override
+  List<Object?> get props => [bookingParticipantId, fullName, isPresent];
+}
+
 class CheckInResult extends Equatable {
   const CheckInResult({
     required this.ticketCode,
@@ -121,6 +146,7 @@ class CheckInResult extends Equatable {
     required this.participantCount,
     required this.checkedInAtUtc,
     required this.departure,
+    this.participants = const [],
   });
 
   final String ticketCode;
@@ -129,6 +155,7 @@ class CheckInResult extends Equatable {
   final int participantCount;
   final DateTime checkedInAtUtc;
   final DepartureProgress departure;
+  final List<BookingParticipantPresence> participants;
 
   @override
   List<Object?> get props => [
@@ -138,6 +165,7 @@ class CheckInResult extends Equatable {
     participantCount,
     checkedInAtUtc,
     departure,
+    participants,
   ];
 }
 
@@ -185,6 +213,8 @@ enum CheckInFailureKind {
   alreadyUsed,
   ticketInvalid,
   invalidInput,
+  ticketNotScanned,
+  participantNotFound,
   network,
   cameraPermissionDenied,
   system,

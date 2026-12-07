@@ -63,7 +63,28 @@ final class OperatorCheckInJson {
         map['checkedInAtUtc'] ?? map['CheckedInAtUtc'],
       ),
       departure: departureProgress(map['departure'] ?? map['Departure']),
+      participants: participantPresenceList(
+        map['participants'] ?? map['Participants'],
+      ),
     );
+  }
+
+  static BookingParticipantPresence participantPresence(dynamic json) {
+    final map = _asMap(json);
+    return BookingParticipantPresence(
+      bookingParticipantId: _asInt(
+        map['bookingParticipantId'] ?? map['BookingParticipantId'],
+      ),
+      fullName: _asString(map['fullName'] ?? map['FullName']),
+      isPresent: (map['isPresent'] ?? map['IsPresent']) == true,
+    );
+  }
+
+  static List<BookingParticipantPresence> participantPresenceList(
+    dynamic json,
+  ) {
+    if (json is! List) return const [];
+    return json.map(participantPresence).toList();
   }
 
   static Map<String, dynamic> _asMap(dynamic value) {

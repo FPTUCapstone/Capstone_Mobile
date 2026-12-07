@@ -3,7 +3,20 @@ import 'package:trip_mate_mobile/features/operator_check_in/domain/entities/oper
 import 'package:trip_mate_mobile/features/operator_check_in/domain/repositories/operator_check_in_repository.dart';
 
 final class DemoOperatorCheckInRepository implements OperatorCheckInRepository {
-  const DemoOperatorCheckInRepository();
+  DemoOperatorCheckInRepository();
+
+  final List<BookingParticipantPresence> _demoParticipants = [
+    const BookingParticipantPresence(
+      bookingParticipantId: 1,
+      fullName: 'Nguyen Minh Phuc',
+      isPresent: false,
+    ),
+    const BookingParticipantPresence(
+      bookingParticipantId: 2,
+      fullName: 'Tran Thi Mai',
+      isPresent: false,
+    ),
+  ];
 
   @override
   Future<List<OperatorDepartureSummary>> getTodayDepartures({
@@ -79,6 +92,31 @@ final class DemoOperatorCheckInRepository implements OperatorCheckInRepository {
       participantCount: 2,
       checkedInAtUtc: DateTime.now().toUtc(),
       departure: updated,
+      participants: List.unmodifiable(_demoParticipants),
     );
+  }
+
+  @override
+  Future<List<BookingParticipantPresence>> markParticipantPresence({
+    required int bookingParticipantId,
+    required bool present,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    for (var i = 0; i < _demoParticipants.length; i++) {
+      if (_demoParticipants[i].bookingParticipantId == bookingParticipantId) {
+        _demoParticipants[i] = _demoParticipants[i].copyWith(
+          isPresent: present,
+        );
+      }
+    }
+    return List.unmodifiable(_demoParticipants);
+  }
+
+  @override
+  Future<List<BookingParticipantPresence>> getParticipantChecklist(
+    String ticketCode,
+  ) async {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    return List.unmodifiable(_demoParticipants);
   }
 }

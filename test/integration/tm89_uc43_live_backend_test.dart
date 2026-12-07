@@ -330,6 +330,8 @@ void main() {
             getTodayDepartures: GetOperatorTodayDeparturesUseCase(repo),
             getDepartureProgress: GetDepartureProgressUseCase(repo),
             scanCheckIn: ScanCheckInUseCase(repo),
+            markParticipantPresence: MarkParticipantPresenceUseCase(repo),
+            getParticipantChecklist: GetParticipantChecklistUseCase(repo),
           );
           addTearDown(cubit.close);
 

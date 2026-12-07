@@ -57,6 +57,8 @@ void main() {
           getTodayDepartures: serviceLocator(param1: isDemo),
           getDepartureProgress: serviceLocator(param1: isDemo),
           scanCheckIn: serviceLocator(param1: isDemo),
+          markParticipantPresence: serviceLocator(param1: isDemo),
+          getParticipantChecklist: serviceLocator(param1: isDemo),
         );
       });
   });
