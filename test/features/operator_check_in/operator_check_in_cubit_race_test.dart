@@ -71,6 +71,17 @@ final class _ControlledRepository implements OperatorCheckInRepository {
     scanCalls++;
     return scanRequest?.future ?? _result(scheduleId);
   }
+
+  @override
+  Future<List<BookingParticipantPresence>> markParticipantPresence({
+    required int bookingParticipantId,
+    required bool present,
+  }) async => const [];
+
+  @override
+  Future<List<BookingParticipantPresence>> getParticipantChecklist(
+    String ticketCode,
+  ) async => const [];
 }
 
 void main() {
@@ -85,6 +96,8 @@ void main() {
       getTodayDepartures: GetOperatorTodayDeparturesUseCase(repository),
       getDepartureProgress: GetDepartureProgressUseCase(repository),
       scanCheckIn: ScanCheckInUseCase(repository),
+      markParticipantPresence: MarkParticipantPresenceUseCase(repository),
+      getParticipantChecklist: GetParticipantChecklistUseCase(repository),
     );
     await cubit.loadInitial();
   });

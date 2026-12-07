@@ -14,4 +14,13 @@ abstract interface class OperatorCheckInRepository {
     double? latitude,
     double? longitude,
   });
+
+  Future<List<BookingParticipantPresence>> markParticipantPresence({
+    required int bookingParticipantId,
+    required bool present,
+  });
+
+  Future<List<BookingParticipantPresence>> getParticipantChecklist(
+    String ticketCode,
+  );
 }

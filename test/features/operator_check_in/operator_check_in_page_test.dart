@@ -72,6 +72,17 @@ final class _FakeCheckInRepository implements OperatorCheckInRepository {
           ),
         );
   }
+
+  @override
+  Future<List<BookingParticipantPresence>> markParticipantPresence({
+    required int bookingParticipantId,
+    required bool present,
+  }) async => const [];
+
+  @override
+  Future<List<BookingParticipantPresence>> getParticipantChecklist(
+    String ticketCode,
+  ) async => const [];
 }
 
 void main() {
@@ -95,6 +106,12 @@ void main() {
           getTodayDepartures: GetOperatorTodayDeparturesUseCase(effectiveRepo),
           getDepartureProgress: GetDepartureProgressUseCase(effectiveRepo),
           scanCheckIn: ScanCheckInUseCase(effectiveRepo),
+          markParticipantPresence: MarkParticipantPresenceUseCase(
+            effectiveRepo,
+          ),
+          getParticipantChecklist: GetParticipantChecklistUseCase(
+            effectiveRepo,
+          ),
         ),
         child: OperatorCheckInPage(
           initialScheduleId: initialScheduleId,

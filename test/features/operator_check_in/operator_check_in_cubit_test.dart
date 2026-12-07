@@ -31,6 +31,11 @@ final class _MockCheckInRepository implements OperatorCheckInRepository {
   String? lastScanQrContent;
   String? lastScanBookingCode;
 
+  List<BookingParticipantPresence>? markResultToReturn;
+  CheckInFailure? markFailureToThrow;
+  int? lastMarkedBookingParticipantId;
+  bool? lastMarkedPresent;
+
   @override
   Future<List<OperatorDepartureSummary>> getTodayDepartures({
     DateTime? targetDate,
@@ -92,6 +97,22 @@ final class _MockCheckInRepository implements OperatorCheckInRepository {
           ),
         );
   }
+
+  @override
+  Future<List<BookingParticipantPresence>> markParticipantPresence({
+    required int bookingParticipantId,
+    required bool present,
+  }) async {
+    lastMarkedBookingParticipantId = bookingParticipantId;
+    lastMarkedPresent = present;
+    if (markFailureToThrow != null) throw markFailureToThrow!;
+    return markResultToReturn ?? const [];
+  }
+
+  @override
+  Future<List<BookingParticipantPresence>> getParticipantChecklist(
+    String ticketCode,
+  ) async => const [];
 }
 
 void main() {
@@ -104,6 +125,8 @@ void main() {
       getTodayDepartures: GetOperatorTodayDeparturesUseCase(repository),
       getDepartureProgress: GetDepartureProgressUseCase(repository),
       scanCheckIn: ScanCheckInUseCase(repository),
+      markParticipantPresence: MarkParticipantPresenceUseCase(repository),
+      getParticipantChecklist: GetParticipantChecklistUseCase(repository),
     );
   });
 
@@ -590,6 +613,183 @@ void main() {
       expect(cleared.lastResult, isNull);
       expect(cleared.lastFailure, isNull);
       expect(cleared.recentScans.length, 1); // Recent history preserved
+    });
+  });
+
+  group('OperatorCheckInCubit - Participant Checklist', () {
+    final sampleParticipants = [
+      const BookingParticipantPresence(
+        bookingParticipantId: 1,
+        fullName: 'Nguyen Van A',
+        isPresent: false,
+      ),
+      const BookingParticipantPresence(
+        bookingParticipantId: 2,
+        fullName: 'Tran Thi B',
+        isPresent: false,
+      ),
+    ];
+
+    test(
+      'submitScan success sets activeChecklist from result.participants',
+      () async {
+        await cubit.loadInitial();
+        repository.resultToReturn = CheckInResult(
+          ticketCode: 'TK-CHK-1',
+          bookingCode: 'BK-CHK-1',
+          passengerName: 'Nguyen Van A',
+          participantCount: 2,
+          checkedInAtUtc: DateTime.utc(2026, 10, 30, 8, 15),
+          departure: (cubit.state as OperatorCheckInLoaded).progress!,
+          participants: sampleParticipants,
+        );
+
+        await cubit.submitScan(qrContent: 'QR-CHK-1');
+
+        final loaded = cubit.state as OperatorCheckInLoaded;
+        expect(loaded.activeChecklist, sampleParticipants);
+      },
+    );
+
+    test(
+      'submitScan success with empty participants leaves activeChecklist null',
+      () async {
+        await cubit.loadInitial();
+        repository.resultToReturn = CheckInResult(
+          ticketCode: 'TK-CHK-2',
+          bookingCode: 'BK-CHK-2',
+          passengerName: 'Nguyen Van A',
+          participantCount: 2,
+          checkedInAtUtc: DateTime.utc(2026, 10, 30, 8, 15),
+          departure: (cubit.state as OperatorCheckInLoaded).progress!,
+        );
+
+        await cubit.submitScan(qrContent: 'QR-CHK-2');
+
+        final loaded = cubit.state as OperatorCheckInLoaded;
+        expect(loaded.activeChecklist, isNull);
+      },
+    );
+
+    test(
+      'toggleParticipantPresence success replaces activeChecklist with server response',
+      () async {
+        await cubit.loadInitial();
+        repository.resultToReturn = CheckInResult(
+          ticketCode: 'TK-CHK-3',
+          bookingCode: 'BK-CHK-3',
+          passengerName: 'Nguyen Van A',
+          participantCount: 2,
+          checkedInAtUtc: DateTime.utc(2026, 10, 30, 8, 15),
+          departure: (cubit.state as OperatorCheckInLoaded).progress!,
+          participants: sampleParticipants,
+        );
+        await cubit.submitScan(qrContent: 'QR-CHK-3');
+
+        final serverResponse = [
+          const BookingParticipantPresence(
+            bookingParticipantId: 1,
+            fullName: 'Nguyen Van A',
+            isPresent: true,
+          ),
+          const BookingParticipantPresence(
+            bookingParticipantId: 2,
+            fullName: 'Tran Thi B',
+            isPresent: true, // A second device already ticked this one.
+          ),
+        ];
+        repository.markResultToReturn = serverResponse;
+
+        await cubit.toggleParticipantPresence(1, true);
+
+        final loaded = cubit.state as OperatorCheckInLoaded;
+        expect(loaded.activeChecklist, serverResponse);
+        expect(repository.lastMarkedBookingParticipantId, 1);
+        expect(repository.lastMarkedPresent, isTrue);
+      },
+    );
+
+    test(
+      'toggleParticipantPresence failure keeps activeChecklist, sets checklistActionFailure',
+      () async {
+        await cubit.loadInitial();
+        repository.resultToReturn = CheckInResult(
+          ticketCode: 'TK-CHK-4',
+          bookingCode: 'BK-CHK-4',
+          passengerName: 'Nguyen Van A',
+          participantCount: 2,
+          checkedInAtUtc: DateTime.utc(2026, 10, 30, 8, 15),
+          departure: (cubit.state as OperatorCheckInLoaded).progress!,
+          participants: sampleParticipants,
+        );
+        await cubit.submitScan(qrContent: 'QR-CHK-4');
+
+        repository.markFailureToThrow = const CheckInFailure(
+          kind: CheckInFailureKind.participantNotFound,
+        );
+
+        await cubit.toggleParticipantPresence(1, true);
+
+        final loaded = cubit.state as OperatorCheckInLoaded;
+        expect(loaded.activeChecklist, sampleParticipants);
+        expect(loaded.lastFailure, isNull);
+        expect(
+          loaded.checklistActionFailure?.kind,
+          CheckInFailureKind.participantNotFound,
+        );
+      },
+    );
+
+    test('selectDeparture clears activeChecklist', () async {
+      repository.departuresToReturn = [
+        ...repository.departuresToReturn,
+        OperatorDepartureSummary(
+          scheduleId: 102,
+          tourId: 2,
+          tourTitle: 'Second Tour',
+          startAtUtc: DateTime.utc(2026, 10, 30, 9, 0),
+          endAtUtc: DateTime.utc(2026, 10, 30, 18, 0),
+          status: 'Open',
+          checkedInParticipants: 0,
+          totalEligibleParticipants: 10,
+          waitingParticipants: 10,
+        ),
+      ];
+      await cubit.loadInitial();
+      repository.resultToReturn = CheckInResult(
+        ticketCode: 'TK-CHK-5',
+        bookingCode: 'BK-CHK-5',
+        passengerName: 'Nguyen Van A',
+        participantCount: 2,
+        checkedInAtUtc: DateTime.utc(2026, 10, 30, 8, 15),
+        departure: (cubit.state as OperatorCheckInLoaded).progress!,
+        participants: sampleParticipants,
+      );
+      await cubit.submitScan(qrContent: 'QR-CHK-5');
+      expect((cubit.state as OperatorCheckInLoaded).activeChecklist, isNotNull);
+
+      await cubit.selectDeparture(102);
+
+      expect((cubit.state as OperatorCheckInLoaded).activeChecklist, isNull);
+    });
+
+    test('clearActiveBanner clears activeChecklist', () async {
+      await cubit.loadInitial();
+      repository.resultToReturn = CheckInResult(
+        ticketCode: 'TK-CHK-6',
+        bookingCode: 'BK-CHK-6',
+        passengerName: 'Nguyen Van A',
+        participantCount: 2,
+        checkedInAtUtc: DateTime.utc(2026, 10, 30, 8, 15),
+        departure: (cubit.state as OperatorCheckInLoaded).progress!,
+        participants: sampleParticipants,
+      );
+      await cubit.submitScan(qrContent: 'QR-CHK-6');
+      expect((cubit.state as OperatorCheckInLoaded).activeChecklist, isNotNull);
+
+      cubit.clearActiveBanner();
+
+      expect((cubit.state as OperatorCheckInLoaded).activeChecklist, isNull);
     });
   });
 }

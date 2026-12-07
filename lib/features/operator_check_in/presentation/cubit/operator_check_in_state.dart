@@ -30,6 +30,8 @@ final class OperatorCheckInLoaded extends OperatorCheckInState {
     this.lastResult,
     this.lastFailure,
     this.cameraPermissionGranted = true,
+    this.activeChecklist,
+    this.checklistActionFailure,
   });
 
   final List<OperatorDepartureSummary> departures;
@@ -44,6 +46,8 @@ final class OperatorCheckInLoaded extends OperatorCheckInState {
   final CheckInResult? lastResult;
   final CheckInFailure? lastFailure;
   final bool cameraPermissionGranted;
+  final List<BookingParticipantPresence>? activeChecklist;
+  final CheckInFailure? checklistActionFailure;
 
   OperatorCheckInLoaded copyWith({
     List<OperatorDepartureSummary>? departures,
@@ -61,6 +65,10 @@ final class OperatorCheckInLoaded extends OperatorCheckInState {
     CheckInFailure? lastFailure,
     bool clearLastFailure = false,
     bool? cameraPermissionGranted,
+    List<BookingParticipantPresence>? activeChecklist,
+    bool clearActiveChecklist = false,
+    CheckInFailure? checklistActionFailure,
+    bool clearChecklistActionFailure = false,
   }) {
     return OperatorCheckInLoaded(
       departures: departures ?? this.departures,
@@ -78,6 +86,12 @@ final class OperatorCheckInLoaded extends OperatorCheckInState {
       lastFailure: clearLastFailure ? null : (lastFailure ?? this.lastFailure),
       cameraPermissionGranted:
           cameraPermissionGranted ?? this.cameraPermissionGranted,
+      activeChecklist: clearActiveChecklist
+          ? null
+          : (activeChecklist ?? this.activeChecklist),
+      checklistActionFailure: clearChecklistActionFailure
+          ? null
+          : (checklistActionFailure ?? this.checklistActionFailure),
     );
   }
 
@@ -95,6 +109,8 @@ final class OperatorCheckInLoaded extends OperatorCheckInState {
     lastResult,
     lastFailure,
     cameraPermissionGranted,
+    activeChecklist,
+    checklistActionFailure,
   ];
 }
 

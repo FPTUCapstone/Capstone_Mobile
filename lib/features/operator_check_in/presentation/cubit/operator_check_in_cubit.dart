@@ -8,13 +8,18 @@ class OperatorCheckInCubit extends Cubit<OperatorCheckInState> {
     required this.getTodayDepartures,
     required this.getDepartureProgress,
     required this.scanCheckIn,
+    required this.markParticipantPresence,
+    required this.getParticipantChecklist,
   }) : super(const OperatorCheckInInitial());
 
   final GetOperatorTodayDeparturesUseCase getTodayDepartures;
   final GetDepartureProgressUseCase getDepartureProgress;
   final ScanCheckInUseCase scanCheckIn;
+  final MarkParticipantPresenceUseCase markParticipantPresence;
+  final GetParticipantChecklistUseCase getParticipantChecklist;
   int _requestGeneration = 0;
   bool _scanInFlight = false;
+  bool _checklistActionInFlight = false;
   static const int _maxRecentScans = 20;
 
   Future<void> loadInitial({int? preselectedScheduleId}) async {
@@ -83,6 +88,7 @@ class OperatorCheckInCubit extends Cubit<OperatorCheckInState> {
               isRefreshing: false,
               clearLastResult: switchesDeparture,
               clearLastFailure: switchesDeparture,
+              clearActiveChecklist: switchesDeparture,
               scanArmed: switchesDeparture ? true : retained.scanArmed,
               scanSession: retained.scanSession + (switchesDeparture ? 1 : 0),
             ) ??
@@ -135,6 +141,7 @@ class OperatorCheckInCubit extends Cubit<OperatorCheckInState> {
         progress: _snapshot(selected),
         clearLastResult: true,
         clearLastFailure: true,
+        clearActiveChecklist: true,
         scanArmed: true,
         scanSession: current.scanSession + 1,
       ),
@@ -228,6 +235,11 @@ class OperatorCheckInCubit extends Cubit<OperatorCheckInState> {
           selectedDeparture: syncedSelected,
           progress: result.departure,
           recentScans: updatedScans,
+          activeChecklist: result.participants.isEmpty
+              ? null
+              : result.participants,
+          clearActiveChecklist: result.participants.isEmpty,
+          clearChecklistActionFailure: true,
         ),
       );
     } on CheckInFailure catch (failure) {
@@ -261,6 +273,7 @@ class OperatorCheckInCubit extends Cubit<OperatorCheckInState> {
           isSubmittingScan: false,
           lastFailure: failure,
           clearLastResult: true,
+          clearActiveChecklist: true,
           recentScans: updatedScans,
         ),
       );
@@ -273,6 +286,7 @@ class OperatorCheckInCubit extends Cubit<OperatorCheckInState> {
           isSubmittingScan: false,
           lastFailure: const CheckInFailure(kind: CheckInFailureKind.system),
           clearLastResult: true,
+          clearActiveChecklist: true,
         ),
       );
     } finally {
@@ -307,10 +321,52 @@ class OperatorCheckInCubit extends Cubit<OperatorCheckInState> {
         current.copyWith(
           clearLastResult: true,
           clearLastFailure: true,
+          clearActiveChecklist: true,
           scanArmed: true,
           scanSession: current.scanSession + 1,
         ),
       );
+    }
+  }
+
+  Future<void> toggleParticipantPresence(
+    int bookingParticipantId,
+    bool present,
+  ) async {
+    if (isClosed || _checklistActionInFlight) return;
+    final current = state;
+    if (current is! OperatorCheckInLoaded) return;
+    if (current.activeChecklist == null) return;
+
+    _checklistActionInFlight = true;
+    emit(current.copyWith(clearChecklistActionFailure: true));
+    try {
+      final updated = await markParticipantPresence(
+        bookingParticipantId: bookingParticipantId,
+        present: present,
+      );
+      if (isClosed) return;
+      final latest = state;
+      if (latest is! OperatorCheckInLoaded) return;
+      emit(latest.copyWith(activeChecklist: updated));
+    } on CheckInFailure catch (failure) {
+      if (isClosed) return;
+      final latest = state;
+      if (latest is! OperatorCheckInLoaded) return;
+      emit(latest.copyWith(checklistActionFailure: failure));
+    } catch (_) {
+      if (isClosed) return;
+      final latest = state;
+      if (latest is! OperatorCheckInLoaded) return;
+      emit(
+        latest.copyWith(
+          checklistActionFailure: const CheckInFailure(
+            kind: CheckInFailureKind.system,
+          ),
+        ),
+      );
+    } finally {
+      _checklistActionInFlight = false;
     }
   }
 

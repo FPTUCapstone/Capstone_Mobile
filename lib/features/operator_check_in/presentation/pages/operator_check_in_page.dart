@@ -11,6 +11,7 @@ import 'package:trip_mate_mobile/features/operator_check_in/presentation/formatt
 import 'package:trip_mate_mobile/features/operator_check_in/presentation/widgets/check_in_camera_scanner_view.dart';
 import 'package:trip_mate_mobile/features/operator_check_in/presentation/widgets/check_in_departure_header.dart';
 import 'package:trip_mate_mobile/features/operator_check_in/presentation/widgets/check_in_manual_code_dialog.dart';
+import 'package:trip_mate_mobile/features/operator_check_in/presentation/widgets/check_in_participant_checklist.dart';
 import 'package:trip_mate_mobile/features/operator_check_in/presentation/widgets/check_in_recent_scans_card.dart';
 import 'package:trip_mate_mobile/features/operator_check_in/presentation/widgets/check_in_result_banner.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_button.dart';
@@ -249,6 +250,23 @@ class _OperatorCheckInPageState extends State<OperatorCheckInPage> {
                     CheckInResultBanner(
                       result: state.lastResult,
                       failure: state.lastFailure,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                  if (state.activeChecklist != null &&
+                      state.activeChecklist!.isNotEmpty) ...[
+                    CheckInParticipantChecklist(
+                      participants: state.activeChecklist!,
+                      onToggle: (bookingParticipantId, present) {
+                        unawaited(
+                          context
+                              .read<OperatorCheckInCubit>()
+                              .toggleParticipantPresence(
+                                bookingParticipantId,
+                                present,
+                              ),
+                        );
+                      },
                     ),
                     const SizedBox(height: AppSpacing.sm),
                   ],

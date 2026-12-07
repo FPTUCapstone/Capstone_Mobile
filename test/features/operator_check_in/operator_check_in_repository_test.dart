@@ -39,6 +39,31 @@ final class _StubAdapter implements HttpClientAdapter {
   ) => handler(options);
 }
 
+OperatorCheckInRepositoryImpl _buildRepoCapturing(
+  int statusCode,
+  dynamic body,
+  void Function(RequestOptions options) onRequest,
+) {
+  final client = DioClient(
+    config: AppConfig(
+      environment: Environment.development,
+      apiBaseUrl: Uri.parse('http://localhost:5000'),
+    ),
+    secureStorage: const _NullStorage(),
+  );
+  client.dio.httpClientAdapter = _StubAdapter((options) async {
+    onRequest(options);
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      statusCode,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      },
+    );
+  });
+  return OperatorCheckInRepositoryImpl(client);
+}
+
 void main() {
   group('OperatorCheckInJson Parser', () {
     test('parses departure summary list correctly', () {
@@ -114,11 +139,51 @@ void main() {
       expect(result.passengerName, 'Le Thi Thu Ha');
       expect(result.participantCount, 2);
       expect(result.departure.checkedInParticipants, 19);
+      expect(result.participants, isEmpty);
+    });
+
+    test('checkInResult parses participants array', () {
+      final json = {
+        'ticketCode': 'TK-20261030-0012',
+        'bookingCode': 'BK-20261030-0042',
+        'passengerName': 'Le Thi Thu Ha',
+        'participantCount': 2,
+        'checkedInAtUtc': '2026-10-30T08:24:00Z',
+        'departure': {
+          'scheduleId': 101,
+          'tourTitle': 'Hanoi Old Quarter Tour',
+          'startAtUtc': '2026-10-30T08:00:00Z',
+          'endAtUtc': '2026-10-30T17:00:00Z',
+          'meetingPoint': 'Opera House',
+          'checkedInParticipants': 19,
+          'totalEligibleParticipants': 31,
+          'waitingParticipants': 12,
+        },
+        'participants': [
+          {
+            'bookingParticipantId': 1,
+            'fullName': 'Le Thi Thu Ha',
+            'isPresent': true,
+          },
+          {
+            'bookingParticipantId': 2,
+            'fullName': 'Nguyen Van B',
+            'isPresent': false,
+          },
+        ],
+      };
+
+      final result = OperatorCheckInJson.checkInResult(json);
+      expect(result.participants, hasLength(2));
+      expect(result.participants.first.bookingParticipantId, 1);
+      expect(result.participants.first.fullName, 'Le Thi Thu Ha');
+      expect(result.participants.first.isPresent, isTrue);
+      expect(result.participants.last.isPresent, isFalse);
     });
   });
 
   group('DemoOperatorCheckInRepository', () {
-    const repo = DemoOperatorCheckInRepository();
+    final repo = DemoOperatorCheckInRepository();
 
     test('getTodayDepartures returns predefined demo departures', () async {
       final departures = await repo.getTodayDepartures();
@@ -323,6 +388,85 @@ void main() {
                 .having((f) => f.message, 'message', isNull),
           ),
         );
+      },
+    );
+
+    for (final entry in <(String, CheckInFailureKind)>[
+      ('checkin.ticket_not_scanned', CheckInFailureKind.ticketNotScanned),
+      ('checkin.participant_not_found', CheckInFailureKind.participantNotFound),
+    ]) {
+      test('maps ${entry.$1} to ${entry.$2}', () async {
+        final repo = buildRepo(409, {
+          'errorCode': entry.$1,
+          'title': 'Failure for ${entry.$1}',
+        });
+
+        await expectLater(
+          repo.markParticipantPresence(bookingParticipantId: 1, present: true),
+          throwsA(
+            isA<CheckInFailure>().having((f) => f.kind, 'kind', entry.$2),
+          ),
+        );
+      });
+    }
+  });
+
+  group('OperatorCheckInRepositoryImpl participant presence', () {
+    test(
+      'markParticipantPresence posts present flag and parses response',
+      () async {
+        RequestOptions? captured;
+        final repo = _buildRepoCapturing(200, [
+          {
+            'bookingParticipantId': 1,
+            'fullName': 'Nguyen Van A',
+            'isPresent': true,
+          },
+          {
+            'bookingParticipantId': 2,
+            'fullName': 'Tran Thi B',
+            'isPresent': false,
+          },
+        ], (options) => captured = options);
+
+        final result = await repo.markParticipantPresence(
+          bookingParticipantId: 1,
+          present: true,
+        );
+
+        expect(
+          captured!.path,
+          '/api/v1/operator/check-in/participants/1/presence',
+        );
+        expect(captured!.method, 'POST');
+        expect(captured!.data, {'present': true});
+        expect(result, hasLength(2));
+        expect(result.first.bookingParticipantId, 1);
+        expect(result.first.isPresent, isTrue);
+      },
+    );
+
+    test(
+      'getParticipantChecklist gets ticket participants and parses response',
+      () async {
+        RequestOptions? captured;
+        final repo = _buildRepoCapturing(200, [
+          {
+            'bookingParticipantId': 1,
+            'fullName': 'Nguyen Van A',
+            'isPresent': false,
+          },
+        ], (options) => captured = options);
+
+        final result = await repo.getParticipantChecklist('TK-0001');
+
+        expect(
+          captured!.path,
+          '/api/v1/operator/check-in/tickets/TK-0001/participants',
+        );
+        expect(captured!.method, 'GET');
+        expect(result, hasLength(1));
+        expect(result.first.fullName, 'Nguyen Van A');
       },
     );
   });

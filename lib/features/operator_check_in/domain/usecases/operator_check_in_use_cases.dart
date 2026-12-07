@@ -38,3 +38,26 @@ final class ScanCheckInUseCase {
     longitude: longitude,
   );
 }
+
+final class MarkParticipantPresenceUseCase {
+  const MarkParticipantPresenceUseCase(this._repository);
+
+  final OperatorCheckInRepository _repository;
+
+  Future<List<BookingParticipantPresence>> call({
+    required int bookingParticipantId,
+    required bool present,
+  }) => _repository.markParticipantPresence(
+    bookingParticipantId: bookingParticipantId,
+    present: present,
+  );
+}
+
+final class GetParticipantChecklistUseCase {
+  const GetParticipantChecklistUseCase(this._repository);
+
+  final OperatorCheckInRepository _repository;
+
+  Future<List<BookingParticipantPresence>> call(String ticketCode) =>
+      _repository.getParticipantChecklist(ticketCode);
+}
