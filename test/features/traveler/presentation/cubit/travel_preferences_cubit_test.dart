@@ -179,6 +179,33 @@ void main() {
         expect(cubit.state.preferences.foodPreferences, ['Vegetarian']);
       },
     );
+
+    test(
+      'clearInterests empties only interests while preserving other dimensions',
+      () async {
+        final cubit = TravelPreferencesCubit(
+          _FakeRepository(
+            preferences: const TravelPreferences(
+              interests: ['Beach', 'culinary'],
+              preferredTransportMode: 'Motorbike',
+              travelPace: 'Moderate',
+              riskTolerance: 'Low',
+              foodPreferences: ['Vegetarian'],
+            ),
+          ),
+        );
+        addTearDown(cubit.close);
+        await cubit.load();
+
+        cubit.clearInterests();
+
+        expect(cubit.state.preferences.interests, isEmpty);
+        expect(cubit.state.preferences.preferredTransportMode, 'Motorbike');
+        expect(cubit.state.preferences.travelPace, 'Moderate');
+        expect(cubit.state.preferences.riskTolerance, 'Low');
+        expect(cubit.state.preferences.foodPreferences, ['Vegetarian']);
+      },
+    );
   });
 }
 

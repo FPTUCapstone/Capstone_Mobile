@@ -25,6 +25,20 @@ abstract final class TourRecommendationsStrings {
   static String pageRatio(int current, int total) => '$current / $total';
   static String matchPercent(int percent) => '$percent% phù hợp';
 
+  static const Map<String, String> _matchingReasonLabels = {
+    'Interest tags': 'Khớp sở thích trải nghiệm',
+    'Destination': 'Đúng điểm đến',
+    'Date': 'Phù hợp ngày khởi hành',
+    'Budget': 'Phù hợp ngân sách',
+    'Trip history': 'Phù hợp lịch sử chuyến đi',
+    'Pace': 'Phù hợp nhịp độ tham quan',
+    'Transport': 'Phù hợp phương tiện di chuyển',
+    'Diet': 'Phù hợp chế độ ăn uống',
+  };
+
+  static String formatMatchingReason(String reason) =>
+      _matchingReasonLabels[reason] ?? reason;
+
   // Demo Simulation Controls (Debug only)
   static const String demoControlsTitle =
       'ĐIỀU KHIỂN MÔ PHỎNG DEMO (Chỉ chế độ Debug)';

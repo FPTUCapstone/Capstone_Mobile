@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_preference_options.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_preferences_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_preferences_state.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/resources/interest_groups.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_button.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
@@ -69,6 +71,15 @@ class TravelPreferencesPage extends StatelessWidget {
                   'Sở thích là gợi ý ưu tiên. Hệ thống sẽ áp dụng khi có thể, tuy nhiên lịch trình thực tế có thể điều chỉnh linh hoạt.',
             ),
             const SizedBox(height: AppSpacing.md),
+            _InterestsSection(
+              options: state.options.interests,
+              selectedKeys: state.preferences.interests,
+              isSaving: state.isSaving,
+              error: state.fieldErrors['interests']?.firstOrNull,
+              labelResolver: _label,
+              onToggleInterest: cubit.toggleInterest,
+              onClearInterests: cubit.clearInterests,
+            ),
             _Section(
               icon: Icons.directions_transit_outlined,
               title: 'Phương tiện ưu tiên',
@@ -114,26 +125,6 @@ class TravelPreferencesPage extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
-            ),
-            _Section(
-              icon: Icons.interests_outlined,
-              title: 'Sở thích',
-              error: state.fieldErrors['interests']?.firstOrNull,
-              child: Wrap(
-                spacing: AppSpacing.xs,
-                runSpacing: AppSpacing.xs,
-                children: state.options.interests
-                    .map(
-                      (option) => FilterChip(
-                        label: Text(option.label ?? _label(option.key)),
-                        selected: state.preferences.interests.contains(
-                          option.key,
-                        ),
-                        onSelected: (_) => cubit.toggleInterest(option.key),
-                      ),
-                    )
-                    .toList(growable: false),
               ),
             ),
             _Section(
@@ -237,6 +228,7 @@ class TravelPreferencesPage extends StatelessWidget {
     'nature': 'Thiên nhiên',
     'food': 'Ẩm thực',
     'cuisine': 'Ẩm thực',
+    'culinary': 'Ẩm thực',
     'adventure': 'Mạo hiểm',
     'shopping': 'Mua sắm',
     'nightlife': 'Về đêm',
@@ -276,6 +268,431 @@ class TravelPreferencesPage extends StatelessWidget {
       buffer.write(i == 0 ? char.toUpperCase() : char);
     }
     return buffer.toString();
+  }
+}
+
+class _InterestsSection extends StatefulWidget {
+  const _InterestsSection({
+    required this.options,
+    required this.selectedKeys,
+    required this.isSaving,
+    required this.labelResolver,
+    required this.onToggleInterest,
+    required this.onClearInterests,
+    this.error,
+  });
+
+  final List<InterestOption> options;
+  final List<String> selectedKeys;
+  final bool isSaving;
+  final String Function(String) labelResolver;
+  final ValueChanged<String> onToggleInterest;
+  final VoidCallback onClearInterests;
+  final String? error;
+
+  @override
+  State<_InterestsSection> createState() => _InterestsSectionState();
+}
+
+class _InterestsSectionState extends State<_InterestsSection> {
+  static const int _groupedPickerThreshold = 12;
+
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  InterestGroupId? _activeGroup;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  String _displayLabel(InterestOption option) =>
+      option.label ?? widget.labelResolver(option.key);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tmColors;
+    final theme = Theme.of(context);
+    final selectedSet = widget.selectedKeys.toSet();
+    final selectedCount = widget.selectedKeys.length;
+    const maxInterests = TravelPreferencesCubit.maxInterests;
+    final atLimit = selectedCount >= maxInterests;
+    final useGrouped = widget.options.length > _groupedPickerThreshold;
+
+    final labelByKey = <String, String>{
+      for (final option in widget.options) option.key: _displayLabel(option),
+    };
+
+    final groups = useGrouped
+        ? groupInterestOptions(widget.options, _displayLabel)
+        : const <InterestGroupSection>[];
+
+    final trimmedQuery = _searchQuery.trim();
+    final visibleGroups = groups
+        .where((g) => _activeGroup == null || g.id == _activeGroup)
+        .map(
+          (g) => InterestGroupSection(
+            meta: g.meta,
+            items: trimmedQuery.isEmpty
+                ? g.items
+                : g.items
+                      .where(
+                        (item) => matchesInterestQuery(
+                          item.option,
+                          item.label,
+                          trimmedQuery,
+                        ),
+                      )
+                      .toList(growable: false),
+          ),
+        )
+        .where((g) => g.items.isNotEmpty)
+        .toList(growable: false);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: AppCard(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.interests_outlined, size: 16, color: c.brandTeal),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'SỞ THÍCH TRẢI NGHIỆM',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: c.textSecondary,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: atLimit
+                        ? c.warningContainer
+                        : selectedCount > 0
+                        ? c.tealSoftContainer
+                        : c.surfaceElevated,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$selectedCount / $maxInterests',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: atLimit
+                          ? c.warning
+                          : selectedCount > 0
+                          ? c.brandTeal
+                          : c.textSecondary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Chọn tối đa $maxInterests chủ đề. Đã chọn: $selectedCount / $maxInterests',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: c.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                minHeight: 5,
+                value: (selectedCount / maxInterests).clamp(0.0, 1.0),
+                backgroundColor: c.borderSubtle,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  atLimit ? c.warning : c.brandTeal,
+                ),
+              ),
+            ),
+            if (widget.selectedKeys.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                decoration: BoxDecoration(
+                  color: c.tealSoftContainer,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: c.brandTeal.withValues(alpha: 0.2)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Đang chọn ($selectedCount)',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: c.brandTeal,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: widget.isSaving
+                              ? null
+                              : widget.onClearInterests,
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            'Bỏ chọn hết',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: c.brandTeal,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      children: widget.selectedKeys
+                          .map((key) {
+                            final label =
+                                labelByKey[key] ?? widget.labelResolver(key);
+                            return InputChip(
+                              label: Text(
+                                label,
+                                style: TextStyle(
+                                  color: c.textOnBrand,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              backgroundColor: c.brandTeal,
+                              deleteIconColor: c.textOnBrand,
+                              deleteButtonTooltipMessage: 'Bỏ chọn $label',
+                              side: BorderSide.none,
+                              onDeleted: widget.isSaving
+                                  ? null
+                                  : () => widget.onToggleInterest(key),
+                            );
+                          })
+                          .toList(growable: false),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+            if (widget.options.isEmpty)
+              Text(
+                'Hiện chưa có chủ đề sở thích nào khả dụng.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: c.textSecondary,
+                ),
+              )
+            else if (useGrouped) ...[
+              TextField(
+                controller: _searchController,
+                onChanged: (value) => setState(() => _searchQuery = value),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Tìm nhanh sở thích... (vd: Biển, Ẩm thực)',
+                  prefixIcon: const Icon(Icons.search, size: 18),
+                  suffixIcon: _searchQuery.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Xóa từ khóa tìm kiếm',
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                        )
+                      : null,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: c.borderSubtle),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppSpacing.xs),
+                      child: ChoiceChip(
+                        label: Text('Tất cả (${widget.options.length})'),
+                        selected: _activeGroup == null,
+                        onSelected: (_) => setState(() => _activeGroup = null),
+                      ),
+                    ),
+                    ...groups.map((group) {
+                      final inGroupSelected = group.items
+                          .where((item) => selectedSet.contains(item.option.key))
+                          .length;
+                      final title = inGroupSelected > 0
+                          ? '${group.label} ($inGroupSelected)'
+                          : group.label;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: AppSpacing.xs),
+                        child: ChoiceChip(
+                          avatar: Icon(group.icon, size: 16),
+                          label: Text(title),
+                          selected: _activeGroup == group.id,
+                          onSelected: (_) =>
+                              setState(() => _activeGroup = group.id),
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (visibleGroups.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: c.surfaceElevated,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: c.borderSubtle),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Không tìm thấy sở thích phù hợp.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: c.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      TextButton(
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {
+                            _searchQuery = '';
+                            _activeGroup = null;
+                          });
+                        },
+                        child: const Text('Xóa từ khóa'),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ...visibleGroups.map((group) {
+                  final inGroupSelected = group.items
+                      .where((item) => selectedSet.contains(item.option.key))
+                      .length;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      decoration: BoxDecoration(
+                        color: c.surfaceElevated,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: c.borderSubtle),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(group.icon, size: 16, color: c.brandTeal),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  group.label,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                inGroupSelected > 0
+                                    ? 'Đã chọn $inGroupSelected / ${group.items.length}'
+                                    : '${group.items.length} chủ đề',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: c.textSecondary,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Wrap(
+                            spacing: AppSpacing.xs,
+                            runSpacing: AppSpacing.xs,
+                            children: group.items
+                                .map(
+                                  (item) => _buildChip(
+                                    item.option.key,
+                                    item.label,
+                                    selectedSet.contains(item.option.key),
+                                    atLimit,
+                                  ),
+                                )
+                                .toList(growable: false),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+            ] else
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: widget.options
+                    .map(
+                      (option) => _buildChip(
+                        option.key,
+                        _displayLabel(option),
+                        selectedSet.contains(option.key),
+                        atLimit,
+                      ),
+                    )
+                    .toList(growable: false),
+              ),
+            if (widget.error != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                widget.error!,
+                style: theme.textTheme.bodySmall?.copyWith(color: c.error),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChip(String key, String label, bool selected, bool atLimit) {
+    final dimmed = !selected && atLimit;
+    return Opacity(
+      opacity: dimmed ? 0.6 : 1.0,
+      child: FilterChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: widget.isSaving ? null : (_) => widget.onToggleInterest(key),
+      ),
+    );
   }
 }
 

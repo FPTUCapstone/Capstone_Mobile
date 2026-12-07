@@ -57,6 +57,11 @@ final class TravelPreferencesCubit extends Cubit<TravelPreferencesState> {
     _applyPreferences(_withInterests(interests));
   }
 
+  void clearInterests() {
+    if (state.isSaving || state.preferences.interests.isEmpty) return;
+    _applyPreferences(_withInterests(const <String>{}));
+  }
+
   void toggleFoodPreference(String key) {
     if (state.isSaving) return;
     final current = Set<String>.of(state.preferences.foodPreferences);
