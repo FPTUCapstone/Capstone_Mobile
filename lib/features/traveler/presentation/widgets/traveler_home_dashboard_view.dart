@@ -14,8 +14,10 @@ import 'package:trip_mate_mobile/features/tour_search/presentation/cubit/tour_se
 import 'package:trip_mate_mobile/features/tour_search/presentation/cubit/tour_search_state.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/my_trips_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/my_trips_state.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_preferences_prompt_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/traveler_profile_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_text.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/widgets/travel_preferences_prompt_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_shimmer.dart';
 import 'package:trip_mate_mobile/shared/widgets/status_badge.dart';
@@ -45,12 +47,17 @@ class _TravelerHomeDashboardViewState extends State<TravelerHomeDashboardView> {
   TourSearchCubit? _tourCubit;
   bool _ownsCubit = false;
   late final TravelerProfileCubit _profileCubit;
+  TravelPreferencesPromptCubit? _preferencesPrompt;
 
   @override
   void initState() {
     super.initState();
     _profileCubit = serviceLocator<TravelerProfileCubit>();
     unawaited(_profileCubit.load());
+    if (serviceLocator.isRegistered<TravelPreferencesPromptCubit>()) {
+      _preferencesPrompt = serviceLocator<TravelPreferencesPromptCubit>();
+      unawaited(_preferencesPrompt!.load());
+    }
     if (widget.tourSearchCubit != null) {
       _tourCubit = widget.tourSearchCubit;
       _ownsCubit = false;
@@ -66,12 +73,14 @@ class _TravelerHomeDashboardViewState extends State<TravelerHomeDashboardView> {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive && !oldWidget.isActive) {
       unawaited(_profileCubit.load());
+      if (_preferencesPrompt case final prompt?) unawaited(prompt.load());
     }
   }
 
   @override
   void dispose() {
     _profileCubit.close();
+    _preferencesPrompt?.close();
     if (_ownsCubit) {
       _tourCubit?.close();
     }
@@ -85,6 +94,7 @@ class _TravelerHomeDashboardViewState extends State<TravelerHomeDashboardView> {
       onRefresh: () async {
         await Future.wait([
           _profileCubit.load(),
+          if (_preferencesPrompt case final prompt?) prompt.load(),
           context.read<MyTripsCubit>().load(),
           if (_tourCubit != null) _tourCubit!.refresh(),
         ]);
@@ -103,6 +113,10 @@ class _TravelerHomeDashboardViewState extends State<TravelerHomeDashboardView> {
             ),
           ),
           const SizedBox(height: 12),
+
+          // TM-244: invite a Traveler without interests to set preferences.
+          if (_preferencesPrompt case final prompt?)
+            TravelPreferencesPromptCard(cubit: prompt),
 
           // Hero Smart Itinerary Banner (SRS #47)
           _buildSmartPlannerHero(context),
