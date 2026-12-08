@@ -14,9 +14,12 @@ import 'package:trip_mate_mobile/shared/widgets/app_password_field.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_text_field.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({this.notice, super.key});
+  const LoginPage({this.notice, this.returnTo, super.key});
 
   final String? notice;
+
+  /// The `from` target of this sign-in, kept when a Guest chooses to register.
+  final String? returnTo;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -213,7 +216,12 @@ class _LoginPageState extends State<LoginPage> {
                 label: 'Tài khoản Du khách',
                 onPressed: () {
                   Navigator.pop(sheetContext);
-                  context.push(AppRoutes.travelerRegistration);
+                  context.push(
+                    AppRoutes.withReturnTarget(
+                      AppRoutes.travelerRegistration,
+                      widget.returnTo,
+                    ),
+                  );
                 },
               ),
               const SizedBox(height: AppSpacing.xs),

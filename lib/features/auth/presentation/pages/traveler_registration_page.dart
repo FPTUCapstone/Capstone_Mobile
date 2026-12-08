@@ -13,19 +13,24 @@ import 'package:trip_mate_mobile/shared/widgets/app_password_field.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_text_field.dart';
 
 class TravelerRegistrationPage extends StatelessWidget {
-  const TravelerRegistrationPage({super.key});
+  const TravelerRegistrationPage({this.returnTo, super.key});
+
+  /// The `from` target carried from Sign In, handed on to email verification.
+  final String? returnTo;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<RegisterCubit>(
       create: (_) => serviceLocator<RegisterCubit>(),
-      child: const _TravelerRegistrationForm(),
+      child: _TravelerRegistrationForm(returnTo: returnTo),
     );
   }
 }
 
 class _TravelerRegistrationForm extends StatefulWidget {
-  const _TravelerRegistrationForm();
+  const _TravelerRegistrationForm({this.returnTo});
+
+  final String? returnTo;
 
   @override
   State<_TravelerRegistrationForm> createState() =>
@@ -78,7 +83,10 @@ class __TravelerRegistrationFormState extends State<_TravelerRegistrationForm> {
               ),
             ),
           );
-          context.go(AppRoutes.verifyEmail, extra: response.email);
+          context.go(
+            AppRoutes.withReturnTarget(AppRoutes.verifyEmail, widget.returnTo),
+            extra: response.email,
+          );
         } else if (state is RegisterFailure) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -195,7 +203,12 @@ class __TravelerRegistrationFormState extends State<_TravelerRegistrationForm> {
                   TextButton(
                     onPressed: isSubmitting
                         ? null
-                        : () => context.go(AppRoutes.login),
+                        : () => context.go(
+                            AppRoutes.withReturnTarget(
+                              AppRoutes.login,
+                              widget.returnTo,
+                            ),
+                          ),
                     child: const Text('Đăng nhập'),
                   ),
                 ],

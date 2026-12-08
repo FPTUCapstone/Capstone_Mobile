@@ -180,6 +180,7 @@ GoRouter createAppRouter(
         name: AppRouteNames.login,
         builder: (_, state) => LoginPage(
           notice: state.extra is String ? state.extra as String : null,
+          returnTo: state.uri.queryParameters['from'],
         ),
       ),
       GoRoute(
@@ -193,13 +194,16 @@ GoRouter createAppRouter(
       GoRoute(
         path: AppRoutes.travelerRegistration,
         name: AppRouteNames.travelerRegistration,
-        builder: (_, _) => const TravelerRegistrationPage(),
+        builder: (_, state) => TravelerRegistrationPage(
+          returnTo: state.uri.queryParameters['from'],
+        ),
       ),
       GoRoute(
         path: AppRoutes.verifyEmail,
         name: AppRouteNames.verifyEmail,
         builder: (_, state) => VerifyEmailPage(
           email: state.extra is String ? state.extra as String : null,
+          returnTo: state.uri.queryParameters['from'],
         ),
       ),
       GoRoute(

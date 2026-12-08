@@ -252,6 +252,13 @@ abstract final class AppRoutes {
     ).toString();
   }
 
+  /// Appends the `from` return target used by the sign-in, registration and
+  /// email-verification routes. A missing or blank target leaves [path] as is.
+  static String withReturnTarget(String path, String? returnTo) {
+    if (returnTo == null || returnTo.trim().isEmpty) return path;
+    return Uri(path: path, queryParameters: {'from': returnTo}).toString();
+  }
+
   static const authPrefix = '/auth';
   static const travelerPrefix = '/traveler';
   static const operatorPrefix = '/operator';

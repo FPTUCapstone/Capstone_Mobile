@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
+import 'package:trip_mate_mobile/app/router/route_guards.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/app/theme/app_typography.dart';
@@ -15,9 +16,13 @@ import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_coastal_app_bar.dart';
 
 class VerifyEmailPage extends StatefulWidget {
-  const VerifyEmailPage({this.email, super.key});
+  const VerifyEmailPage({this.email, this.returnTo, super.key});
 
   final String? email;
+
+  /// The `from` target a Guest started from (for example a tour booking),
+  /// honoured after verification when it is safe for the signed-in role.
+  final String? returnTo;
 
   @override
   State<VerifyEmailPage> createState() => _VerifyEmailPageState();
@@ -89,7 +94,10 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
     return BlocListener<AuthSessionCubit, AuthSessionState>(
       listener: (context, state) {
         if (state.isAuthenticated) {
-          context.go(AppRoutes.traveler);
+          context.go(
+            RouteGuards.returnTargetAfterSignIn(state, widget.returnTo) ??
+                AppRoutes.traveler,
+          );
         } else if (state.status == AuthSessionStatus.failure &&
             _verificationActionPending) {
           setState(() {
@@ -274,7 +282,12 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
                         TextButton(
                           onPressed: state.isLoading
                               ? null
-                              : () => context.go(AppRoutes.login),
+                              : () => context.go(
+                                  AppRoutes.withReturnTarget(
+                                    AppRoutes.login,
+                                    widget.returnTo,
+                                  ),
+                                ),
                           child: const Text('Quay lại đăng nhập'),
                         ),
                       ],
