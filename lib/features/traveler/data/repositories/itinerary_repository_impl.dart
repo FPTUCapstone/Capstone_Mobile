@@ -4,16 +4,19 @@ import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/core/network/dio_client.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_detail_model.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_generation_model.dart';
+import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_pre_trip_check_model.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_suggestions_model.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_summary_model.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_weather_tips_model.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_pre_trip_check.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_stop.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_suggestion.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_summary.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_weather_tips.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_list_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_pre_trip_check_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_suggestion_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_weather_tips_repository.dart';
@@ -25,6 +28,7 @@ final class ItineraryRepositoryImpl
         ItineraryListRepository,
         ItinerarySuggestionRepository,
         ItineraryWeatherTipsRepository,
+        ItineraryPreTripCheckRepository,
         RecommendationFeedbackRepository {
   const ItineraryRepositoryImpl({required DioClient dioClient})
     : _dioClient = dioClient;
@@ -120,6 +124,23 @@ final class ItineraryRepositoryImpl
   }
 
   @override
+  Future<ItineraryPreTripCheck?> getPreTripCheck(int itineraryId) async {
+    if (itineraryId <= 0) return null;
+    try {
+      final response = await _dioClient.dio.get<Object?>(
+        '$_itineraryPath/$itineraryId/pre-trip-check',
+      );
+      return response.statusCode == 200
+          ? ItineraryPreTripCheckModel.tryParse(response.data)
+          : null;
+    } catch (_) {
+      // TM-234: any failure simply shows no banner; no HTTP detail reaches
+      // the traveler.
+      return null;
+    }
+  }
+
+  @override
   Future<ItineraryDetail> accept(int itineraryId) async {
     try {
       final response = await _dioClient.dio.post<Map<String, dynamic>>(
@@ -188,6 +209,7 @@ final class ItineraryRepositoryImpl
     required int itineraryId,
     required SuggestionKind kind,
     required int itemId,
+    bool indoorOnly = false,
   }) async {
     try {
       final response = await _dioClient.dio.get<Map<String, dynamic>>(
@@ -197,6 +219,7 @@ final class ItineraryRepositoryImpl
           SuggestionKind.replace => {
             'kind': 'Replace',
             'replaceItemId': itemId,
+            if (indoorOnly) 'indoorOnly': true,
           },
         },
       );

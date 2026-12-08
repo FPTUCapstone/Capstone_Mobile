@@ -23,6 +23,7 @@ final class ItineraryStopCard extends StatelessWidget {
     this.onTap,
     this.onOpenDetail,
     this.provenanceTag,
+    this.riskText,
     super.key,
   });
 
@@ -40,6 +41,9 @@ final class ItineraryStopCard extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onOpenDetail;
   final String? provenanceTag;
+
+  /// TM-234: the pre-trip risk of this stop; shown as "Cần xem lại".
+  final String? riskText;
 
   @override
   Widget build(BuildContext context) {
@@ -207,6 +211,18 @@ final class ItineraryStopCard extends StatelessWidget {
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                           color: palette.error,
+                        ),
+                      ),
+                    ],
+                    if (riskText case final risk?) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Cần xem lại: $risk',
+                        key: const Key('stop_pre_trip_risk'),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: palette.warningText,
                         ),
                       ),
                     ],

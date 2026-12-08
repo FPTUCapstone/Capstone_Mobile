@@ -246,6 +246,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/address_s
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/external_review_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/group_location_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_list_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_pre_trip_check_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_suggestion_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_weather_tips_repository.dart';
@@ -932,6 +933,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
       () => AddPoiToItineraryUseCase(serviceLocator(), serviceLocator()),
     )
     ..registerLazySingleton<ItineraryWeatherTipsRepository>(
+      () => ItineraryRepositoryImpl(dioClient: serviceLocator()),
+    )
+    ..registerLazySingleton<ItineraryPreTripCheckRepository>(
       () => ItineraryRepositoryImpl(dioClient: serviceLocator()),
     )
     ..registerLazySingleton<ItinerarySuggestionRepository>(

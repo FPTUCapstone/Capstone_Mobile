@@ -32,6 +32,7 @@ final class ItinerarySuggestionsCubit extends Cubit<ItinerarySuggestionsState> {
     required int itineraryId,
     required SuggestionKind kind,
     required int itemId,
+    bool indoorOnly = false,
   }) async {
     emit(const ItinerarySuggestionsState());
     try {
@@ -39,6 +40,7 @@ final class ItinerarySuggestionsCubit extends Cubit<ItinerarySuggestionsState> {
         itineraryId: itineraryId,
         kind: kind,
         itemId: itemId,
+        indoorOnly: indoorOnly,
       );
       if (isClosed) return;
       emit(

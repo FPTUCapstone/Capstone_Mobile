@@ -41,6 +41,9 @@ final class EmergencyPushHandler {
       TravelerBookingHint(:final bookingId) => AppRoutes.travelerEmergency(
         bookingId,
       ),
+      TravelerPreTripHint(:final itineraryId) => AppRoutes.itineraryDetailPath(
+        itineraryId,
+      ),
     };
     if (hint.opened) {
       dismissSurface?.call();

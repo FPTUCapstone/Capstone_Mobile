@@ -15,8 +15,20 @@ sealed class EmergencyPushHint {
   }) => switch (data['type']) {
     'uc70_weather_safety_review' => _review(data, opened),
     'uc70_booking_emergency' => _booking(data, opened),
+    'PreTripCheck' => _preTrip(data, opened),
     _ => null,
   };
+
+  static TravelerPreTripHint? _preTrip(Map<String, dynamic> data, bool opened) {
+    final itineraryId = _id(data['itineraryId']);
+    if (itineraryId == null) return null;
+    final date = data['date'];
+    return TravelerPreTripHint(
+      itineraryId: itineraryId,
+      date: date is String ? date : null,
+      opened: opened,
+    );
+  }
 
   static OperatorReviewHint? _review(Map<String, dynamic> data, bool opened) {
     final reviewId = _id(data['reviewId']);
@@ -73,4 +85,22 @@ final class TravelerBookingHint extends EmergencyPushHint {
 
   @override
   String get dedupeKey => 'booking:$bookingId:$operationId:$opened';
+}
+
+/// TM-234: the evening "check tomorrow's itinerary" notice. The app opens the
+/// itinerary, which reads the risks from REST (`pre-trip-check`).
+final class TravelerPreTripHint extends EmergencyPushHint {
+  const TravelerPreTripHint({
+    required this.itineraryId,
+    required this.date,
+    required super.opened,
+  });
+
+  final int itineraryId;
+
+  /// Local trip date, `yyyy-MM-dd`; only used to tell two notices apart.
+  final String? date;
+
+  @override
+  String get dedupeKey => 'pre-trip:$itineraryId:$date:$opened';
 }

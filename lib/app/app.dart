@@ -76,6 +76,8 @@ class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
         await locateOptional<OperatorSafetyReviewsCubit>()?.refresh(),
       TravelerBookingHint() =>
         await locateOptional<TravelerEmergencyNoticesCubit>()?.refresh(),
+      // The itinerary page reads the risks itself when it opens.
+      TravelerPreTripHint() => null,
     },
     surface: (location) => _messengerKey.currentState?.showSnackBar(
       emergencyUpdateSnackBar(onOpen: () => _router.push(location)),
