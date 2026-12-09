@@ -341,6 +341,14 @@ final class _BookingFormViewState extends State<_BookingFormView> {
           ),
           const SizedBox(height: AppSpacing.md),
 
+          // ── Section 2.5: Additional Participant Info ───────────────────
+          if (state.participantCounts.total > 1)
+            _AdditionalParticipantsSection(
+              state: state,
+              cubit: cubit,
+              inputDecoration: _inputDecoration,
+            ),
+
           // ── Section 3: Voucher Code ─────────────────────────────────────
           AppSectionCard(
             title: 'Mã ưu đãi / Voucher',
@@ -512,7 +520,10 @@ final class _BookingFormViewState extends State<_BookingFormView> {
             onPressed: state.canAttemptSubmit
                 ? () {
                     setState(() => _showContactErrors = true);
-                    if (state.canSubmit) cubit.submit();
+                    final participantErrors = cubit.validateParticipants();
+                    if (participantErrors.isEmpty && state.canSubmit) {
+                      cubit.submit();
+                    }
                   }
                 : null,
             style: FilledButton.styleFrom(
@@ -1410,5 +1421,203 @@ final class _BookingConfirmedView extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+final class _AdditionalParticipantsSection extends StatelessWidget {
+  const _AdditionalParticipantsSection({
+    required this.state,
+    required this.cubit,
+    required this.inputDecoration,
+  });
+
+  final BookTourState state;
+  final BookTourCubit cubit;
+  final InputDecoration Function(
+    TripMateColors c, {
+    required String labelText,
+    required String hintText,
+    required IconData icon,
+    String? errorText,
+  })
+  inputDecoration;
+
+  static Color _badgeColor(ParticipantType type) => switch (type) {
+    ParticipantType.adult => const Color(0xFF103B39),
+    ParticipantType.child => const Color(0xFFF59E0B),
+    ParticipantType.infant => const Color(0xFFF472B6),
+  };
+
+  static String _typeLabel(ParticipantType type) => switch (type) {
+    ParticipantType.adult => 'NL',
+    ParticipantType.child => 'TE',
+    ParticipantType.infant => 'EB',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final slots = buildParticipantSlots(state.participantCounts);
+    if (slots.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      children: [
+        for (final slot in slots) ...[
+          AppSectionCard(
+            title: slot.label,
+            icon: Icons.person_outline,
+            trailing: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: _badgeColor(slot.participantType),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                _typeLabel(slot.participantType),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            child: _ParticipantFields(
+              slotKey: slot.key,
+              state: state,
+              cubit: cubit,
+              inputDecoration: inputDecoration,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+      ],
+    );
+  }
+}
+
+final class _ParticipantFields extends StatefulWidget {
+  const _ParticipantFields({
+    required this.slotKey,
+    required this.state,
+    required this.cubit,
+    required this.inputDecoration,
+  });
+
+  final String slotKey;
+  final BookTourState state;
+  final BookTourCubit cubit;
+  final InputDecoration Function(
+    TripMateColors c, {
+    required String labelText,
+    required String hintText,
+    required IconData icon,
+    String? errorText,
+  })
+  inputDecoration;
+
+  @override
+  State<_ParticipantFields> createState() => _ParticipantFieldsState();
+}
+
+final class _ParticipantFieldsState extends State<_ParticipantFields> {
+  final _dobController = TextEditingController();
+
+  @override
+  void didUpdateWidget(covariant _ParticipantFields oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final info = widget.state.participantInfoMap[widget.slotKey];
+    final dob = info?.dateOfBirth ?? '';
+    if (_dobController.text != dob) {
+      _dobController.text = dob;
+    }
+  }
+
+  @override
+  void dispose() {
+    _dobController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tmColors;
+    final errors = widget.state.participantErrors;
+    final slotKey = widget.slotKey;
+
+    return Column(
+      children: [
+        TextField(
+          key: Key('participant-name-$slotKey'),
+          textInputAction: TextInputAction.next,
+          decoration: widget.inputDecoration(
+            c,
+            labelText: 'Họ và tên *',
+            hintText: 'VD: Nguyễn Văn B',
+            icon: Icons.person_outline_rounded,
+            errorText: errors['$slotKey:fullName'],
+          ),
+          onChanged: (v) =>
+              widget.cubit.updateParticipantField(slotKey, fullName: v),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        TextField(
+          key: Key('participant-phone-$slotKey'),
+          keyboardType: TextInputType.phone,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(10),
+          ],
+          textInputAction: TextInputAction.next,
+          decoration: widget.inputDecoration(
+            c,
+            labelText: 'Số điện thoại *',
+            hintText: 'VD: 0912345678',
+            icon: Icons.phone_outlined,
+            errorText: errors['$slotKey:phoneNumber'],
+          ),
+          onChanged: (v) =>
+              widget.cubit.updateParticipantField(slotKey, phoneNumber: v),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        GestureDetector(
+          onTap: () => _pickDate(context),
+          child: AbsorbPointer(
+            child: TextField(
+              key: Key('participant-dob-$slotKey'),
+              controller: _dobController,
+              decoration: widget.inputDecoration(
+                c,
+                labelText: 'Ngày sinh *',
+                hintText: 'DD/MM/YYYY',
+                icon: Icons.cake_outlined,
+                errorText: errors['$slotKey:dateOfBirth'],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickDate(BuildContext context) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: now.subtract(const Duration(days: 365 * 20)),
+      firstDate: DateTime(1900),
+      lastDate: now,
+      helpText: 'Chọn ngày sinh',
+      cancelText: 'Hủy',
+      confirmText: 'Chọn',
+    );
+    if (picked != null) {
+      String pad(int n) => n.toString().padLeft(2, '0');
+      final formatted =
+          '${pad(picked.day)}/${pad(picked.month)}/${picked.year}';
+      _dobController.text = formatted;
+      widget.cubit.updateParticipantField(
+        widget.slotKey,
+        dateOfBirth: formatted,
+      );
+    }
   }
 }
