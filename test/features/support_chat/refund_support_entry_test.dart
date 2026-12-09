@@ -15,6 +15,7 @@ import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_c
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_participant.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/create_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contact_use_case.dart';
+import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contract_pdf_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/quote_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/presentation/cubit/book_tour_cubit.dart';
 import 'package:trip_mate_mobile/features/booking_refund/domain/entities/booking_refund_progress.dart';
@@ -58,6 +59,7 @@ void main() {
               quoteBooking: QuoteBookingUseCase(booking),
               createBooking: CreateBookingUseCase(booking),
               getBookingContact: GetBookingContactUseCase(booking),
+              getBookingContractPdf: GetBookingContractPdfUseCase(booking),
             ),
           );
       final router = createAppRouter(session);

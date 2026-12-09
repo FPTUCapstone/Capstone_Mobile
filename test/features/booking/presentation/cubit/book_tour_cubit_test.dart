@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_participant.dart';
+import 'package:trip_mate_mobile/features/booking/domain/entities/booking_quote.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/participant_type.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/create_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contact_use_case.dart';
+import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contract_pdf_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/quote_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/presentation/cubit/book_tour_cubit.dart';
 import 'package:trip_mate_mobile/features/booking/presentation/cubit/book_tour_state.dart';
@@ -18,12 +20,43 @@ BookTourCubit _cubit(
   quoteBooking: QuoteBookingUseCase(repository),
   createBooking: CreateBookingUseCase(repository),
   getBookingContact: GetBookingContactUseCase(repository),
+  getBookingContractPdf: GetBookingContractPdfUseCase(repository),
 );
 
 Future<void> _settle() =>
     Future<void>.delayed(const Duration(milliseconds: 400));
 
 void main() {
+  test(
+    'requires the current contract acceptance before creating a booking',
+    () async {
+      final repository = FakeBookingRepository()
+        ..contract = const BookingContract(
+          versionId: '2',
+          acceptanceToken: 'first',
+        );
+      final cubit = _cubit(repository);
+      addTearDown(cubit.close);
+      await _settle();
+      cubit.setAgreedToTerms(true);
+      await cubit.submit();
+      expect(repository.createCalls, isEmpty);
+
+      cubit.setContractAccepted('first', true);
+      repository.contract = const BookingContract(
+        versionId: '3',
+        acceptanceToken: 'second',
+      );
+      cubit.applyVoucherCode('NEW');
+      await _settle();
+      await cubit.submit();
+      expect(repository.createCalls, isEmpty);
+
+      cubit.setContractAccepted('second', true);
+      await cubit.submit();
+      expect(repository.createTokens, ['second']);
+    },
+  );
   test('invalid lead contact never reaches create booking', () async {
     final repository = FakeBookingRepository();
     final cubit = _cubit(repository);
@@ -70,6 +103,7 @@ void main() {
       quoteBooking: QuoteBookingUseCase(repository),
       createBooking: CreateBookingUseCase(repository),
       getBookingContact: GetBookingContactUseCase(repository),
+      getBookingContractPdf: GetBookingContractPdfUseCase(repository),
     );
     addTearDown(cubit.close);
     await _settle();

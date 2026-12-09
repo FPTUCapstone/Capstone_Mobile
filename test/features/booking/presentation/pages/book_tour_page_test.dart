@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/app/theme/app_theme.dart';
+import 'package:trip_mate_mobile/features/booking/domain/entities/booking_quote.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/create_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contact_use_case.dart';
+import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contract_pdf_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/quote_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/presentation/cubit/book_tour_cubit.dart';
 import 'package:trip_mate_mobile/features/booking/presentation/pages/book_tour_page.dart';
@@ -11,6 +13,47 @@ import 'package:trip_mate_mobile/features/booking/presentation/pages/book_tour_p
 import '../../booking_fakes.dart';
 
 void main() {
+  testWidgets('opens contract fullscreen and restores the booking form', (
+    tester,
+  ) async {
+    final repository = FakeBookingRepository()
+      ..contract = const BookingContract(
+        versionId: '2',
+        acceptanceToken: 'first',
+      );
+    final cubit = BookTourCubit(
+      tourScheduleId: '123',
+      quoteBooking: QuoteBookingUseCase(repository),
+      createBooking: CreateBookingUseCase(repository),
+      getBookingContact: GetBookingContactUseCase(repository),
+      getBookingContractPdf: GetBookingContractPdfUseCase(repository),
+    );
+    addTearDown(cubit.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: BlocProvider.value(value: cubit, child: const BookTourPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    cubit.updateLeadFullName('Traveler');
+    final preview = find.text('Xem hợp đồng lữ hành (PDF)');
+    await tester.ensureVisible(preview);
+    await tester.pumpAndSettle();
+    final position = tester.getTopLeft(preview);
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.widgetWithText(AppBar, 'Hợp đồng lữ hành'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(preview), position);
+    expect(cubit.state.leadFullName, 'Traveler');
+    expect(cubit.state.acceptedContractToken, isNull);
+  });
+
   testWidgets('invalid contact shows inline errors before booking submission', (
     tester,
   ) async {
@@ -20,6 +63,7 @@ void main() {
       quoteBooking: QuoteBookingUseCase(repository),
       createBooking: CreateBookingUseCase(repository),
       getBookingContact: GetBookingContactUseCase(repository),
+      getBookingContractPdf: GetBookingContractPdfUseCase(repository),
     );
     addTearDown(cubit.close);
     await tester.pumpWidget(
@@ -79,6 +123,7 @@ void main() {
         quoteBooking: QuoteBookingUseCase(repository),
         createBooking: CreateBookingUseCase(repository),
         getBookingContact: GetBookingContactUseCase(repository),
+        getBookingContractPdf: GetBookingContractPdfUseCase(repository),
       );
       addTearDown(cubit.close);
 
@@ -105,6 +150,7 @@ void main() {
         quoteBooking: QuoteBookingUseCase(repository),
         createBooking: CreateBookingUseCase(repository),
         getBookingContact: GetBookingContactUseCase(repository),
+        getBookingContractPdf: GetBookingContractPdfUseCase(repository),
       );
       addTearDown(cubit.close);
 

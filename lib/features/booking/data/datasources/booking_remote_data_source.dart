@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:trip_mate_mobile/core/network/dio_client.dart';
 import 'package:trip_mate_mobile/features/booking/data/models/booking_contact_model.dart';
@@ -16,10 +18,13 @@ abstract interface class BookingRemoteDataSource {
     BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   });
 
+  Future<Uint8List> getContractPdf(String id, {String? versionId});
+
   Future<TourBooking> createBooking({
     required String tourScheduleId,
     required List<BookingParticipant> participants,
     required String idempotencyKey,
+    String? contractAcceptanceToken,
     String? voucherCode,
     BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   });
@@ -58,10 +63,28 @@ final class DioBookingRemoteDataSource implements BookingRemoteDataSource {
   }
 
   @override
+  Future<Uint8List> getContractPdf(String id, {String? versionId}) async {
+    final encodedId = Uri.encodeComponent(id);
+    final path = versionId == null
+        ? '/api/v1/traveler/bookings/$encodedId/contract/pdf'
+        : '$_bookingsPath/schedules/$encodedId/contract/${Uri.encodeComponent(versionId)}/pdf';
+    final response = await _dio.get<Uint8List>(
+      path,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final bytes = response.data;
+    if (bytes == null || bytes.isEmpty) {
+      throw const FormatException('Empty PDF.');
+    }
+    return bytes;
+  }
+
+  @override
   Future<TourBooking> createBooking({
     required String tourScheduleId,
     required List<BookingParticipant> participants,
     required String idempotencyKey,
+    String? contractAcceptanceToken,
     String? voucherCode,
     BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   }) async {
@@ -70,6 +93,7 @@ final class DioBookingRemoteDataSource implements BookingRemoteDataSource {
       data: {
         'tourScheduleId': tourScheduleId,
         'participants': [for (final p in participants) p.toJson()],
+        'contractAcceptanceToken': ?contractAcceptanceToken,
         'voucherCode': ?voucherCode,
         if (paymentPlan == BookingPaymentPlan.deposit)
           'paymentPlan': paymentPlan.wireValue,

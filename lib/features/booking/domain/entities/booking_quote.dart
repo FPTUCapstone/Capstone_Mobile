@@ -2,6 +2,19 @@ import 'package:equatable/equatable.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_participant.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/participant_type.dart';
 
+final class BookingContract extends Equatable {
+  const BookingContract({
+    required this.versionId,
+    required this.acceptanceToken,
+  });
+
+  final String versionId;
+  final String acceptanceToken;
+
+  @override
+  List<Object?> get props => [versionId, acceptanceToken];
+}
+
 enum BookingPaymentPlan {
   full('Full'),
   deposit('Deposit');
@@ -48,6 +61,7 @@ final class BookingQuote extends Equatable {
     required this.totalAmount,
     required this.remainingSlots,
     this.appliedVoucherCode,
+    this.contract,
     this.allowDeposit = false,
     this.depositEligible = false,
     this.depositIneligibleReason,
@@ -70,6 +84,7 @@ final class BookingQuote extends Equatable {
   final int totalAmount;
   final int remainingSlots;
   final String? appliedVoucherCode;
+  final BookingContract? contract;
   final bool allowDeposit;
   final bool depositEligible;
   final String? depositIneligibleReason;
@@ -100,6 +115,7 @@ final class BookingQuote extends Equatable {
     totalAmount,
     remainingSlots,
     appliedVoucherCode,
+    contract,
     allowDeposit,
     depositEligible,
     depositIneligibleReason,

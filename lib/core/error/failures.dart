@@ -9,6 +9,13 @@ sealed class Failure extends Equatable implements Exception {
   List<Object?> get props => [message];
 }
 
+final class BookingContractAcceptanceFailure extends Failure {
+  const BookingContractAcceptanceFailure()
+    : super(
+        'Hợp đồng đã thay đổi hoặc xác nhận đã hết hạn. Vui lòng xem và xác nhận lại.',
+      );
+}
+
 final class NetworkFailure extends Failure {
   const NetworkFailure([super.message = 'Vui lòng kiểm tra kết nối mạng.']);
 }

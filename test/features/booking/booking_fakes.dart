@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_contact.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_participant.dart';
@@ -11,6 +13,7 @@ BookingQuote sampleQuote({
   int discountAmount = 0,
   int remainingSlots = 5,
   String? appliedVoucherCode,
+  BookingContract? contract,
 }) {
   final subtotal = counts.total * unitPrice;
   return BookingQuote(
@@ -43,6 +46,7 @@ BookingQuote sampleQuote({
     totalAmount: subtotal - discountAmount,
     remainingSlots: remainingSlots,
     appliedVoucherCode: appliedVoucherCode,
+    contract: contract,
   );
 }
 
@@ -57,6 +61,9 @@ final class FakeBookingRepository implements BookingRepository {
       email: 'traveler@example.com',
     ),
   });
+
+  BookingContract? contract;
+  final createTokens = <String?>[];
 
   int failQuotes;
   int failCreates;
@@ -90,18 +97,25 @@ final class FakeBookingRepository implements BookingRepository {
     return sampleQuote(
       counts: participantCounts,
       appliedVoucherCode: voucherCode,
+      contract: contract,
     );
   }
+
+  @override
+  Future<Uint8List> getContractPdf(String id, {String? versionId}) async =>
+      throw const NetworkFailure();
 
   @override
   Future<TourBooking> createBooking({
     required String tourScheduleId,
     required List<BookingParticipant> participants,
     required String idempotencyKey,
+    String? contractAcceptanceToken,
     String? voucherCode,
     BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   }) async {
     createKeys.add(idempotencyKey);
+    createTokens.add(contractAcceptanceToken);
     createCalls.add((tourScheduleId, participants, voucherCode));
     createPlans.add(paymentPlan);
     if (failCreates > 0) {

@@ -57,6 +57,7 @@ import 'package:trip_mate_mobile/features/booking/domain/entities/booking_partic
 import 'package:trip_mate_mobile/features/booking/domain/repositories/booking_repository.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/create_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contact_use_case.dart';
+import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contract_pdf_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/quote_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/presentation/cubit/book_tour_cubit.dart';
 import 'package:trip_mate_mobile/features/booking_cancellation/data/datasources/booking_cancellation_remote_data_source.dart';
@@ -685,6 +686,7 @@ Future<void> configureDependencies({AppConfig? config}) async {
         quoteBooking: serviceLocator(),
         createBooking: serviceLocator(),
         getBookingContact: serviceLocator(),
+        getBookingContractPdf: GetBookingContractPdfUseCase(serviceLocator()),
       ),
     )
     ..registerLazySingleton<PaymentRemoteDataSource>(
