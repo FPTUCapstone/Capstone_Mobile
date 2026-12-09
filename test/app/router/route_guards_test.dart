@@ -119,6 +119,10 @@ void main() {
           path: AppRoutes.createItinerary,
           builder: (_, _) => const Text('Create itinerary'),
         ),
+        GoRoute(
+          path: AppRoutes.verifyEmail,
+          builder: (_, _) => const Text('Verify email'),
+        ),
       ],
     );
     addTearDown(router.dispose);
@@ -126,6 +130,49 @@ void main() {
     await tester.pumpAndSettle();
     return router.routerDelegate.currentConfiguration.last.matchedLocation;
   }
+
+  testWidgets(
+    'TM-241: a Traveler verified after sign-up returns to the booking they started',
+    (tester) async {
+      const session = AuthSessionState.authenticated(UserRole.traveler);
+      final verify = Uri(
+        path: AppRoutes.verifyEmail,
+        queryParameters: {'from': AppRoutes.bookTour('rec-101', 'sch-9')},
+      ).toString();
+
+      expect(
+        await resolve(tester, session, verify),
+        '/explore/tours/rec-101/book',
+      );
+    },
+  );
+
+  testWidgets(
+    'TM-241: an external return target after verification falls back to the Traveler home',
+    (tester) async {
+      const session = AuthSessionState.authenticated(UserRole.traveler);
+      for (final target in ['https://example.com', '//example.com/traveler']) {
+        final verify = Uri(
+          path: AppRoutes.verifyEmail,
+          queryParameters: {'from': target},
+        ).toString();
+        expect(await resolve(tester, session, verify), AppRoutes.traveler);
+      }
+    },
+  );
+
+  testWidgets(
+    'TM-241: an unauthenticated Guest may stay on email verification with a return target',
+    (tester) async {
+      const session = AuthSessionState.unauthenticated();
+      final verify = Uri(
+        path: AppRoutes.verifyEmail,
+        queryParameters: {'from': AppRoutes.bookTour('rec-101', 'sch-9')},
+      ).toString();
+
+      expect(await resolve(tester, session, verify), AppRoutes.verifyEmail);
+    },
+  );
 
   testWidgets('the operator inbox follows the operator workspace permissions', (
     tester,

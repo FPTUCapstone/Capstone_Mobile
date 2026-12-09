@@ -415,6 +415,65 @@ void main() {
       expect(find.text('Traveler destination'), findsOneWidget);
     });
 
+    testWidgets(
+      'TM-241: successful verification returns to the booking the Guest started',
+      (tester) async {
+        final cubit = AuthSessionCubit(
+          FakeAuthRepository(),
+          FakeSecureStorageService(),
+          FakeFirebaseAuthService(refreshToken: 'refreshed-token'),
+        );
+        await tester.pumpWidget(
+          _routerTestApp(cubit, returnTo: '/explore/tours/rec-101/book'),
+        );
+
+        await tester.tap(find.text('Tôi đã xác minh email'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Booking destination'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'TM-241: an external return target falls back to the Traveler area',
+      (tester) async {
+        final cubit = AuthSessionCubit(
+          FakeAuthRepository(),
+          FakeSecureStorageService(),
+          FakeFirebaseAuthService(refreshToken: 'refreshed-token'),
+        );
+        await tester.pumpWidget(
+          _routerTestApp(cubit, returnTo: 'https://example.com'),
+        );
+
+        await tester.tap(find.text('Tôi đã xác minh email'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Traveler destination'), findsOneWidget);
+      },
+    );
+
+    testWidgets('TM-241: Back to sign in keeps the return target', (
+      tester,
+    ) async {
+      final cubit = AuthSessionCubit(
+        FakeAuthRepository(),
+        FakeSecureStorageService(),
+        FakeFirebaseAuthService(),
+      );
+      await tester.pumpWidget(
+        _routerTestApp(cubit, returnTo: '/explore/tours/rec-101/book'),
+      );
+
+      await tester.tap(find.text('Quay lại đăng nhập'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Sign in destination from=/explore/tours/rec-101/book'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('Back to sign in navigates to the sign-in route', (
       tester,
     ) async {
@@ -473,14 +532,27 @@ Widget _testApp({required AuthSessionCubit cubit, String? email}) {
   );
 }
 
-Widget _routerTestApp(AuthSessionCubit cubit) {
+Widget _routerTestApp(AuthSessionCubit cubit, {String? returnTo}) {
   final router = GoRouter(
     initialLocation: '/verify',
     routes: [
-      GoRoute(path: '/verify', builder: (_, _) => const VerifyEmailPage()),
+      GoRoute(
+        path: '/verify',
+        builder: (_, _) => VerifyEmailPage(returnTo: returnTo),
+      ),
       GoRoute(
         path: '/auth/login',
-        builder: (_, _) => const Scaffold(body: Text('Sign in destination')),
+        builder: (_, state) => Scaffold(
+          body: Text(
+            state.uri.queryParameters['from'] == null
+                ? 'Sign in destination'
+                : 'Sign in destination from=${state.uri.queryParameters['from']}',
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/explore/tours/:tourId/book',
+        builder: (_, _) => const Scaffold(body: Text('Booking destination')),
       ),
       GoRoute(
         path: '/traveler',

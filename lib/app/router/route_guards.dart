@@ -50,8 +50,14 @@ abstract final class RouteGuards {
         ? AppRoutes.traveler
         : operatorHome;
 
-    if (location == AppRoutes.login) {
-      return _safeReturnLocation(session, routerState.uri) ?? home;
+    // A Guest may reach verification through registration while carrying the
+    // same return target as Sign In (TM-241), so both honour it.
+    if (location == AppRoutes.login || location == AppRoutes.verifyEmail) {
+      return returnTargetAfterSignIn(
+            session,
+            routerState.uri.queryParameters['from'],
+          ) ??
+          home;
     }
     if (location == AppRoutes.splash ||
         location == AppRoutes.guestHome ||
@@ -106,8 +112,12 @@ abstract final class RouteGuards {
   static bool _isBookingRefundRoute(String path) =>
       RegExp(r'^/bookings/[1-9]\d*/refund$').hasMatch(path);
 
-  static String? _safeReturnLocation(AuthSessionState session, Uri loginUri) {
-    final rawTarget = loginUri.queryParameters['from'];
+  /// The in-app location a freshly signed-in [session] may return to, or null
+  /// when [rawTarget] is missing, external or outside the role's scope.
+  static String? returnTargetAfterSignIn(
+    AuthSessionState session,
+    String? rawTarget,
+  ) {
     if (rawTarget == null) return null;
     final target = Uri.tryParse(rawTarget);
     if (target == null ||
