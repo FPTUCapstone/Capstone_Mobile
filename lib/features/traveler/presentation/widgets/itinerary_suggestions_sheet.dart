@@ -22,6 +22,7 @@ Future<ItinerarySuggestion?> showItinerarySuggestionsSheet(
   required int itineraryId,
   required SuggestionKind kind,
   required int itemId,
+  bool indoorOnly = false,
   ExternalReviewRepository? reviewRepository,
   String? Function(int poiId)? stopName,
   DateTime? currentEndTime,
@@ -36,9 +37,13 @@ Future<ItinerarySuggestion?> showItinerarySuggestionsSheet(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (_) => BlocProvider(
-      create: (_) =>
-          ItinerarySuggestionsCubit(repository: repository)
-            ..load(itineraryId: itineraryId, kind: kind, itemId: itemId),
+      create: (_) => ItinerarySuggestionsCubit(repository: repository)
+        ..load(
+          itineraryId: itineraryId,
+          kind: kind,
+          itemId: itemId,
+          indoorOnly: indoorOnly,
+        ),
       child: _SuggestionsSheet(
         kind: kind,
         reviewRepository: reviewRepository,

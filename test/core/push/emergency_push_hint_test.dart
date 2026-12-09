@@ -27,8 +27,32 @@ const _bookingData = {
   'committedAtUtc': '2026-11-03T08:00:00.0000000Z',
 };
 
+const _preTripData = {
+  'type': 'PreTripCheck',
+  'itineraryId': '123',
+  'date': '2026-12-10',
+};
+
 void main() {
   group('contract', () {
+    test('reads the TM-234 pre-trip payload', () {
+      final hint = EmergencyPushHint.tryParse(_preTripData, opened: true);
+
+      expect(hint, isA<TravelerPreTripHint>());
+      expect((hint! as TravelerPreTripHint).itineraryId, 123);
+      expect(hint.dedupeKey, 'pre-trip:123:2026-12-10:true');
+    });
+
+    test('a pre-trip payload without an itinerary is ignored', () {
+      expect(
+        EmergencyPushHint.tryParse(const {
+          'type': 'PreTripCheck',
+          'itineraryId': 'x',
+        }, opened: true),
+        isNull,
+      );
+    });
+
     test('reads the frozen review payload', () {
       final hint = EmergencyPushHint.tryParse(_reviewData, opened: true);
 
@@ -339,6 +363,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(SnackBar), findsNothing);
+    });
+
+    test('opening a pre-trip notice goes to the itinerary', () async {
+      await handler.handle(
+        EmergencyPushHint.tryParse(_preTripData, opened: true)!,
+      );
+
+      expect(opened, ['/traveler/itineraries/123']);
     });
 
     test('opening a notice dismisses the in-app surface first', () async {

@@ -16,17 +16,20 @@ import 'package:trip_mate_mobile/features/stays/presentation/stay_pages.dart';
 import 'package:trip_mate_mobile/features/support_chat/domain/entities/support_chat.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_pre_trip_check.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_stop.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_suggestion.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/pending_explanation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/external_review_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_pre_trip_check_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_suggestion_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_weather_tips_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/route_directions_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/itinerary_stops.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_detail_state.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_pre_trip_check_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_route_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_weather_tips_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_weather_tips_state.dart';
@@ -39,6 +42,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/widgets/itinerar
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/itinerary_stop_card.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/itinerary_suggestions_sheet.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/itinerary_weather_tips_card.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/widgets/pre_trip_check_banner.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/trip_map.dart';
 import 'package:trip_mate_mobile/features/trip_history/utils/trip_formatters.dart';
 import 'package:trip_mate_mobile/shared/widgets/error_view.dart';
@@ -51,6 +55,7 @@ final class ItineraryDetailPage extends StatefulWidget {
     this.stayRepository,
     this.reviewRepository,
     this.weatherTipsRepository,
+    this.preTripCheckRepository,
     this.directionsRepository,
     this.useMapbox,
     super.key,
@@ -79,6 +84,10 @@ final class ItineraryDetailPage extends StatefulWidget {
   /// Without a repository the weather card is never shown.
   final ItineraryWeatherTipsRepository? weatherTipsRepository;
 
+  /// TM-234: where the pre-trip check comes from; defaults to the registered
+  /// one. Without a repository the banner is never shown.
+  final ItineraryPreTripCheckRepository? preTripCheckRepository;
+
   @override
   State<ItineraryDetailPage> createState() => _ItineraryDetailPageState();
 }
@@ -96,6 +105,11 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
     repository:
         widget.weatherTipsRepository ??
         locateOptional<ItineraryWeatherTipsRepository>(),
+  );
+  late final _preTripCubit = ItineraryPreTripCheckCubit(
+    repository:
+        widget.preTripCheckRepository ??
+        locateOptional<ItineraryPreTripCheckRepository>(),
   );
   final _mapKey = GlobalKey<TripMapState>();
   final _rowKeys = <int, GlobalKey>{};
@@ -124,6 +138,7 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
     _messenger?.hideCurrentSnackBar();
     _routeCubit.close();
     _weatherCubit.close();
+    _preTripCubit.close();
     super.dispose();
   }
 
@@ -187,6 +202,8 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
           // UC-10: weather tips, asked for once the itinerary has loaded
           // (the cubit ignores an id it already asked for).
           unawaited(_weatherCubit.load(detail.itineraryId));
+          // TM-234: risks of a trip today or tomorrow, again for each version.
+          unawaited(_preTripCubit.load(detail));
         }
         final messenger = ScaffoldMessenger.of(context);
         if (state.status == ItineraryDetailStatus.failure &&
@@ -232,20 +249,27 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
             ),
           );
         }
-        return _DetailContent(
-          state: state,
-          suggestionRepository:
-              widget.suggestionRepository ??
-              locateOptional<ItinerarySuggestionRepository>(),
-          reviewRepository:
-              widget.reviewRepository ??
-              locateOptional<ExternalReviewRepository>(),
-          stayRepository: widget.stayRepository,
-          map: _buildMap(state.detail!),
-          weatherCubit: _weatherCubit,
-          highlightedItemId: _highlightedItemId,
-          rowKeyOf: (itemId) => _rowKeys.putIfAbsent(itemId, GlobalKey.new),
-          onSelectItem: _selectItem,
+        return BlocBuilder<
+          ItineraryPreTripCheckCubit,
+          ItineraryPreTripCheckState
+        >(
+          bloc: _preTripCubit,
+          builder: (context, preTrip) => _DetailContent(
+            state: state,
+            suggestionRepository:
+                widget.suggestionRepository ??
+                locateOptional<ItinerarySuggestionRepository>(),
+            reviewRepository:
+                widget.reviewRepository ??
+                locateOptional<ExternalReviewRepository>(),
+            stayRepository: widget.stayRepository,
+            map: _buildMap(state.detail!),
+            weatherCubit: _weatherCubit,
+            preTripCheck: preTrip.check,
+            highlightedItemId: _highlightedItemId,
+            rowKeyOf: (itemId) => _rowKeys.putIfAbsent(itemId, GlobalKey.new),
+            onSelectItem: _selectItem,
+          ),
         );
       },
     );
@@ -263,6 +287,7 @@ final class _DetailContent extends StatelessWidget {
     this.reviewRepository,
     this.map,
     this.highlightedItemId,
+    this.preTripCheck,
   });
 
   final ItineraryDetailState state;
@@ -271,6 +296,9 @@ final class _DetailContent extends StatelessWidget {
   final ExternalReviewRepository? reviewRepository;
   final Widget? map;
   final ItineraryWeatherTipsCubit weatherCubit;
+
+  /// TM-234: flagged stops of the version on screen; `null` shows nothing.
+  final ItineraryPreTripCheck? preTripCheck;
   final int? highlightedItemId;
   final GlobalKey Function(int itemId) rowKeyOf;
   final ValueChanged<ItineraryDetailItem> onSelectItem;
@@ -520,6 +548,23 @@ final class _DetailContent extends StatelessWidget {
                   const SizedBox(height: 10),
                 ],
                 ItineraryCostSummary(detail: detail),
+                if (preTripCheck case final check?
+                    when check.stops.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  PreTripCheckBanner(
+                    check: check,
+                    // A manual itinerary has no scheduling request: it can be
+                    // neither evaluated nor adjusted (TM-234 spec §9).
+                    canReplace:
+                        state.canEditNow &&
+                        suggestionRepository != null &&
+                        detail.schedulingRequestId > 0,
+                    onFindIndoor: (itemId) =>
+                        _replaceFlagged(context, itemId, indoorOnly: true),
+                    onFindReplacement: (itemId) =>
+                        _replaceFlagged(context, itemId, indoorOnly: false),
+                  ),
+                ],
                 BlocBuilder<
                   ItineraryWeatherTipsCubit,
                   ItineraryWeatherTipsState
@@ -742,6 +787,7 @@ final class _DetailContent extends StatelessWidget {
                         shiftMinutes: item.poiId == null
                             ? null
                             : state.shiftedArrivals[item.poiId],
+                        riskText: _riskTextOf(item.itemId),
                         actions: visitIndex < 0
                             ? const {}
                             : _actionsFor(item, visits.length),
@@ -900,6 +946,55 @@ final class _DetailContent extends StatelessWidget {
           ItineraryStopAction.reviews,
       };
 
+  /// TM-234: the risk texts of a flagged stop, shown on its card.
+  String? _riskTextOf(int itemId) {
+    for (final stop in preTripCheck?.stops ?? const <PreTripStopRisk>[]) {
+      if (stop.itineraryItemId == itemId) {
+        return stop.risks.map((risk) => risk.text).join(' · ');
+      }
+    }
+    return null;
+  }
+
+  Future<void> _replaceFlagged(
+    BuildContext context,
+    int itemId, {
+    required bool indoorOnly,
+  }) async {
+    final item = state.detail?.items
+        .where((candidate) => candidate.itemId == itemId)
+        .firstOrNull;
+    if (item == null) return;
+    await _replaceStop(context, item, indoorOnly: indoorOnly);
+  }
+
+  Future<void> _replaceStop(
+    BuildContext context,
+    ItineraryDetailItem item, {
+    bool indoorOnly = false,
+  }) async {
+    final poiId = item.poiId;
+    if (poiId == null) return;
+    if (item.isMandatory &&
+        !await _confirmMandatoryChange(context, item, replacing: true)) {
+      return;
+    }
+    if (!context.mounted) return;
+    final chosen = await _pickSuggestion(
+      context,
+      SuggestionKind.replace,
+      item,
+      indoorOnly: indoorOnly,
+    );
+    if (chosen != null && context.mounted) {
+      await context.read<ItineraryDetailCubit>().replaceStop(
+        oldPoiId: poiId,
+        newPoiId: chosen.poiId,
+        poiName: chosen.name,
+      );
+    }
+  }
+
   Future<void> _onStopAction(
     BuildContext context,
     ItineraryDetailItem item,
@@ -909,23 +1004,7 @@ final class _DetailContent extends StatelessWidget {
     if (poiId == null) return;
     switch (action) {
       case ItineraryStopAction.replace:
-        if (item.isMandatory &&
-            !await _confirmMandatoryChange(context, item, replacing: true)) {
-          return;
-        }
-        if (!context.mounted) return;
-        final chosen = await _pickSuggestion(
-          context,
-          SuggestionKind.replace,
-          item,
-        );
-        if (chosen != null && context.mounted) {
-          await context.read<ItineraryDetailCubit>().replaceStop(
-            oldPoiId: poiId,
-            newPoiId: chosen.poiId,
-            poiName: chosen.name,
-          );
-        }
+        await _replaceStop(context, item);
       case ItineraryStopAction.remove:
         if (item.isMandatory &&
             !await _confirmMandatoryChange(context, item, replacing: false)) {
@@ -994,8 +1073,9 @@ final class _DetailContent extends StatelessWidget {
   Future<ItinerarySuggestion?> _pickSuggestion(
     BuildContext context,
     SuggestionKind kind,
-    ItineraryDetailItem item,
-  ) async {
+    ItineraryDetailItem item, {
+    bool indoorOnly = false,
+  }) async {
     final repository = suggestionRepository;
     final detail = state.detail;
     if (repository == null || detail == null) return null;
@@ -1012,6 +1092,7 @@ final class _DetailContent extends StatelessWidget {
       itineraryId: detail.itineraryId,
       kind: kind,
       itemId: item.itemId,
+      indoorOnly: indoorOnly,
       stopName: (poiId) => names[poiId],
       currentEndTime: currentEndTime,
       anchorName: item.poiName,

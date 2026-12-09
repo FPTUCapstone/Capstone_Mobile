@@ -28,6 +28,22 @@ void main() {
       expect(cubit.state.suggestions?.items.single.name, 'Bún');
     });
 
+    test('asks for indoor places only when told to (TM-234)', () async {
+      final repository = FakeSuggestionRepository(null, failure: null);
+      final cubit = ItinerarySuggestionsCubit(repository: repository);
+      addTearDown(cubit.close);
+
+      await cubit.load(
+        itineraryId: 10,
+        kind: SuggestionKind.replace,
+        itemId: 7,
+        indoorOnly: true,
+      );
+      await cubit.load(itineraryId: 10, kind: SuggestionKind.food, itemId: 7);
+
+      expect(repository.indoorRequests, [true, false]);
+    });
+
     test('a failure is shown without technical details', () async {
       final repository = FakeSuggestionRepository(
         null,
@@ -116,14 +132,17 @@ final class FakeSuggestionRepository implements ItinerarySuggestionRepository {
   final ItinerarySuggestions? result;
   final Failure? failure;
   final requests = <(int, SuggestionKind, int)>[];
+  final indoorRequests = <bool>[];
 
   @override
   Future<ItinerarySuggestions> getSuggestions({
     required int itineraryId,
     required SuggestionKind kind,
     required int itemId,
+    bool indoorOnly = false,
   }) async {
     requests.add((itineraryId, kind, itemId));
+    indoorRequests.add(indoorOnly);
     if (failure case final failure?) throw failure;
     return result!;
   }
