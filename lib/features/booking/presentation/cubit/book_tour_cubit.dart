@@ -85,6 +85,47 @@ final class BookTourCubit extends Cubit<BookTourState> {
 
   void updateLeadEmail(String value) => emit(state.copyWith(leadEmail: value));
 
+  void updateParticipantField(String slotKey, {String? fullName, String? phoneNumber, String? dateOfBirth}) {
+    final current = state.participantInfoMap[slotKey] ?? const ParticipantInfo();
+    final updated = current.copyWith(
+      fullName: fullName,
+      phoneNumber: phoneNumber,
+      dateOfBirth: dateOfBirth,
+    );
+    final newMap = Map<String, ParticipantInfo>.of(state.participantInfoMap);
+    newMap[slotKey] = updated;
+
+    final newErrors = Map<String, String>.of(state.participantErrors);
+    if (fullName != null) newErrors.remove('$slotKey:fullName');
+    if (phoneNumber != null) newErrors.remove('$slotKey:phoneNumber');
+    if (dateOfBirth != null) newErrors.remove('$slotKey:dateOfBirth');
+
+    emit(state.copyWith(participantInfoMap: newMap, participantErrors: newErrors));
+  }
+
+  Map<String, String> validateParticipants() {
+    final errors = <String, String>{};
+    final slots = buildParticipantSlots(state.participantCounts);
+    for (final slot in slots) {
+      final info = state.participantInfoMap[slot.key];
+      if (info == null || info.fullName.trim().isEmpty) {
+        errors['${slot.key}:fullName'] = 'Vui lòng nhập họ và tên.';
+      } else if (info.fullName.trim().length > 150) {
+        errors['${slot.key}:fullName'] = 'Tối đa 150 ký tự.';
+      }
+      if (info == null || info.phoneNumber.trim().isEmpty) {
+        errors['${slot.key}:phoneNumber'] = 'Vui lòng nhập số điện thoại.';
+      } else if (!RegExp(r'^0\d{9}$').hasMatch(info.phoneNumber.trim())) {
+        errors['${slot.key}:phoneNumber'] = 'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng số 0.';
+      }
+      if (info == null || info.dateOfBirth.trim().isEmpty) {
+        errors['${slot.key}:dateOfBirth'] = 'Vui lòng chọn ngày sinh.';
+      }
+    }
+    emit(state.copyWith(participantErrors: errors));
+    return errors;
+  }
+
   void setAgreedToTerms(bool value) =>
       emit(state.copyWith(agreedToTerms: value));
 
@@ -206,30 +247,24 @@ final class BookTourCubit extends Cubit<BookTourState> {
   }
 
   List<BookingParticipant> _buildParticipants() {
-    final counts = state.participantCounts;
     final lead = BookingParticipant(
       fullName: state.leadFullName.trim(),
       participantType: ParticipantType.adult,
       phoneNumber: state.leadPhone.trim(),
       email: state.leadEmail.trim().isEmpty ? null : state.leadEmail.trim(),
     );
+    final slots = buildParticipantSlots(state.participantCounts);
     return [
       lead,
-      for (var i = 1; i < counts.adult; i++)
-        BookingParticipant(
-          fullName: 'Người lớn ${i + 1}',
-          participantType: ParticipantType.adult,
-        ),
-      for (var i = 0; i < counts.child; i++)
-        BookingParticipant(
-          fullName: 'Trẻ em ${i + 1}',
-          participantType: ParticipantType.child,
-        ),
-      for (var i = 0; i < counts.infant; i++)
-        BookingParticipant(
-          fullName: 'Em bé ${i + 1}',
-          participantType: ParticipantType.infant,
-        ),
+      for (final slot in slots)
+        () {
+          final info = state.participantInfoMap[slot.key];
+          return BookingParticipant(
+            fullName: info?.fullName.trim() ?? slot.label,
+            participantType: slot.participantType,
+            phoneNumber: info?.phoneNumber.trim(),
+          );
+        }(),
     ];
   }
 

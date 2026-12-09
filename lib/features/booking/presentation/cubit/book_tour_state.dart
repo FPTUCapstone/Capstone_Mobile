@@ -2,11 +2,78 @@ import 'package:equatable/equatable.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_participant.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_quote.dart';
+import 'package:trip_mate_mobile/features/booking/domain/entities/participant_type.dart';
 import 'package:trip_mate_mobile/features/booking/presentation/booking_contact_validation.dart';
 
 enum QuoteStatus { idle, loading, ready, failure }
 
 enum SubmitStatus { idle, submitting, success, failure }
+
+final class ParticipantSlot extends Equatable {
+  const ParticipantSlot({
+    required this.key,
+    required this.label,
+    required this.participantType,
+  });
+
+  final String key;
+  final String label;
+  final ParticipantType participantType;
+
+  @override
+  List<Object?> get props => [key, label, participantType];
+}
+
+final class ParticipantInfo extends Equatable {
+  const ParticipantInfo({
+    this.fullName = '',
+    this.phoneNumber = '',
+    this.dateOfBirth = '',
+  });
+
+  final String fullName;
+  final String phoneNumber;
+  final String dateOfBirth;
+
+  ParticipantInfo copyWith({
+    String? fullName,
+    String? phoneNumber,
+    String? dateOfBirth,
+  }) => ParticipantInfo(
+    fullName: fullName ?? this.fullName,
+    phoneNumber: phoneNumber ?? this.phoneNumber,
+    dateOfBirth: dateOfBirth ?? this.dateOfBirth,
+  );
+
+  @override
+  List<Object?> get props => [fullName, phoneNumber, dateOfBirth];
+}
+
+List<ParticipantSlot> buildParticipantSlots(ParticipantCounts counts) {
+  final slots = <ParticipantSlot>[];
+  for (var i = 2; i <= counts.adult; i++) {
+    slots.add(ParticipantSlot(
+      key: 'adult-$i',
+      label: 'Người lớn $i',
+      participantType: ParticipantType.adult,
+    ));
+  }
+  for (var i = 1; i <= counts.child; i++) {
+    slots.add(ParticipantSlot(
+      key: 'child-$i',
+      label: 'Trẻ em $i',
+      participantType: ParticipantType.child,
+    ));
+  }
+  for (var i = 1; i <= counts.infant; i++) {
+    slots.add(ParticipantSlot(
+      key: 'infant-$i',
+      label: 'Em bé $i',
+      participantType: ParticipantType.infant,
+    ));
+  }
+  return slots;
+}
 
 final class BookTourState extends Equatable {
   const BookTourState({
@@ -16,6 +83,8 @@ final class BookTourState extends Equatable {
     this.leadFullName = '',
     this.leadPhone = '',
     this.leadEmail = '',
+    this.participantInfoMap = const {},
+    this.participantErrors = const {},
     this.agreedToTerms = false,
     this.acceptedContractToken,
     this.quoteStatus = QuoteStatus.idle,
@@ -32,6 +101,8 @@ final class BookTourState extends Equatable {
   final String leadFullName;
   final String leadPhone;
   final String leadEmail;
+  final Map<String, ParticipantInfo> participantInfoMap;
+  final Map<String, String> participantErrors;
   final bool agreedToTerms;
   final String? acceptedContractToken;
 
@@ -64,11 +135,21 @@ final class BookTourState extends Equatable {
       hasAcceptedContract &&
       submitStatus != SubmitStatus.submitting;
 
-  bool get canSubmit =>
-      canAttemptSubmit &&
-      BookingContactValidation.fullName(leadFullName) == null &&
-      BookingContactValidation.phone(leadPhone) == null &&
-      BookingContactValidation.email(leadEmail) == null;
+  bool get canSubmit {
+    if (!canAttemptSubmit) return false;
+    if (BookingContactValidation.fullName(leadFullName) != null) return false;
+    if (BookingContactValidation.phone(leadPhone) != null) return false;
+    if (BookingContactValidation.email(leadEmail) != null) return false;
+    final slots = buildParticipantSlots(participantCounts);
+    for (final slot in slots) {
+      final info = participantInfoMap[slot.key];
+      if (info == null) return false;
+      if (info.fullName.trim().isEmpty) return false;
+      if (!RegExp(r'^0\d{9}$').hasMatch(info.phoneNumber.trim())) return false;
+      if (info.dateOfBirth.trim().isEmpty) return false;
+    }
+    return true;
+  }
 
   BookTourState copyWith({
     ParticipantCounts? participantCounts,
@@ -78,6 +159,8 @@ final class BookTourState extends Equatable {
     String? leadFullName,
     String? leadPhone,
     String? leadEmail,
+    Map<String, ParticipantInfo>? participantInfoMap,
+    Map<String, String>? participantErrors,
     bool? agreedToTerms,
     String? acceptedContractToken,
     bool clearContractAcceptance = false,
@@ -97,6 +180,8 @@ final class BookTourState extends Equatable {
     leadFullName: leadFullName ?? this.leadFullName,
     leadPhone: leadPhone ?? this.leadPhone,
     leadEmail: leadEmail ?? this.leadEmail,
+    participantInfoMap: participantInfoMap ?? this.participantInfoMap,
+    participantErrors: participantErrors ?? this.participantErrors,
     agreedToTerms: agreedToTerms ?? this.agreedToTerms,
     acceptedContractToken: clearContractAcceptance
         ? null
@@ -121,6 +206,8 @@ final class BookTourState extends Equatable {
     leadFullName,
     leadPhone,
     leadEmail,
+    participantInfoMap,
+    participantErrors,
     agreedToTerms,
     acceptedContractToken,
     quoteStatus,
