@@ -1439,7 +1439,8 @@ final class _AdditionalParticipantsSection extends StatelessWidget {
     required String hintText,
     required IconData icon,
     String? errorText,
-  }) inputDecoration;
+  })
+  inputDecoration;
 
   static Color _badgeColor(ParticipantType type) => switch (type) {
     ParticipantType.adult => const Color(0xFF103B39),
@@ -1510,7 +1511,8 @@ final class _ParticipantFields extends StatefulWidget {
     required String hintText,
     required IconData icon,
     String? errorText,
-  }) inputDecoration;
+  })
+  inputDecoration;
 
   @override
   State<_ParticipantFields> createState() => _ParticipantFieldsState();
@@ -1553,7 +1555,8 @@ final class _ParticipantFieldsState extends State<_ParticipantFields> {
             icon: Icons.person_outline_rounded,
             errorText: errors['$slotKey:fullName'],
           ),
-          onChanged: (v) => widget.cubit.updateParticipantField(slotKey, fullName: v),
+          onChanged: (v) =>
+              widget.cubit.updateParticipantField(slotKey, fullName: v),
         ),
         const SizedBox(height: AppSpacing.sm),
         TextField(
@@ -1571,7 +1574,8 @@ final class _ParticipantFieldsState extends State<_ParticipantFields> {
             icon: Icons.phone_outlined,
             errorText: errors['$slotKey:phoneNumber'],
           ),
-          onChanged: (v) => widget.cubit.updateParticipantField(slotKey, phoneNumber: v),
+          onChanged: (v) =>
+              widget.cubit.updateParticipantField(slotKey, phoneNumber: v),
         ),
         const SizedBox(height: AppSpacing.sm),
         GestureDetector(
@@ -1607,9 +1611,13 @@ final class _ParticipantFieldsState extends State<_ParticipantFields> {
     );
     if (picked != null) {
       String pad(int n) => n.toString().padLeft(2, '0');
-      final formatted = '${pad(picked.day)}/${pad(picked.month)}/${picked.year}';
+      final formatted =
+          '${pad(picked.day)}/${pad(picked.month)}/${picked.year}';
       _dobController.text = formatted;
-      widget.cubit.updateParticipantField(widget.slotKey, dateOfBirth: formatted);
+      widget.cubit.updateParticipantField(
+        widget.slotKey,
+        dateOfBirth: formatted,
+      );
     }
   }
 }

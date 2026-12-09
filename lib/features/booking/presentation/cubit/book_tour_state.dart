@@ -52,25 +52,31 @@ final class ParticipantInfo extends Equatable {
 List<ParticipantSlot> buildParticipantSlots(ParticipantCounts counts) {
   final slots = <ParticipantSlot>[];
   for (var i = 2; i <= counts.adult; i++) {
-    slots.add(ParticipantSlot(
-      key: 'adult-$i',
-      label: 'Người lớn $i',
-      participantType: ParticipantType.adult,
-    ));
+    slots.add(
+      ParticipantSlot(
+        key: 'adult-$i',
+        label: 'Người lớn $i',
+        participantType: ParticipantType.adult,
+      ),
+    );
   }
   for (var i = 1; i <= counts.child; i++) {
-    slots.add(ParticipantSlot(
-      key: 'child-$i',
-      label: 'Trẻ em $i',
-      participantType: ParticipantType.child,
-    ));
+    slots.add(
+      ParticipantSlot(
+        key: 'child-$i',
+        label: 'Trẻ em $i',
+        participantType: ParticipantType.child,
+      ),
+    );
   }
   for (var i = 1; i <= counts.infant; i++) {
-    slots.add(ParticipantSlot(
-      key: 'infant-$i',
-      label: 'Em bé $i',
-      participantType: ParticipantType.infant,
-    ));
+    slots.add(
+      ParticipantSlot(
+        key: 'infant-$i',
+        label: 'Em bé $i',
+        participantType: ParticipantType.infant,
+      ),
+    );
   }
   return slots;
 }

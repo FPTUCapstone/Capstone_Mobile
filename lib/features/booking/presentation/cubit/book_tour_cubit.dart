@@ -85,8 +85,14 @@ final class BookTourCubit extends Cubit<BookTourState> {
 
   void updateLeadEmail(String value) => emit(state.copyWith(leadEmail: value));
 
-  void updateParticipantField(String slotKey, {String? fullName, String? phoneNumber, String? dateOfBirth}) {
-    final current = state.participantInfoMap[slotKey] ?? const ParticipantInfo();
+  void updateParticipantField(
+    String slotKey, {
+    String? fullName,
+    String? phoneNumber,
+    String? dateOfBirth,
+  }) {
+    final current =
+        state.participantInfoMap[slotKey] ?? const ParticipantInfo();
     final updated = current.copyWith(
       fullName: fullName,
       phoneNumber: phoneNumber,
@@ -100,7 +106,9 @@ final class BookTourCubit extends Cubit<BookTourState> {
     if (phoneNumber != null) newErrors.remove('$slotKey:phoneNumber');
     if (dateOfBirth != null) newErrors.remove('$slotKey:dateOfBirth');
 
-    emit(state.copyWith(participantInfoMap: newMap, participantErrors: newErrors));
+    emit(
+      state.copyWith(participantInfoMap: newMap, participantErrors: newErrors),
+    );
   }
 
   Map<String, String> validateParticipants() {
@@ -116,7 +124,8 @@ final class BookTourCubit extends Cubit<BookTourState> {
       if (info == null || info.phoneNumber.trim().isEmpty) {
         errors['${slot.key}:phoneNumber'] = 'Vui lòng nhập số điện thoại.';
       } else if (!RegExp(r'^0\d{9}$').hasMatch(info.phoneNumber.trim())) {
-        errors['${slot.key}:phoneNumber'] = 'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng số 0.';
+        errors['${slot.key}:phoneNumber'] =
+            'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng số 0.';
       }
       if (info == null || info.dateOfBirth.trim().isEmpty) {
         errors['${slot.key}:dateOfBirth'] = 'Vui lòng chọn ngày sinh.';
