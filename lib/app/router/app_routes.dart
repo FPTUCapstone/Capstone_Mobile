@@ -86,6 +86,7 @@ abstract final class AppRoutes {
   static const tripHistory = '/traveler/trips';
   static const eTicketPattern = '/traveler/tickets/:ticketId';
   static const bookingETicketPattern = '/traveler/bookings/:bookingId/ticket';
+  static const bookingInvoicePattern = '/traveler/bookings/:bookingId/invoice';
   static const travelerEmergencyPattern =
       '/traveler/bookings/:bookingId/emergency';
   static String travelerEmergency(int bookingId) =>
@@ -157,6 +158,8 @@ abstract final class AppRoutes {
   /// UC-29: the e-ticket of a booking, opened after a successful payment.
   static String bookingETicket(int bookingId) =>
       '/traveler/bookings/$bookingId/ticket';
+  static String bookingInvoice(int bookingId) =>
+      '/traveler/bookings/$bookingId/invoice';
   static String tripHistoryPath({bool isDemo = false}) =>
       isDemo ? '/traveler/trips?demo=true' : '/traveler/trips';
   static String tripReview(String tripId, {bool isDemo = false}) => isDemo
@@ -305,6 +308,7 @@ abstract final class AppRouteNames {
   static const tripHistory = 'trip-history';
   static const eTicket = 'e-ticket';
   static const bookingETicket = 'booking-e-ticket';
+  static const bookingInvoice = 'booking-invoice';
   static const travelerEmergency = 'traveler-emergency';
   static const tripReview = 'trip-review';
   static const operator = 'operator';

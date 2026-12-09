@@ -350,6 +350,16 @@ final class _TicketView extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            height: 46,
+            child: OutlinedButton.icon(
+              onPressed: () =>
+                  context.push(AppRoutes.bookingInvoice(ticket.bookingId)),
+              icon: const Icon(Icons.receipt_long_outlined, size: 18),
+              label: const Text('Xem hoá đơn thanh toán'),
+            ),
+          ),
           if (isActive) ...[
             const SizedBox(height: AppSpacing.md),
             SizedBox(

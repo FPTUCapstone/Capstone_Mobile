@@ -221,6 +221,45 @@ void main() {
       },
     );
 
+    for (final paymentStatus in ['Unpaid', 'Paid']) {
+      testWidgets(
+        'invoice access for interrupted booking with $paymentStatus',
+        (tester) async {
+          final base =
+              await _fixture(booking.kind, booking.id) as BookingTripDetail;
+          final original = base.record;
+          final detail = BookingTripDetail(
+            record: BookingTripRecord(
+              id: original.id,
+              tab: original.tab,
+              title: original.title,
+              departureAtUtc: original.departureAtUtc,
+              status: 'Interrupted',
+              actions: original.actions,
+              bookingCode: original.bookingCode,
+              participantCount: original.participantCount,
+              totalAmount: original.totalAmount,
+              reviewableRecord: original.reviewableRecord,
+              review: original.review,
+              paymentStatus: paymentStatus,
+            ),
+            tour: base.tour,
+            schedule: base.schedule,
+            participants: base.participants,
+          );
+          final cubit = _cubit(_Repository(() async => detail), booking);
+          addTearDown(cubit.close);
+          await cubit.load();
+          await _open(tester, cubit, title: original.title);
+
+          expect(
+            find.text('Xem hoá đơn thanh toán'),
+            paymentStatus == 'Paid' ? findsOneWidget : findsNothing,
+          );
+        },
+      );
+    }
+
     testWidgets('omits the meeting point when there is none', (tester) async {
       final cubit = await ready(
         const TripRecordRef(kind: TripRecordKind.commerceBooking, id: 9002),

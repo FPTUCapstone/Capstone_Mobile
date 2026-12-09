@@ -66,6 +66,11 @@ import 'package:trip_mate_mobile/features/booking_cancellation/domain/repositori
 import 'package:trip_mate_mobile/features/booking_cancellation/domain/usecases/cancel_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking_cancellation/domain/usecases/get_booking_cancellation_preview_use_case.dart';
 import 'package:trip_mate_mobile/features/booking_cancellation/presentation/cubit/booking_cancellation_cubit.dart';
+import 'package:trip_mate_mobile/features/booking_invoice/data/datasources/booking_invoice_remote_data_source.dart';
+import 'package:trip_mate_mobile/features/booking_invoice/data/repositories/booking_invoice_repository_impl.dart';
+import 'package:trip_mate_mobile/features/booking_invoice/domain/repositories/booking_invoice_repository.dart';
+import 'package:trip_mate_mobile/features/booking_invoice/domain/usecases/booking_invoice_use_cases.dart';
+import 'package:trip_mate_mobile/features/booking_invoice/presentation/cubit/booking_invoice_cubit.dart';
 import 'package:trip_mate_mobile/features/booking_refund/data/datasources/booking_refund_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/booking_refund/data/repositories/booking_refund_repository_impl.dart';
 import 'package:trip_mate_mobile/features/booking_refund/domain/repositories/booking_refund_repository.dart';
@@ -714,6 +719,28 @@ Future<void> configureDependencies({AppConfig? config}) async {
         getBookingPaymentStatus: serviceLocator(),
         completeMockPayment: serviceLocator(),
         cancelPayment: serviceLocator(),
+      ),
+    )
+    ..registerLazySingleton<BookingInvoiceRemoteDataSource>(
+      () => DioBookingInvoiceRemoteDataSource(serviceLocator()),
+    )
+    ..registerLazySingleton<BookingInvoiceRepository>(
+      () => BookingInvoiceRepositoryImpl(serviceLocator()),
+    )
+    ..registerFactory<GetBookingInvoiceUseCase>(
+      () => GetBookingInvoiceUseCase(serviceLocator()),
+    )
+    ..registerFactory<DownloadBookingInvoicePdfUseCase>(
+      () => DownloadBookingInvoicePdfUseCase(serviceLocator()),
+    )
+    ..registerFactory<ResendBookingInvoiceEmailUseCase>(
+      () => ResendBookingInvoiceEmailUseCase(serviceLocator()),
+    )
+    ..registerFactory<BookingInvoiceCubit>(
+      () => BookingInvoiceCubit(
+        getBookingInvoice: serviceLocator(),
+        downloadBookingInvoicePdf: serviceLocator(),
+        resendBookingInvoiceEmail: serviceLocator(),
       ),
     )
     ..registerLazySingleton<BookingRefundRemoteDataSource>(
