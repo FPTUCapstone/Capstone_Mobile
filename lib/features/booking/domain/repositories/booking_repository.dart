@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_contact.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_participant.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_quote.dart';
@@ -16,10 +18,13 @@ abstract interface class BookingRepository {
 
   /// POST .../tour-bookings — atomic, idempotent create. [idempotencyKey] must be the same
   /// value across a retry of the same submission intent, and a new one for any edited intent.
+  Future<Uint8List> getContractPdf(String id, {String? versionId});
+
   Future<TourBooking> createBooking({
     required String tourScheduleId,
     required List<BookingParticipant> participants,
     required String idempotencyKey,
+    String? contractAcceptanceToken,
     String? voucherCode,
     BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   });

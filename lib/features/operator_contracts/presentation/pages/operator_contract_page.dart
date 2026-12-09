@@ -13,12 +13,12 @@ import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_c
 import 'package:trip_mate_mobile/features/auth/presentation/widgets/confirm_sign_out_dialog.dart';
 import 'package:trip_mate_mobile/features/operator_contracts/domain/entities/operator_contract.dart';
 import 'package:trip_mate_mobile/features/operator_contracts/presentation/cubit/operator_contract_cubit.dart';
-import 'package:trip_mate_mobile/features/operator_contracts/presentation/widgets/contract_pdf_view.dart';
 import 'package:trip_mate_mobile/features/operator_contracts/presentation/widgets/contract_signature_pad.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_coastal_app_bar.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_section_card.dart';
+import 'package:trip_mate_mobile/shared/widgets/contract_pdf_view.dart';
 
 typedef ContractPdfBuilder =
     Widget Function(

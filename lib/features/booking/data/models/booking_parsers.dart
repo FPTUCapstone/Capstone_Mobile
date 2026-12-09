@@ -32,6 +32,12 @@ String _string(Map<String, Object?> json, String key) {
   return value;
 }
 
+String _nonEmptyString(Map<String, Object?> json, String key) {
+  final value = _string(json, key);
+  if (value.trim().isEmpty) throw FormatException('$key is empty.');
+  return value;
+}
+
 DateTime _date(Map<String, Object?> json, String key) {
   final parsed = DateTime.tryParse(_string(json, key));
   if (parsed == null) throw FormatException('$key is not a date.');
@@ -41,7 +47,16 @@ DateTime _date(Map<String, Object?> json, String key) {
 BookingQuote parseBookingQuote(Object? payload) {
   final json = _object(payload, 'Quote');
   final counts = _object(json['participantCounts'], 'participantCounts');
+  final contract = json['contract'] == null
+      ? null
+      : _object(json['contract'], 'contract');
   return BookingQuote(
+    contract: contract == null
+        ? null
+        : BookingContract(
+            versionId: _nonEmptyString(contract, 'versionId'),
+            acceptanceToken: _nonEmptyString(contract, 'acceptanceToken'),
+          ),
     tourId: _string(json, 'tourId'),
     tourScheduleId: _string(json, 'tourScheduleId'),
     currency: _string(json, 'currency'),

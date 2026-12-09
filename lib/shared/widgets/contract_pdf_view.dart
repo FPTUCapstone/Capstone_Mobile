@@ -2,16 +2,18 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:pdfx/pdfx.dart';
 
-/// The PDF is opened from authenticated, hash-checked bytes. No bearer token
+/// The PDF is opened from bytes provided by the calling feature. No bearer token
 /// or private document URL is passed to an external browser or renderer URL.
 class ContractPdfView extends StatefulWidget {
   const ContractPdfView({
     required this.bytes,
     required this.onOpened,
     required this.onFailure,
+    this.height = 460,
     super.key,
   });
   final Uint8List bytes;
+  final double height;
   final VoidCallback onOpened, onFailure;
   @override
   State<ContractPdfView> createState() => _ContractPdfViewState();
@@ -49,7 +51,7 @@ class _ContractPdfViewState extends State<ContractPdfView> {
   Widget build(BuildContext context) => Column(
     children: [
       SizedBox(
-        height: 460,
+        height: widget.height,
         child: PdfView(
           controller: _controller,
           onDocumentLoaded: (document) {

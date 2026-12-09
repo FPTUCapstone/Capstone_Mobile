@@ -17,6 +17,7 @@ final class BookTourState extends Equatable {
     this.leadPhone = '',
     this.leadEmail = '',
     this.agreedToTerms = false,
+    this.acceptedContractToken,
     this.quoteStatus = QuoteStatus.idle,
     this.quote,
     this.quoteFailure,
@@ -32,6 +33,11 @@ final class BookTourState extends Equatable {
   final String leadPhone;
   final String leadEmail;
   final bool agreedToTerms;
+  final String? acceptedContractToken;
+
+  bool get hasAcceptedContract =>
+      quote?.contract == null ||
+      acceptedContractToken == quote!.contract!.acceptanceToken;
 
   BookingPaymentPlan get effectivePaymentPlan =>
       quote?.depositEligible == true &&
@@ -53,7 +59,10 @@ final class BookTourState extends Equatable {
       quote!.participantCounts == participantCounts;
 
   bool get canAttemptSubmit =>
-      hasValidQuote && agreedToTerms && submitStatus != SubmitStatus.submitting;
+      hasValidQuote &&
+      agreedToTerms &&
+      hasAcceptedContract &&
+      submitStatus != SubmitStatus.submitting;
 
   bool get canSubmit =>
       canAttemptSubmit &&
@@ -70,6 +79,8 @@ final class BookTourState extends Equatable {
     String? leadPhone,
     String? leadEmail,
     bool? agreedToTerms,
+    String? acceptedContractToken,
+    bool clearContractAcceptance = false,
     QuoteStatus? quoteStatus,
     BookingQuote? quote,
     bool clearQuote = false,
@@ -87,6 +98,9 @@ final class BookTourState extends Equatable {
     leadPhone: leadPhone ?? this.leadPhone,
     leadEmail: leadEmail ?? this.leadEmail,
     agreedToTerms: agreedToTerms ?? this.agreedToTerms,
+    acceptedContractToken: clearContractAcceptance
+        ? null
+        : (acceptedContractToken ?? this.acceptedContractToken),
     quoteStatus: quoteStatus ?? this.quoteStatus,
     quote: clearQuote ? null : (quote ?? this.quote),
     quoteFailure: clearQuoteFailure
@@ -108,6 +122,7 @@ final class BookTourState extends Equatable {
     leadPhone,
     leadEmail,
     agreedToTerms,
+    acceptedContractToken,
     quoteStatus,
     quote,
     quoteFailure,

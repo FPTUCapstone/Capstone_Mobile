@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pdfx/pdfx.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
@@ -79,7 +80,10 @@ final class BookTourPage extends StatelessWidget {
         builder: (context, state) {
           if (state.submitStatus == SubmitStatus.success &&
               state.createdBooking != null) {
-            return _BookingConfirmedView(booking: state.createdBooking!);
+            return _BookingConfirmedView(
+              booking: state.createdBooking!,
+              hasContract: state.acceptedContractToken != null,
+            );
           }
           return _BookingFormView(state: state);
         },
@@ -462,6 +466,46 @@ final class _BookingFormViewState extends State<_BookingFormView> {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
+
+          if (state.quote?.contract case final contract?) ...[
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextButton.icon(
+                    onPressed: state.hasValidQuote
+                        ? () => _BookingContractReader.open(
+                            context,
+                            () => cubit.loadContractPdf(contract),
+                          )
+                        : null,
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('Xem hợp đồng lữ hành (PDF)'),
+                  ),
+                  Material(
+                    color: Colors.transparent,
+                    child: CheckboxListTile(
+                      value: state.hasAcceptedContract,
+                      onChanged:
+                          state.hasValidQuote &&
+                              state.submitStatus != SubmitStatus.submitting
+                          ? (value) => cubit.setContractAccepted(
+                              contract.acceptanceToken,
+                              value ?? false,
+                            )
+                          : null,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Tôi đồng ý giao kết hợp đồng lữ hành với doanh nghiệp tổ chức tour theo thông tin đơn này.',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
 
           // ── Submit Primary Action ────────────────────────────────────────
           FilledButton(
@@ -954,8 +998,126 @@ String _bookingStatusLabel(String status) => switch (status) {
   _ => status,
 };
 
+final class _BookingContractReader extends StatefulWidget {
+  const _BookingContractReader({required this.load});
+
+  final Future<Uint8List> Function() load;
+
+  static Future<void> open(
+    BuildContext context,
+    Future<Uint8List> Function() load,
+  ) => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(builder: (_) => _BookingContractReader(load: load)),
+  );
+
+  @override
+  State<_BookingContractReader> createState() => _BookingContractReaderState();
+}
+
+final class _BookingContractReaderState extends State<_BookingContractReader> {
+  PdfControllerPinch? _controller;
+  int _page = 1;
+  int _pageCount = 0;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final bytes = await widget.load();
+      if (!mounted) return;
+      setState(() {
+        _controller = PdfControllerPinch(document: PdfDocument.openData(bytes));
+      });
+    } on Object {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  void _retry() {
+    _controller?.dispose();
+    setState(() {
+      _controller = null;
+      _page = 1;
+      _pageCount = 0;
+      _failed = false;
+    });
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    return Scaffold(
+      backgroundColor: context.tmColors.canvas,
+      appBar: AppBar(
+        title: const Text('Hợp đồng lữ hành'),
+        actions: [
+          if (_pageCount > 0)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: AppSpacing.md),
+              child: Center(child: Text('Trang $_page / $_pageCount')),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: _failed
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Không thể mở hợp đồng. Vui lòng thử lại.',
+                        textAlign: TextAlign.center,
+                      ),
+                      TextButton(
+                        onPressed: _retry,
+                        child: const Text('Thử lại'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : controller == null
+            ? const Center(child: CircularProgressIndicator())
+            : PdfViewPinch(
+                controller: controller,
+                padding: 4,
+                maxScale: 5,
+                onDocumentLoaded: (document) {
+                  if (mounted) setState(() => _pageCount = document.pagesCount);
+                },
+                onPageChanged: (page) {
+                  if (mounted) setState(() => _page = page);
+                },
+                onDocumentError: (_) {
+                  if (mounted) setState(() => _failed = true);
+                },
+              ),
+      ),
+    );
+  }
+}
+
 final class _BookingConfirmedView extends StatelessWidget {
-  const _BookingConfirmedView({required this.booking});
+  const _BookingConfirmedView({
+    required this.booking,
+    required this.hasContract,
+  });
+  final bool hasContract;
   final TourBooking booking;
 
   @override
@@ -999,6 +1161,18 @@ final class _BookingConfirmedView extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.lg),
 
+          if (hasContract)
+            TextButton.icon(
+              onPressed: () {
+                final cubit = context.read<BookTourCubit>();
+                _BookingContractReader.open(
+                  context,
+                  () => cubit.loadAcceptedContractPdf(booking.bookingId),
+                );
+              },
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('Xem hợp đồng đã xác nhận'),
+            ),
           // ── Ticket / Summary Card ────────────────────────────────────────
           AppCard(
             padding: EdgeInsets.zero,

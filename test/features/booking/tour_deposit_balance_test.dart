@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,7 @@ import 'package:trip_mate_mobile/features/booking/domain/entities/participant_ty
 import 'package:trip_mate_mobile/features/booking/domain/repositories/booking_repository.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/create_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contact_use_case.dart';
+import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contract_pdf_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/quote_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/presentation/cubit/book_tour_cubit.dart';
 import 'package:trip_mate_mobile/features/payment/data/models/payment_models.dart';
@@ -84,10 +87,15 @@ final class _DepositFakeBookingRepository implements BookingRepository {
   }
 
   @override
+  Future<Uint8List> getContractPdf(String id, {String? versionId}) async =>
+      Uint8List(0);
+
+  @override
   Future<TourBooking> createBooking({
     required String tourScheduleId,
     required List<BookingParticipant> participants,
     required String idempotencyKey,
+    String? contractAcceptanceToken,
     String? voucherCode,
     BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   }) async {
@@ -248,6 +256,7 @@ void main() {
           quoteBooking: QuoteBookingUseCase(repo),
           createBooking: CreateBookingUseCase(repo),
           getBookingContact: GetBookingContactUseCase(repo),
+          getBookingContractPdf: GetBookingContractPdfUseCase(repo),
         );
 
         await Future<void>.delayed(const Duration(milliseconds: 400));

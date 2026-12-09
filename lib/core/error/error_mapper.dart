@@ -28,6 +28,10 @@ abstract final class ErrorMapper {
   static Failure _mapDioException(DioException error) {
     final statusCode = error.response?.statusCode;
     final responseData = error.response?.data;
+    if (extractErrorCode(responseData) ==
+        'tour_booking.contract_acceptance_required') {
+      return const BookingContractAcceptanceFailure();
+    }
     if (extractErrorCode(responseData) == 'MSG127') {
       return const ServerFailure();
     }

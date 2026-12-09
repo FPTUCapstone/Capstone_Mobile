@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
@@ -9,6 +10,7 @@ import 'package:trip_mate_mobile/features/booking/domain/entities/booking_quote.
 import 'package:trip_mate_mobile/features/booking/domain/entities/participant_type.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/create_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contact_use_case.dart';
+import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contract_pdf_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/quote_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/presentation/cubit/book_tour_state.dart';
 import 'package:uuid/uuid.dart';
@@ -25,10 +27,12 @@ final class BookTourCubit extends Cubit<BookTourState> {
     required QuoteBookingUseCase quoteBooking,
     required CreateBookingUseCase createBooking,
     required GetBookingContactUseCase getBookingContact,
+    required GetBookingContractPdfUseCase getBookingContractPdf,
   }) : _tourScheduleId = tourScheduleId,
        _quoteBooking = quoteBooking,
        _createBooking = createBooking,
        _getBookingContact = getBookingContact,
+       _getBookingContractPdf = getBookingContractPdf,
        super(
          BookTourState(
            participantCounts: _initialCounts(
@@ -45,6 +49,7 @@ final class BookTourCubit extends Cubit<BookTourState> {
   final QuoteBookingUseCase _quoteBooking;
   final CreateBookingUseCase _createBooking;
   final GetBookingContactUseCase _getBookingContact;
+  final GetBookingContractPdfUseCase _getBookingContractPdf;
 
   Timer? _debounce;
   int _quoteGeneration = 0;
@@ -82,6 +87,25 @@ final class BookTourCubit extends Cubit<BookTourState> {
 
   void setAgreedToTerms(bool value) =>
       emit(state.copyWith(agreedToTerms: value));
+
+  Future<Uint8List> loadContractPdf(BookingContract contract) =>
+      _getBookingContractPdf(_tourScheduleId, versionId: contract.versionId);
+
+  Future<Uint8List> loadAcceptedContractPdf(String bookingId) =>
+      _getBookingContractPdf(bookingId);
+
+  void setContractAccepted(String token, bool accepted) {
+    if (!state.hasValidQuote ||
+        state.quote?.contract?.acceptanceToken != token) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        acceptedContractToken: accepted ? token : null,
+        clearContractAcceptance: !accepted,
+      ),
+    );
+  }
 
   void selectPaymentPlan(BookingPaymentPlan plan) {
     if (state.paymentPlan == plan) return;
@@ -135,10 +159,12 @@ final class BookTourCubit extends Cubit<BookTourState> {
 
   void _scheduleQuote() {
     _debounce?.cancel();
+    _quoteGeneration++;
     if (state.participantCounts.total == 0) {
       emit(state.copyWith(clearQuote: true, quoteStatus: QuoteStatus.idle));
       return;
     }
+    emit(state.copyWith(quoteStatus: QuoteStatus.loading));
     _debounce = Timer(const Duration(milliseconds: 300), _requestQuote);
   }
 
@@ -162,6 +188,8 @@ final class BookTourCubit extends Cubit<BookTourState> {
         state.copyWith(
           quoteStatus: QuoteStatus.ready,
           quote: quote,
+          clearContractAcceptance:
+              quote.contract?.acceptanceToken != state.acceptedContractToken,
           paymentPlan: nextPlan,
         ),
       );
@@ -219,11 +247,13 @@ final class BookTourCubit extends Cubit<BookTourState> {
     // original booking; any edited intent (different counts, lead info, or voucher) starts
     // a new one.
     final effectivePlan = state.effectivePaymentPlan;
+    final contractToken = state.quote?.contract?.acceptanceToken;
     final payload = jsonEncode({
       'tourScheduleId': _tourScheduleId,
       'participants': [for (final p in participants) p.toJson()],
       'voucherCode': state.voucherCode,
       'paymentPlan': effectivePlan.wireValue,
+      'contractAcceptanceToken': contractToken,
     });
     if (_pendingPayload != payload) {
       _pendingPayload = payload;
@@ -237,6 +267,7 @@ final class BookTourCubit extends Cubit<BookTourState> {
         idempotencyKey: _pendingIdempotencyKey!,
         voucherCode: state.voucherCode,
         paymentPlan: effectivePlan,
+        contractAcceptanceToken: contractToken,
       );
       _pendingIdempotencyKey = null;
       _pendingPayload = null;
@@ -254,8 +285,11 @@ final class BookTourCubit extends Cubit<BookTourState> {
           state.copyWith(
             submitStatus: SubmitStatus.failure,
             submitFailure: failure,
+            clearContractAcceptance:
+                failure is BookingContractAcceptanceFailure,
           ),
         );
+        if (failure is BookingContractAcceptanceFailure) _scheduleQuote();
       }
     }
   }

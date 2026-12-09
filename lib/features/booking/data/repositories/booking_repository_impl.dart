@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:trip_mate_mobile/core/error/error_mapper.dart';
 import 'package:trip_mate_mobile/features/booking/data/datasources/booking_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_contact.dart';
@@ -38,10 +40,15 @@ final class BookingRepositoryImpl implements BookingRepository {
   );
 
   @override
+  Future<Uint8List> getContractPdf(String id, {String? versionId}) =>
+      _guard(() => _remote.getContractPdf(id, versionId: versionId));
+
+  @override
   Future<TourBooking> createBooking({
     required String tourScheduleId,
     required List<BookingParticipant> participants,
     required String idempotencyKey,
+    String? contractAcceptanceToken,
     String? voucherCode,
     BookingPaymentPlan paymentPlan = BookingPaymentPlan.full,
   }) => _guard(
@@ -49,6 +56,7 @@ final class BookingRepositoryImpl implements BookingRepository {
       tourScheduleId: tourScheduleId,
       participants: participants,
       idempotencyKey: idempotencyKey,
+      contractAcceptanceToken: contractAcceptanceToken,
       voucherCode: voucherCode,
       paymentPlan: paymentPlan,
     ),
