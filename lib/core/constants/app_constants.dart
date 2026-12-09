@@ -10,4 +10,8 @@ abstract final class AppConstants {
   static const keepSignedInKey = 'keep_signed_in';
   static const pushInstallationIdKey = 'push_installation_id';
   static const pushPermissionAskedKey = 'push_permission_asked';
+
+  /// TM-244: the Traveler chose "Để sau" on the Home travel-preferences prompt.
+  static const travelPreferencesPromptDismissedKey =
+      'travel_preferences_prompt_dismissed';
 }
