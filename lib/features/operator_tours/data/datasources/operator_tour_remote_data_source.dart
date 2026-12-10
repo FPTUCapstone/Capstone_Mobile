@@ -39,6 +39,7 @@ abstract interface class OperatorTourRemoteDataSource {
     int tourId,
     TourImageUpload image, {
     required String altText,
+    String? caption,
     required bool makePrimary,
     required String idempotencyKey,
   });
@@ -217,6 +218,7 @@ final class DioOperatorTourRemoteDataSource
     int tourId,
     TourImageUpload image, {
     required String altText,
+    String? caption,
     required bool makePrimary,
     required String idempotencyKey,
   }) async {
@@ -229,6 +231,7 @@ final class DioOperatorTourRemoteDataSource
           contentType: DioMediaType.parse(image.contentType),
         ),
         'altText': altText,
+        'caption': ?caption,
         'isPrimary': makePrimary.toString(),
       }),
       options: Options(

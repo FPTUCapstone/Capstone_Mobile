@@ -109,7 +109,8 @@ final class FakeOperatorTourRepository implements OperatorTourRepository {
   final addedDepartures = <(int, TourScheduleDraft, String)>[];
   final deletedTourIds = <int>[];
   final submitted = <int>[];
-  final uploads = <({String altText, bool makePrimary, String key})>[];
+  final uploads =
+      <({String altText, String? caption, bool makePrimary, String key})>[];
   final primaryCalls = <int>[];
   final deleteCalls = <int>[];
   final listCalls = <({String? status, int page})>[];
@@ -289,11 +290,13 @@ final class FakeOperatorTourRepository implements OperatorTourRepository {
     int tourId,
     TourImageUpload image, {
     required String altText,
+    String? caption,
     required bool makePrimary,
     required String idempotencyKey,
   }) async {
     uploads.add((
       altText: altText,
+      caption: caption,
       makePrimary: makePrimary,
       key: idempotencyKey,
     ));

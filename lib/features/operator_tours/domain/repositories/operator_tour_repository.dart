@@ -39,6 +39,7 @@ abstract interface class OperatorTourRepository {
     int tourId,
     TourImageUpload image, {
     required String altText,
+    String? caption,
     required bool makePrimary,
     required String idempotencyKey,
   });

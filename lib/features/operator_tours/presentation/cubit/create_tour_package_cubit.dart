@@ -358,6 +358,78 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
     }
   }
 
+  int? _createdDraftId;
+  final _queuedPhotos = <QueuedTourPhoto>[];
+
+  List<QueuedTourPhoto> get queuedPhotos => List.unmodifiable(_queuedPhotos);
+
+  Future<void> pickDraftPhoto() async {
+    final picker = _imagePicker;
+    if (picker == null ||
+        _media == null ||
+        state.mutationBusy ||
+        state.locked) {
+      return;
+    }
+    emit(state.copyWith(mediaBusy: true, mediaFailure: null));
+    try {
+      final image = await picker.pickImage();
+      if (!isClosed && image != null && _queuedPhotos.length < 10) {
+        _queuedPhotos.add(QueuedTourPhoto(image, const Uuid().v4()));
+      }
+    } on TourImageReadFailure {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            mediaFailure: const ValidationFailure(
+              'Vui lòng chọn ảnh JPG hoặc PNG tối đa 5 MB.',
+            ),
+          ),
+        );
+      }
+    } on Object catch (error) {
+      if (!isClosed) {
+        emit(state.copyWith(mediaFailure: ErrorMapper.toFailure(error)));
+      }
+    } finally {
+      if (!isClosed) emit(state.copyWith(mediaBusy: false));
+    }
+  }
+
+  void reorderDraftPhoto(int index, int target) {
+    if (state.mutationBusy || _queuedPhotos[index].attempted) return;
+    if (_queuedPhotos[target].attempted) return;
+    _queuedPhotos.insert(target, _queuedPhotos.removeAt(index));
+  }
+
+  void removeDraftPhoto(int index) {
+    if (state.mutationBusy || _queuedPhotos[index].attempted) return;
+    _queuedPhotos.removeAt(index);
+  }
+
+  Future<void> _uploadDraftPhotos(int id) async {
+    var isCover = !_draftCoverUploaded;
+    while (_queuedPhotos.isNotEmpty && !isClosed) {
+      final photo = _queuedPhotos.first;
+      photo.attempted = true;
+      await _media!.upload(
+        id,
+        photo.image,
+        altText: photo.image.fileName,
+        caption: photo.caption.trim().isEmpty ? null : photo.caption.trim(),
+        makePrimary: isCover,
+        idempotencyKey: photo.key,
+      );
+      _queuedPhotos.removeAt(0);
+      _draftCoverUploaded = true;
+      isCover = false;
+    }
+  }
+
+  bool _draftCoverUploaded = false;
+
+  bool get draftCoverUploaded => _draftCoverUploaded;
+
   /// Creates a new draft, or replaces the editable data of the loaded package.
   Future<void> submit(TourPackageDraft draft) async {
     if (isClosed || state.mutationBusy || state.locked) return;
@@ -374,7 +446,16 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
       final existing = state.detail;
       final int id;
       if (existing == null) {
-        id = await _createWithStableKey(draft);
+        if (_createdDraftId case final savedId?) {
+          id = savedId;
+          await _requireUpdate()(id, draft);
+        } else {
+          id = await _createWithStableKey(draft);
+          _createdDraftId = id;
+        }
+        await _uploadDraftPhotos(id);
+        _createdDraftId = null;
+        _draftCoverUploaded = false;
       } else {
         await _requireUpdate()(existing.id, draft);
         if (isClosed) return;
@@ -390,12 +471,17 @@ final class CreateTourPackageCubit extends Cubit<CreateTourPackageState> {
           state.copyWith(status: CreateTourPackageStatus.success, tourId: id),
         );
       }
-    } on Failure catch (failure) {
+    } on Object catch (error) {
       if (!isClosed) {
         emit(
           state.copyWith(
             status: CreateTourPackageStatus.failure,
-            failure: failure,
+            tourId: _createdDraftId,
+            failure: _createdDraftId != null && _queuedPhotos.isNotEmpty
+                ? const ValidationFailure(
+                    'Bản nháp đã lưu nhưng chưa tải được ảnh. Bấm Thử tải ảnh lại để dùng các ảnh đã chọn.',
+                  )
+                : ErrorMapper.toFailure(error),
           ),
         );
       }
@@ -894,4 +980,13 @@ TourPackageDetail reconcilePendingChangeDepartures(
     balanceDueDaysBeforeDeparture: proposed.balanceDueDaysBeforeDeparture,
     versions: proposed.versions,
   );
+}
+
+final class QueuedTourPhoto {
+  QueuedTourPhoto(this.image, this.key);
+
+  final TourImageUpload image;
+  final String key;
+  String caption = '';
+  bool attempted = false;
 }

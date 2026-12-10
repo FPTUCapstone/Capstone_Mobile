@@ -35,6 +35,29 @@ final _image = TourImageUpload(
 );
 
 void main() {
+  test(
+    'retries queued photo on the same draft with the same upload key',
+    () async {
+      final repo = FakeOperatorTourRepository()..failUploads = 1;
+      final cubit = _cubit(repo, picker: FakeTourImagePicker(image: _image));
+      addTearDown(cubit.close);
+      await cubit.pickDraftPhoto();
+      cubit.queuedPhotos.single.caption = 'Điểm đón';
+      await cubit.submit(sampleDraft());
+      expect(cubit.state.status, CreateTourPackageStatus.failure);
+      expect(repo.createKeys, hasLength(1));
+
+      await cubit.submit(sampleDraft());
+      expect(cubit.state.status, CreateTourPackageStatus.success);
+      expect(repo.createKeys, hasLength(1));
+      expect(repo.uploads, hasLength(2));
+      expect(repo.uploads.last.key, repo.uploads.first.key);
+      expect(repo.uploads.last.caption, 'Điểm đón');
+      expect(repo.uploads.last.makePrimary, isTrue);
+      expect(cubit.queuedPhotos, isEmpty);
+    },
+  );
+
   group('UC-37 regressions', () {
     test(
       'stale draft refresh cannot undo confirmed Pending or leave loading',
