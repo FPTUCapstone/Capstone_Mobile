@@ -163,35 +163,54 @@ final class OperatorRefundsPage extends StatelessWidget {
     OperatorRefundsCubit cubit,
     int refundId,
   ) async {
-    final controller = TextEditingController();
     final reference = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Báo cáo đã chuyển hoàn'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            labelText: 'Mã giao dịch ngân hàng',
-            hintText: 'VD: VCB-20261210-001',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('Gửi xác nhận'),
-          ),
-        ],
-      ),
+      builder: (_) => const _ReportReturnDialog(),
     );
-    controller.dispose();
     if (reference != null && reference.isNotEmpty) {
       await cubit.reportReturn(refundId, reference);
     }
+  }
+}
+
+final class _ReportReturnDialog extends StatefulWidget {
+  const _ReportReturnDialog();
+
+  @override
+  State<_ReportReturnDialog> createState() => _ReportReturnDialogState();
+}
+
+final class _ReportReturnDialogState extends State<_ReportReturnDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Báo cáo đã chuyển hoàn'),
+      content: TextField(
+        controller: _controller,
+        decoration: const InputDecoration(
+          labelText: 'Mã giao dịch ngân hàng',
+          hintText: 'VD: VCB-20261210-001',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('Gửi xác nhận'),
+        ),
+      ],
+    );
   }
 }
 

@@ -38,6 +38,11 @@ void main() {
       );
       expect(find.textContaining('Sân bay Đà Nẵng'), findsOneWidget);
       expect(find.textContaining('Miễn phí hủy trước 24 giờ.'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Tiếp tục thuê xe'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Tiếp tục thuê xe'), findsOneWidget);
     },
   );
