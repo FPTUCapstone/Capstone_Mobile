@@ -91,6 +91,8 @@ abstract final class OfflineSyncVi {
       OfflineSyncRecordType.itemSkipped => 'Bỏ qua điểm dừng',
       OfflineSyncRecordType.departed => 'Rời điểm dừng',
       OfflineSyncRecordType.finished => 'Kết thúc chuyến đi',
+      OfflineSyncRecordType.note => 'Ghi chú chuyến đi',
+      OfflineSyncRecordType.photo => 'Ảnh chụp chuyến đi',
       null => raw?.isNotEmpty == true ? raw! : 'Bản ghi chuyến đi',
     };
   }

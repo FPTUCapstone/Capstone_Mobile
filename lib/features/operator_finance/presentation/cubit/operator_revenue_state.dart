@@ -1,3 +1,4 @@
+import 'package:trip_mate_mobile/features/operator_finance/domain/entities/revenue_export.dart';
 import 'package:trip_mate_mobile/features/operator_finance/domain/entities/revenue_query.dart';
 import 'package:trip_mate_mobile/features/operator_finance/domain/entities/revenue_report.dart';
 
@@ -12,6 +13,11 @@ final class OperatorRevenueState {
     this.optionsLoading = false,
     this.optionsError,
     this.scrollResetToken = 0,
+    this.exporting = false,
+    this.exportError,
+    this.exportMessage,
+    this.exports = const [],
+    this.exportsLoading = false,
   });
 
   /// The query belonging to [report], never an in-flight draft filter.
@@ -24,6 +30,11 @@ final class OperatorRevenueState {
   final bool optionsLoading;
   final String? optionsError;
   final int scrollResetToken;
+  final bool exporting;
+  final String? exportError;
+  final String? exportMessage;
+  final List<RevenueExportItem> exports;
+  final bool exportsLoading;
 
   OperatorRevenueState copyWith({
     RevenueQuery? query,
@@ -38,6 +49,13 @@ final class OperatorRevenueState {
     String? optionsError,
     bool clearOptionsError = false,
     int? scrollResetToken,
+    bool? exporting,
+    String? exportError,
+    bool clearExportError = false,
+    String? exportMessage,
+    bool clearExportMessage = false,
+    List<RevenueExportItem>? exports,
+    bool? exportsLoading,
   }) => OperatorRevenueState(
     query: query ?? this.query,
     report: clearReport ? null : report ?? this.report,
@@ -48,5 +66,12 @@ final class OperatorRevenueState {
     optionsLoading: optionsLoading ?? this.optionsLoading,
     optionsError: clearOptionsError ? null : optionsError ?? this.optionsError,
     scrollResetToken: scrollResetToken ?? this.scrollResetToken,
+    exporting: exporting ?? this.exporting,
+    exportError: clearExportError ? null : exportError ?? this.exportError,
+    exportMessage: clearExportMessage
+        ? null
+        : exportMessage ?? this.exportMessage,
+    exports: exports ?? this.exports,
+    exportsLoading: exportsLoading ?? this.exportsLoading,
   );
 }

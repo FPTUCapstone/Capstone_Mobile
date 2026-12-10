@@ -28,6 +28,8 @@ final class CommercialBookingCubit extends Cubit<CommercialBookingState> {
     String? search,
     int page = 1,
   }) => _repository.explore(category: category, search: search, page: page);
+  Future<CommercialServiceDetail> detail(int serviceId) =>
+      _repository.detail(serviceId);
   Future<List<CommercialOption>> options(int poiId) =>
       _repository.options(poiId);
   Future<List<CommercialSlot>> availability(int serviceId) =>

@@ -802,6 +802,74 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
     );
   }
 
+  /// UC-70 (BR-164): Captures a trip note into the local offline sync queue
+  /// with local version and UTC timestamp for automatic sync upon reconnect.
+  Future<void> captureOfflineNote(String noteText, {int? itemId}) async {
+    final session = state.session;
+    final syncCubit = _offlineSyncCubit;
+    final trimmed = noteText.trim();
+    if (session == null ||
+        session.isCompleted ||
+        syncCubit == null ||
+        state.isDemoMode ||
+        trimmed.isEmpty) {
+      return;
+    }
+    final item = itemId != null ? session.itemById(itemId) : null;
+    final record = OfflineSyncRecord.note(
+      clientRecordId: _uuid(),
+      sessionId: session.sessionId,
+      itineraryId: session.itineraryId,
+      capturedAtUtc: _clock().toUtc(),
+      localVersion: session.itineraryVersion > 0 ? session.itineraryVersion : 1,
+      itemId: item?.itemId ?? itemId,
+      stopName: item?.poiName,
+      itineraryTitle: state.itineraryTitle,
+      noteText: trimmed,
+    );
+    await _queueOfflineMutation(
+      session: session,
+      record: record,
+      feedbackMessage: 'Đã lưu ghi chú chuyến đi để đồng bộ khi có mạng.',
+      preferredTargetId: state.targetItemId,
+      keepCurrentTarget: true,
+    );
+  }
+
+  /// UC-70 (BR-164): Captures a trip photo reference into the local offline
+  /// sync queue with local version and UTC timestamp.
+  Future<void> captureOfflinePhoto(String photoRef, {int? itemId}) async {
+    final session = state.session;
+    final syncCubit = _offlineSyncCubit;
+    final trimmed = photoRef.trim();
+    if (session == null ||
+        session.isCompleted ||
+        syncCubit == null ||
+        state.isDemoMode ||
+        trimmed.isEmpty) {
+      return;
+    }
+    final item = itemId != null ? session.itemById(itemId) : null;
+    final record = OfflineSyncRecord.photo(
+      clientRecordId: _uuid(),
+      sessionId: session.sessionId,
+      itineraryId: session.itineraryId,
+      capturedAtUtc: _clock().toUtc(),
+      localVersion: session.itineraryVersion > 0 ? session.itineraryVersion : 1,
+      itemId: item?.itemId ?? itemId,
+      stopName: item?.poiName,
+      itineraryTitle: state.itineraryTitle,
+      photoRef: trimmed,
+    );
+    await _queueOfflineMutation(
+      session: session,
+      record: record,
+      feedbackMessage: 'Đã lưu ảnh chuyến đi để đồng bộ khi có mạng.',
+      preferredTargetId: state.targetItemId,
+      keepCurrentTarget: true,
+    );
+  }
+
   Future<void> _mutate(
     Future<NavigationSession> Function(int sessionId) action, {
     String? successMessage,

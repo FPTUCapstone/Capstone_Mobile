@@ -11,6 +11,8 @@ abstract final class AppRoutes {
   static const guestHome = '/guest/home';
   static const poiDetailPattern = '/explore/poi/:id';
   static const commercialServicesHub = '/traveler/services';
+  static const commercialServiceDetailPattern =
+      '/traveler/commercial-services/:serviceId';
   static const commercialBookingPattern =
       '/traveler/commercial-services/:poiId/book';
   static const commercialBookingRequests =
@@ -96,6 +98,8 @@ abstract final class AppRoutes {
   static const operator = '/operator';
   static const operatorInbox = '/operator/notifications';
   static const operatorSettlementHistory = '/operator/finance/settlements';
+  static const operatorRefunds = '/operator/refunds';
+  static const operatorPostTripComplaints = '/operator/post-trip-complaints';
   static const operatorApplication = '/operator/application';
   static const operatorContract = '/operator/contract';
   static const operatorProfileEdit = '/operator/profile/edit';
@@ -202,6 +206,8 @@ abstract final class AppRoutes {
       _withItinerary(stayRequestsPath, itineraryId);
   static String serviceRequests({int? itineraryId}) =>
       _withItinerary(commercialBookingRequests, itineraryId);
+  static String commercialServiceDetail(int serviceId, {int? itineraryId}) =>
+      _withItinerary('/traveler/commercial-services/$serviceId', itineraryId);
   static String stayInquiry(int inquiryId, {int? itineraryId}) =>
       _withItinerary('$stayRequestsPath/$inquiryId', itineraryId);
   static String serviceCatalog({String? tab, int? itineraryId}) => Uri(
