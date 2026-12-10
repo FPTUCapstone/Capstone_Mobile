@@ -326,19 +326,34 @@ final class _CategoryCatalogTabState extends State<_CategoryCatalogTab>
                                       ),
                                   ],
                                 ),
-                                FilledButton(
-                                  onPressed: item.poiId == null
-                                      ? null
-                                      : () => context.push(
-                                          AppRoutes.commercialBooking(
-                                            item.poiId!,
-                                            serviceId: item.id,
-                                            itineraryId: widget.itineraryId,
-                                          ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    OutlinedButton(
+                                      onPressed: () => context.push(
+                                        AppRoutes.commercialServiceDetail(
+                                          item.id,
+                                          itineraryId: widget.itineraryId,
                                         ),
-                                  child: Text(
-                                    isVehicle ? 'Thuê xe' : 'Đặt bàn',
-                                  ),
+                                      ),
+                                      child: const Text('Chi tiết'),
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    FilledButton(
+                                      onPressed: item.poiId == null
+                                          ? null
+                                          : () => context.push(
+                                              AppRoutes.commercialBooking(
+                                                item.poiId!,
+                                                serviceId: item.id,
+                                                itineraryId: widget.itineraryId,
+                                              ),
+                                            ),
+                                      child: Text(
+                                        isVehicle ? 'Thuê xe' : 'Đặt bàn',
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),

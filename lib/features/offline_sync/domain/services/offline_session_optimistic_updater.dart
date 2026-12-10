@@ -11,7 +11,9 @@ abstract final class OfflineSessionOptimisticUpdater {
   ) {
     if (session.isCompleted) return session;
     return switch (record.type) {
-      OfflineSyncRecordType.gpsPoint => session,
+      OfflineSyncRecordType.gpsPoint ||
+      OfflineSyncRecordType.note ||
+      OfflineSyncRecordType.photo => session,
       OfflineSyncRecordType.itemReached => _applyReach(session, record),
       OfflineSyncRecordType.itemSkipped => _applySkip(session, record),
       OfflineSyncRecordType.departed => _rebuild(

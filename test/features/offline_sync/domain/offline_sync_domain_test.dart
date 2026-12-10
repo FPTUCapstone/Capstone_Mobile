@@ -7,18 +7,20 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_se
 
 void main() {
   group('OfflineSyncRecordType & OfflineSyncOutcome wire mapping', () {
-    test('maps all five supported record types with exact case', () {
+    test('maps all seven supported record types with exact case', () {
       expect(OfflineSyncRecordType.gpsPoint.wireName, 'GpsPoint');
       expect(OfflineSyncRecordType.itemReached.wireName, 'ItemReached');
       expect(OfflineSyncRecordType.itemSkipped.wireName, 'ItemSkipped');
       expect(OfflineSyncRecordType.departed.wireName, 'Departed');
       expect(OfflineSyncRecordType.finished.wireName, 'Finished');
+      expect(OfflineSyncRecordType.note.wireName, 'Note');
+      expect(OfflineSyncRecordType.photo.wireName, 'Photo');
 
       for (final type in OfflineSyncRecordType.values) {
         expect(OfflineSyncRecordType.fromWire(type.wireName), type);
       }
-      expect(OfflineSyncRecordType.fromWire('Note'), isNull);
       expect(OfflineSyncRecordType.fromWire('CheckIn'), isNull);
+      expect(OfflineSyncRecordType.fromWire('Unknown'), isNull);
     });
 
     test('maps all four outcomes with exact case', () {

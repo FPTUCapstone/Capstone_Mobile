@@ -63,6 +63,48 @@ final class CommercialBookingApi implements CommercialBookingRepository {
   }
 
   @override
+  Future<CommercialServiceDetail> detail(int serviceId) async {
+    try {
+      final response = await client.dio.get<Map<String, dynamic>>(
+        '/api/v1/commercial-services/$serviceId',
+      );
+      final data = response.data!;
+      final rawAttributes = data['attributes'];
+      final attributes = rawAttributes is Map
+          ? rawAttributes.map((key, value) => MapEntry(key.toString(), value))
+          : const <String, Object?>{};
+      return (
+        id: data['id'] as int,
+        providerId: (data['providerId'] as int?) ?? 0,
+        category: (data['category'] as String?) ?? '',
+        name: (data['name'] as String?) ?? '',
+        providerName: (data['providerName'] as String?) ?? '',
+        providerContactEmail: data['providerContactEmail'] as String?,
+        providerContactPhone: data['providerContactPhone'] as String?,
+        description: data['description'] as String?,
+        priceAmount: (data['priceAmount'] as num?) ?? 0,
+        currencyCode: (data['currencyCode'] as String?) ?? 'VND',
+        priceUnit: (data['priceUnit'] as String?) ?? 'PerItem',
+        priceIncludesTax: (data['priceIncludesTax'] as bool?) ?? false,
+        refundableDepositAmount: data['refundableDepositAmount'] as num?,
+        capacity: data['capacity'] as int?,
+        attributes: attributes,
+        coverImageUrl: data['coverImageUrl'] as String?,
+        poiId: data['poiId'] as int?,
+        fulfilmentLocationLabel: data['fulfilmentLocationLabel'] as String?,
+        pickupOrArrivalInstructions:
+            data['pickupOrArrivalInstructions'] as String?,
+        cancellationPolicySummary: data['cancellationPolicySummary'] as String?,
+        lastUpdatedAtUtc: data['lastUpdatedAtUtc'] is String
+            ? DateTime.tryParse(data['lastUpdatedAtUtc'] as String)
+            : null,
+      );
+    } catch (error) {
+      throw ErrorMapper.toFailure(error);
+    }
+  }
+
+  @override
   Future<List<TravelerServiceRequest>> requests({
     int? beforeId,
     int? itineraryId,

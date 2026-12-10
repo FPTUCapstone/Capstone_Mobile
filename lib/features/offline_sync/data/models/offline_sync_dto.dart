@@ -17,6 +17,8 @@ abstract final class OfflineSyncDto {
     if (record.itemId != null) map['itemId'] = record.itemId;
     if (record.latitude != null) map['latitude'] = record.latitude;
     if (record.longitude != null) map['longitude'] = record.longitude;
+    if (record.noteText != null) map['noteText'] = record.noteText;
+    if (record.photoRef != null) map['photoRef'] = record.photoRef;
     return map;
   }
 
@@ -254,6 +256,8 @@ abstract final class OfflineSyncDto {
     if (record.longitude != null) 'longitude': record.longitude,
     if (record.stopName != null) 'stopName': record.stopName,
     if (record.itineraryTitle != null) 'itineraryTitle': record.itineraryTitle,
+    if (record.noteText != null) 'noteText': record.noteText,
+    if (record.photoRef != null) 'photoRef': record.photoRef,
   };
 
   static OfflineSyncRecord _recordFromLocalJson(Map<String, dynamic> json) {
@@ -274,6 +278,8 @@ abstract final class OfflineSyncDto {
       longitude: (json['longitude'] as num?)?.toDouble(),
       stopName: json['stopName'] as String?,
       itineraryTitle: json['itineraryTitle'] as String?,
+      noteText: json['noteText'] as String?,
+      photoRef: json['photoRef'] as String?,
     );
   }
 

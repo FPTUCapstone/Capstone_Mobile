@@ -265,6 +265,31 @@ final class _Repository implements CommercialBookingRepository {
       (items: <CommercialServiceCatalogItem>[], totalPages: 0);
 
   @override
+  Future<CommercialServiceDetail> detail(int serviceId) async => (
+    id: serviceId,
+    providerId: 10,
+    category: 'Vehicle',
+    name: 'Honda Vision 110cc',
+    providerName: 'Da Nang Bikes',
+    providerContactEmail: 'bikes@danang.vn',
+    providerContactPhone: '0901234567',
+    description: 'Xe ga mới, bảo dưỡng định kỳ.',
+    priceAmount: 150000,
+    currencyCode: 'VND',
+    priceUnit: 'PerDay',
+    priceIncludesTax: true,
+    refundableDepositAmount: 500000,
+    capacity: 2,
+    attributes: const {'helmetIncluded': true},
+    coverImageUrl: null,
+    poiId: 352,
+    fulfilmentLocationLabel: 'Sân bay Đà Nẵng',
+    pickupOrArrivalInstructions: 'Nhận xe tại cổng ga đến quốc nội.',
+    cancellationPolicySummary: 'Miễn phí hủy trước 24 giờ.',
+    lastUpdatedAtUtc: DateTime.utc(2026, 12, 10),
+  );
+
+  @override
   Future<List<TravelerServiceRequest>> requests({
     int? beforeId,
     int? itineraryId,
