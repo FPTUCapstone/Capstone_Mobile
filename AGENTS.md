@@ -7,7 +7,10 @@ repository. They are mandatory. Read [CONTRIBUTING.md](CONTRIBUTING.md) and
 ## Development Workflow (Superpowers Protocol)
 
 Follow an **Explore → Clarify → Spec → Plan → TDD → Atomic Execution → Verify** workflow for
-non-trivial tasks. Never jump directly from a request to implementation code.
+non-trivial tasks. Never jump directly from a request to implementation code. For small, routine,
+or clearly scoped tasks (e.g., <=2 files, straightforward bug fix, targeted test or doc update),
+execute directly with focused automated verification—skip formal spec/plan documents and subagent
+dispatch.
 
 1. **Explore & Understand** — Inspect the relevant existing source, related modules, tests, and
    nearby documentation before proposing changes. Do not guess business logic, architecture, or
@@ -26,11 +29,11 @@ non-trivial tasks. Never jump directly from a request to implementation code.
    exact files to touch and how each will be verified. Wait for developer approval.
 6. **Atomic Execution & TDD (Red → Green → Refactor)** — Implement one task at a time; write a
    failing test first where applicable, write the minimal code to pass, refactor, then verify
-   before moving to the next task. Do not silently expand scope. When the harness supports
-   subagents, dispatch each task to a fresh subagent for a two-stage review (spec compliance,
-   then code quality) before integrating it; otherwise perform the equivalent two-pass
-   self-review. If implementation code was written before its test, delete it and restart with
-   the test first.
+   before moving to the next task. Do not silently expand scope. For complex, multi-module, or
+   high-risk tasks where independent review adds clear value, run a single consolidated task review
+   (spec compliance and code quality together)—delegating to a reviewer agent only when supported
+   and justified, otherwise performing a focused self-review. If implementation code was written
+   before its test, delete it and restart with the test first.
 7. **Code Review Between Tasks** — After each task passes verification, review it against the
    plan and spec before moving on. Classify findings by severity: a **Critical** finding (breaks
    a requirement, introduces a regression, violates an architecture rule below) blocks moving to

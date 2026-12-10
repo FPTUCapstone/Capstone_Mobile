@@ -118,12 +118,17 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
   String? _positiveNumber(
     TextEditingController controller,
     String label, {
+    num? min,
     num? max,
   }) {
     final value = _number(controller);
     if (!_isSupportedMoney(controller) ||
         value == null ||
+        (min != null && value < min) ||
         (max != null && value > max)) {
+      if (min != null && max != null) {
+        return '$label must be between $min and $max.';
+      }
       return max == null
           ? '$label must be greater than 0.'
           : '$label must be between 1 and $max.';
@@ -138,6 +143,28 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('End time must be later than start time.'),
+        ),
+      );
+      return;
+    }
+    if (!_endsAt.isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('End time must be in the future.'),
+        ),
+      );
+      return;
+    }
+    final usageLimit = _optionalLimit(_usageLimit);
+    final perUserLimit = _optionalLimit(_perUserLimit);
+    if (usageLimit != null &&
+        perUserLimit != null &&
+        perUserLimit > usageLimit) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Per-customer limit cannot exceed total redemptions.',
+          ),
         ),
       );
       return;
@@ -324,6 +351,9 @@ final class _CreateCouponPageState extends State<CreateCouponPage> {
                       validator: (_) => _positiveNumber(
                         _discount,
                         'Discount',
+                        min: _discountType == CouponDiscountType.percentage
+                            ? 1
+                            : null,
                         max: _discountType == CouponDiscountType.percentage
                             ? 100
                             : null,
