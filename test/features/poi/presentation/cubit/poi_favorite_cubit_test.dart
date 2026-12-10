@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/paged_poi_result.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_favorite_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_favorite_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/set_poi_favorite_use_case.dart';
@@ -140,6 +141,12 @@ final class FakePoiFavoriteRepository implements PoiFavoriteRepository {
     if (loadFailure case final failure?) throw failure;
     return answer;
   }
+
+  @override
+  Future<PagedPoiResult> listFavorites({
+    required int page,
+    required int pageSize,
+  }) => throw UnimplementedError();
 
   @override
   Future<bool> setFavorite(int poiId, {required bool isFavorite}) async {

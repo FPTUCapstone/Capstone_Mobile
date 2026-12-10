@@ -86,9 +86,11 @@ import 'package:trip_mate_mobile/features/partial_refund_proposal/presentation/p
 import 'package:trip_mate_mobile/features/partial_refund_proposal/resources/partial_refund_proposal_en.dart';
 import 'package:trip_mate_mobile/features/payment/presentation/cubit/payment_cubit.dart';
 import 'package:trip_mate_mobile/features/payment/presentation/pages/payment_page.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/cubit/favorite_pois_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/pages/explore_poi_page.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/pages/favorite_pois_page.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/pages/poi_detail_page.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubit/my_post_trip_complaints_cubit.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubit/post_trip_complaint_cubit.dart';
@@ -528,6 +530,14 @@ GoRouter createAppRouter(
         builder: (_, _) => BlocProvider(
           create: (_) => serviceLocator<TravelPreferencesCubit>()..load(),
           child: const TravelPreferencesPage(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.travelerFavoritePois,
+        name: AppRouteNames.travelerFavoritePois,
+        builder: (_, _) => BlocProvider(
+          create: (_) => serviceLocator<FavoritePoisCubit>()..load(),
+          child: const FavoritePoisPage(),
         ),
       ),
       GoRoute(

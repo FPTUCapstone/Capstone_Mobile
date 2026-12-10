@@ -188,7 +188,9 @@ import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_detail_use
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_favorite_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_location_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_pois_use_case.dart';
+import 'package:trip_mate_mobile/features/poi/domain/usecases/list_favorite_pois_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/set_poi_favorite_use_case.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/cubit/favorite_pois_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_cubit.dart';
@@ -440,6 +442,15 @@ Future<void> configureDependencies({AppConfig? config}) async {
     ..registerFactory<PoiFavoriteCubit>(
       () => PoiFavoriteCubit(
         getFavorite: serviceLocator(),
+        setFavorite: serviceLocator(),
+      ),
+    )
+    ..registerFactory<ListFavoritePoisUseCase>(
+      () => ListFavoritePoisUseCase(serviceLocator()),
+    )
+    ..registerFactory<FavoritePoisCubit>(
+      () => FavoritePoisCubit(
+        listFavorites: serviceLocator(),
         setFavorite: serviceLocator(),
       ),
     )
