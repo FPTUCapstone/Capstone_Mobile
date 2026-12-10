@@ -680,6 +680,7 @@ final class _E2eOperatorTourRemoteDataSource
     int tourId,
     TourImageUpload image, {
     required String altText,
+    String? caption,
     required bool makePrimary,
     required String idempotencyKey,
   }) async {
@@ -688,6 +689,7 @@ final class _E2eOperatorTourRemoteDataSource
         tourId,
         image,
         altText: altText,
+        caption: caption,
         makePrimary: makePrimary,
         idempotencyKey: idempotencyKey,
       );
