@@ -96,6 +96,56 @@ void main() {
     );
   });
 
+  test('lists the favorites page with the traveler token', () async {
+    final adapter = respond({
+      'page': 2,
+      'pageSize': 20,
+      'totalCount': 21,
+      'totalPages': 2,
+      'items': [
+        {
+          'id': 7,
+          'name': 'Bảo tàng Chăm',
+          'categoryId': 3,
+          'categoryName': 'Bảo tàng',
+          'latitude': 16.06,
+          'longitude': 108.22,
+          'address': '02 2 Tháng 9',
+          'indoorOutdoor': 'Indoor',
+          'averageVisitDurationMinutes': 90,
+          'hasShelter': true,
+          'averageRating': 4.6,
+          'reviewCount': 120,
+          'thumbnailUrl': null,
+          'isOpenNow': true,
+          'favoritedAtUtc': '2026-12-01T03:00:00Z',
+        },
+      ],
+    });
+
+    final result = await repository.listFavorites(page: 2, pageSize: 20);
+
+    expect(adapter.request?.method, 'GET');
+    expect(adapter.request?.path, '/api/v1/pois/favorites');
+    expect(adapter.request?.queryParameters, {'page': 2, 'pageSize': 20});
+    expect(adapter.request?.headers['Authorization'], 'Bearer traveler-token');
+    expect(result.page, 2);
+    expect(result.totalCount, 21);
+    expect(result.totalPages, 2);
+    expect(result.items.single.id, 7);
+    expect(result.items.single.name, 'Bảo tàng Chăm');
+    expect(result.items.single.distanceKm, isNull);
+  });
+
+  test('a signed-out favorites list is a typed failure', () async {
+    respond({'title': 'Unauthorized'}, statusCode: 401);
+
+    await expectLater(
+      repository.listFavorites(page: 1, pageSize: 20),
+      throwsA(isA<Failure>()),
+    );
+  });
+
   test('a response without the mark is a failure, not a guess', () async {
     respond({'poiId': 12});
 

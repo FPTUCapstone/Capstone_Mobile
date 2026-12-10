@@ -5,10 +5,16 @@ import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_image.dar
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_status_and_rating.dart';
 
 class PoiListCard extends StatelessWidget {
-  const PoiListCard({required this.poi, required this.onTap, super.key});
+  const PoiListCard({
+    required this.poi,
+    required this.onTap,
+    this.trailing,
+    super.key,
+  });
 
   final PoiSummary poi;
   final VoidCallback onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -49,16 +55,27 @@ class PoiListCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            poi.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  color: PoiPalette.navy,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.22,
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  poi.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(
+                                        color: PoiPalette.navy,
+                                        fontWeight: FontWeight.w700,
+                                        height: 1.22,
+                                      ),
                                 ),
+                              ),
+                              if (trailing != null) ...[
+                                const SizedBox(width: 4),
+                                trailing!,
+                              ],
+                            ],
                           ),
                           const SizedBox(height: 6),
                           Wrap(

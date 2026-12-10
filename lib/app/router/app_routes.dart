@@ -61,6 +61,7 @@ abstract final class AppRoutes {
   static const inAppInbox = '/traveler/notifications';
   static const travelerProfile = '/traveler/profile';
   static const travelerPreferences = '/traveler/preferences';
+  static const travelerFavoritePois = '/traveler/favorites';
   static const travelerChangePassword = '/traveler/change-password';
   static const createItinerary = '/traveler/itineraries/create';
   static const itineraryResult = '/traveler/itineraries/result';
@@ -292,6 +293,7 @@ abstract final class AppRouteNames {
   static const inAppInbox = 'in-app-inbox';
   static const travelerProfile = 'traveler-profile';
   static const travelerPreferences = 'traveler-preferences';
+  static const travelerFavoritePois = 'traveler-favorite-pois';
   static const travelerChangePassword = 'traveler-change-password';
   static const createItinerary = 'create-itinerary';
   static const itineraryResult = 'itinerary-result';
