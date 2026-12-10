@@ -7,33 +7,40 @@ import 'package:trip_mate_mobile/features/commercial_services/presentation/comme
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_service_detail_page.dart';
 
 void main() {
-  testWidgets('UC-30 renders all disclosure fields on CommercialServiceDetailPage', (
-    tester,
-  ) async {
-    final cubit = CommercialBookingCubit(_FakeRepo());
-    addTearDown(cubit.close);
+  testWidgets(
+    'UC-30 renders all disclosure fields on CommercialServiceDetailPage',
+    (tester) async {
+      final cubit = CommercialBookingCubit(_FakeRepo());
+      addTearDown(cubit.close);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: BlocProvider.value(
-          value: cubit,
-          child: const CommercialServiceDetailPage(serviceId: 77, itineraryId: 12),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: BlocProvider.value(
+            value: cubit,
+            child: const CommercialServiceDetailPage(
+              serviceId: 77,
+              itineraryId: 12,
+            ),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Honda Vision 110cc'), findsWidgets);
-    expect(find.text('Da Nang Bikes'), findsOneWidget);
-    expect(find.textContaining('150000 VND'), findsOneWidget);
-    expect(find.text('Giá đã bao gồm thuế'), findsOneWidget);
-    expect(find.textContaining('Cọc hoàn lại: 500000 VND'), findsOneWidget);
-    expect(find.textContaining('Xe ga mới, bảo dưỡng định kỳ.'), findsOneWidget);
-    expect(find.textContaining('Sân bay Đà Nẵng'), findsOneWidget);
-    expect(find.textContaining('Miễn phí hủy trước 24 giờ.'), findsOneWidget);
-    expect(find.text('Tiếp tục thuê xe'), findsOneWidget);
-  });
+      expect(find.text('Honda Vision 110cc'), findsWidgets);
+      expect(find.text('Da Nang Bikes'), findsOneWidget);
+      expect(find.textContaining('150000 VND'), findsOneWidget);
+      expect(find.text('Giá đã bao gồm thuế'), findsOneWidget);
+      expect(find.textContaining('Cọc hoàn lại: 500000 VND'), findsOneWidget);
+      expect(
+        find.textContaining('Xe ga mới, bảo dưỡng định kỳ.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Sân bay Đà Nẵng'), findsOneWidget);
+      expect(find.textContaining('Miễn phí hủy trước 24 giờ.'), findsOneWidget);
+      expect(find.text('Tiếp tục thuê xe'), findsOneWidget);
+    },
+  );
 }
 
 final class _FakeRepo implements CommercialBookingRepository {

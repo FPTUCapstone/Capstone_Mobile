@@ -63,8 +63,7 @@ class _OperatorRevenueReportViewState extends State<OperatorRevenueReportView> {
                       : Icons.radio_button_off,
                 ),
                 title: const Text('Tổng hợp & chi tiết theo tour'),
-                onTap: () =>
-                    setModalState(() => scope = 'summary_and_details'),
+                onTap: () => setModalState(() => scope = 'summary_and_details'),
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,

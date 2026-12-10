@@ -5,44 +5,53 @@ import 'package:trip_mate_mobile/features/offline_sync/resources/offline_sync_vi
 
 void main() {
   group('UC-70 Offline Note & Photo Sync', () {
-    test('serializes Note and Photo records to API JSON with version and timestamp', () {
-      final captured = DateTime.utc(2026, 12, 10, 8, 30, 0);
-      final note = OfflineSyncRecord.note(
-        clientRecordId: 'note-1',
-        sessionId: 42,
-        itineraryId: 9,
-        capturedAtUtc: captured,
-        localVersion: 3,
-        itemId: 101,
-        stopName: 'Ben Thanh Market',
-        itineraryTitle: 'Saigon Day 1',
-        noteText: 'Great iced coffee near gate 2',
-      );
-      final photo = OfflineSyncRecord.photo(
-        clientRecordId: 'photo-1',
-        sessionId: 42,
-        itineraryId: 9,
-        capturedAtUtc: captured.add(const Duration(seconds: 5)),
-        localVersion: 3,
-        itemId: 101,
-        photoRef: 'local://photos/trip_42_001.jpg',
-      );
+    test(
+      'serializes Note and Photo records to API JSON with version and timestamp',
+      () {
+        final captured = DateTime.utc(2026, 12, 10, 8, 30, 0);
+        final note = OfflineSyncRecord.note(
+          clientRecordId: 'note-1',
+          sessionId: 42,
+          itineraryId: 9,
+          capturedAtUtc: captured,
+          localVersion: 3,
+          itemId: 101,
+          stopName: 'Ben Thanh Market',
+          itineraryTitle: 'Saigon Day 1',
+          noteText: 'Great iced coffee near gate 2',
+        );
+        final photo = OfflineSyncRecord.photo(
+          clientRecordId: 'photo-1',
+          sessionId: 42,
+          itineraryId: 9,
+          capturedAtUtc: captured.add(const Duration(seconds: 5)),
+          localVersion: 3,
+          itemId: 101,
+          photoRef: 'local://photos/trip_42_001.jpg',
+        );
 
-      final noteApi = OfflineSyncDto.recordToApiJson(note);
-      expect(noteApi['type'], 'Note');
-      expect(noteApi['localVersion'], 3);
-      expect(noteApi['capturedAtUtc'], '2026-12-10T08:30:00.000Z');
-      expect(noteApi['noteText'], 'Great iced coffee near gate 2');
-      expect(noteApi['itemId'], 101);
+        final noteApi = OfflineSyncDto.recordToApiJson(note);
+        expect(noteApi['type'], 'Note');
+        expect(noteApi['localVersion'], 3);
+        expect(noteApi['capturedAtUtc'], '2026-12-10T08:30:00.000Z');
+        expect(noteApi['noteText'], 'Great iced coffee near gate 2');
+        expect(noteApi['itemId'], 101);
 
-      final photoApi = OfflineSyncDto.recordToApiJson(photo);
-      expect(photoApi['type'], 'Photo');
-      expect(photoApi['localVersion'], 3);
-      expect(photoApi['photoRef'], 'local://photos/trip_42_001.jpg');
+        final photoApi = OfflineSyncDto.recordToApiJson(photo);
+        expect(photoApi['type'], 'Photo');
+        expect(photoApi['localVersion'], 3);
+        expect(photoApi['photoRef'], 'local://photos/trip_42_001.jpg');
 
-      expect(OfflineSyncVi.recordTypeLabel(OfflineSyncRecordType.note), 'Ghi chú chuyến đi');
-      expect(OfflineSyncVi.recordTypeLabel(OfflineSyncRecordType.photo), 'Ảnh chụp chuyến đi');
-    });
+        expect(
+          OfflineSyncVi.recordTypeLabel(OfflineSyncRecordType.note),
+          'Ghi chú chuyến đi',
+        );
+        expect(
+          OfflineSyncVi.recordTypeLabel(OfflineSyncRecordType.photo),
+          'Ảnh chụp chuyến đi',
+        );
+      },
+    );
 
     test('round-trips Note and Photo records through local snapshot JSON', () {
       final captured = DateTime.utc(2026, 12, 10, 9, 0, 0);

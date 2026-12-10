@@ -65,11 +65,10 @@ final class DioOperatorFinanceRemoteDataSource
   });
 
   @override
-  Future<Object?> loadExportHistory({int page = 1, int pageSize = 20}) =>
-      _get('/api/v1/operator/revenue/exports', {
-        'page': page,
-        'pageSize': pageSize,
-      });
+  Future<Object?> loadExportHistory({int page = 1, int pageSize = 20}) => _get(
+    '/api/v1/operator/revenue/exports',
+    {'page': page, 'pageSize': pageSize},
+  );
 
   @override
   Future<Object?> getExportDownload(int exportId) =>

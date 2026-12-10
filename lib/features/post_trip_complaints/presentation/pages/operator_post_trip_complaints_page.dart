@@ -21,102 +21,110 @@ final class OperatorPostTripComplaintsPage extends StatelessWidget {
         foregroundColor: Colors.white,
         title: const Text('Khiếu nại sau chuyến đi'),
       ),
-      body: BlocBuilder<
-        OperatorPostTripComplaintsCubit,
-        OperatorPostTripComplaintsState
-      >(
-        builder: (context, state) {
-          final cubit = context.read<OperatorPostTripComplaintsCubit>();
-          return RefreshIndicator(
-            color: c.brandTeal,
-            onRefresh: () => cubit.load(statusFilter: state.statusFilter),
-            child: ListView(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              children: [
-                if (state.feedback != null) ...[
-                  Text(
-                    state.feedback!,
-                    style: TextStyle(
-                      color: c.brandTeal,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                ],
-                if (state.error != null) ...[
-                  Text(
-                    state.error!,
-                    style: const TextStyle(color: Colors.red),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                ],
-                if (state.loading)
-                  Center(child: CircularProgressIndicator(color: c.brandTeal))
-                else if (state.items.isEmpty)
-                  const AppEmptyState(
-                    icon: Icons.support_agent_outlined,
-                    title: 'Không có khiếu nại sau chuyến đi nào.',
-                  )
-                else
-                  for (final item in state.items) ...[
-                    AppCard(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      body:
+          BlocBuilder<
+            OperatorPostTripComplaintsCubit,
+            OperatorPostTripComplaintsState
+          >(
+            builder: (context, state) {
+              final cubit = context.read<OperatorPostTripComplaintsCubit>();
+              return RefreshIndicator(
+                color: c.brandTeal,
+                onRefresh: () => cubit.load(statusFilter: state.statusFilter),
+                child: ListView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  children: [
+                    if (state.feedback != null) ...[
+                      Text(
+                        state.feedback!,
+                        style: TextStyle(
+                          color: c.brandTeal,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
+                    if (state.error != null) ...[
+                      Text(
+                        state.error!,
+                        style: const TextStyle(color: Colors.red),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
+                    if (state.loading)
+                      Center(
+                        child: CircularProgressIndicator(color: c.brandTeal),
+                      )
+                    else if (state.items.isEmpty)
+                      const AppEmptyState(
+                        icon: Icons.support_agent_outlined,
+                        title: 'Không có khiếu nại sau chuyến đi nào.',
+                      )
+                    else
+                      for (final item in state.items) ...[
+                        AppCard(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    item.bookingCode,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: c.textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    item.status,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.brandTeal,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
                               Text(
-                                item.bookingCode,
+                                item.tourTitle,
                                 style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
                                   color: c.textPrimary,
                                 ),
                               ),
                               Text(
-                                item.status,
+                                'Lý do: ${item.reasonCategory} · Tối đa hoàn: ${item.refundableAmount} ₫',
                                 style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: c.brandTeal,
+                                  fontSize: 12.5,
+                                  color: c.textSecondary,
                                 ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              FilledButton.tonal(
+                                onPressed: state.submitting
+                                    ? null
+                                    : () => _openDetailSheet(
+                                        context,
+                                        cubit,
+                                        item,
+                                      ),
+                                child: const Text('Xem & Phản hồi'),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            item.tourTitle,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              color: c.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            'Lý do: ${item.reasonCategory} · Tối đa hoàn: ${item.refundableAmount} ₫',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: c.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          FilledButton.tonal(
-                            onPressed: state.submitting
-                                ? null
-                                : () => _openDetailSheet(context, cubit, item),
-                            child: const Text('Xem & Phản hồi'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                      ],
                   ],
-              ],
-            ),
-          );
-        },
-      ),
+                ),
+              );
+            },
+          ),
     );
   }
 
@@ -213,7 +221,8 @@ final class OperatorPostTripComplaintsPage extends StatelessWidget {
               controller: amountController,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
-                labelText: 'Số tiền đề xuất (tối đa ${detail.refundableAmount})',
+                labelText:
+                    'Số tiền đề xuất (tối đa ${detail.refundableAmount})',
               ),
             ),
             const SizedBox(height: 8),

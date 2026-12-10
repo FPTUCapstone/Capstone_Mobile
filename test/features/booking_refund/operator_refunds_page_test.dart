@@ -8,44 +8,45 @@ import 'package:trip_mate_mobile/features/booking_refund/presentation/cubit/oper
 import 'package:trip_mate_mobile/features/booking_refund/presentation/pages/operator_refunds_page.dart';
 
 void main() {
-  testWidgets('UC-42 Tour Operator confirms booking refund and reports return', (
-    tester,
-  ) async {
-    final fake = _FakeOperatorRefundRemoteDataSource();
-    final cubit = OperatorRefundsCubit(fake);
-    addTearDown(cubit.close);
-    await cubit.load();
+  testWidgets(
+    'UC-42 Tour Operator confirms booking refund and reports return',
+    (tester) async {
+      final fake = _FakeOperatorRefundRemoteDataSource();
+      final cubit = OperatorRefundsCubit(fake);
+      addTearDown(cubit.close);
+      await cubit.load();
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: BlocProvider.value(
-          value: cubit,
-          child: const OperatorRefundsPage(),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: BlocProvider.value(
+            value: cubit,
+            child: const OperatorRefundsPage(),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('BK-2026-0099'), findsOneWidget);
-    expect(find.text('Xác nhận hoàn tiền'), findsWidgets);
+      expect(find.text('BK-2026-0099'), findsOneWidget);
+      expect(find.text('Xác nhận hoàn tiền'), findsWidgets);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Xác nhận hoàn tiền'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Xác nhận hoàn tiền'));
+      await tester.pumpAndSettle();
 
-    expect(fake.confirmedIds, [501]);
-    expect(find.textContaining('AwaitingPartnerReturn'), findsWidgets);
-    expect(find.text('Báo đã chuyển hoàn'), findsOneWidget);
+      expect(fake.confirmedIds, [501]);
+      expect(find.textContaining('AwaitingPartnerReturn'), findsWidgets);
+      expect(find.text('Báo đã chuyển hoàn'), findsOneWidget);
 
-    await tester.tap(find.text('Báo đã chuyển hoàn'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'VCB-20261210-777');
-    await tester.tap(find.text('Gửi xác nhận'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Báo đã chuyển hoàn'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'VCB-20261210-777');
+      await tester.tap(find.text('Gửi xác nhận'));
+      await tester.pumpAndSettle();
 
-    expect(fake.reportedReturns[501], 'VCB-20261210-777');
-    expect(find.textContaining('VCB-20261210-777'), findsWidgets);
-  });
+      expect(fake.reportedReturns[501], 'VCB-20261210-777');
+      expect(find.textContaining('VCB-20261210-777'), findsWidgets);
+    },
+  );
 }
 
 final class _FakeOperatorRefundRemoteDataSource

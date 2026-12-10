@@ -172,10 +172,7 @@ final class OperatorRevenueCubit extends Cubit<OperatorRevenueState> {
     } catch (error) {
       if (isClosed) return;
       emit(
-        state.copyWith(
-          exportsLoading: false,
-          exportError: _safeMessage(error),
-        ),
+        state.copyWith(exportsLoading: false, exportError: _safeMessage(error)),
       );
     }
   }

@@ -67,10 +67,7 @@ final class OperatorRefundsPage extends StatelessWidget {
                 ],
                 if (state.error != null) ...[
                   const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    state.error!,
-                    style: const TextStyle(color: Colors.red),
-                  ),
+                  Text(state.error!, style: const TextStyle(color: Colors.red)),
                 ],
                 const SizedBox(height: AppSpacing.md),
                 if (state.loading)
@@ -85,7 +82,8 @@ final class OperatorRefundsPage extends StatelessWidget {
                     _RefundCard(
                       item: item,
                       busy: state.submitting,
-                      onOpenDetail: () => _openDetailSheet(context, cubit, item),
+                      onOpenDetail: () =>
+                          _openDetailSheet(context, cubit, item),
                       onConfirm: () => cubit.confirmRefund(item.refundId),
                       onReportReturn: () =>
                           _openReturnDialog(context, cubit, item.refundId),

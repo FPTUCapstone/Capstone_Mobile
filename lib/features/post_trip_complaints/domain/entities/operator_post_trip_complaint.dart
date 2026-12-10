@@ -117,11 +117,10 @@ final class OperatorPostTripComplaintDetail {
             (json['availableActions'] as List<dynamic>? ?? const <dynamic>[])
                 .map((e) => e.toString())
                 .toList(growable: false),
-        evidence:
-            (json['evidence'] as List<dynamic>? ?? const <dynamic>[])
-                .cast<Map<String, dynamic>>()
-                .map(OperatorComplaintEvidence.fromJson)
-                .toList(growable: false),
+        evidence: (json['evidence'] as List<dynamic>? ?? const <dynamic>[])
+            .cast<Map<String, dynamic>>()
+            .map(OperatorComplaintEvidence.fromJson)
+            .toList(growable: false),
         proposedRefundAmount: json['proposedRefundAmount'] as num?,
         partialRefundProposalReason:
             json['partialRefundProposalReason'] as String?,

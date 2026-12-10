@@ -124,8 +124,10 @@ final class DemoOperatorFinanceRepository
     String scope = 'summary_and_details',
   }) async => RevenueExportItem(
     id: 1,
-    startDate: '${query.startDate.year}-${query.startDate.month.toString().padLeft(2, '0')}-${query.startDate.day.toString().padLeft(2, '0')}',
-    endDate: '${query.endDate.year}-${query.endDate.month.toString().padLeft(2, '0')}-${query.endDate.day.toString().padLeft(2, '0')}',
+    startDate:
+        '${query.startDate.year}-${query.startDate.month.toString().padLeft(2, '0')}-${query.startDate.day.toString().padLeft(2, '0')}',
+    endDate:
+        '${query.endDate.year}-${query.endDate.month.toString().padLeft(2, '0')}-${query.endDate.day.toString().padLeft(2, '0')}',
     granularity: query.granularity,
     tourId: query.tourId,
     format: format,
@@ -167,6 +169,7 @@ final class DemoOperatorFinanceRepository
   Future<RevenueExportDownload> getExportDownload(int exportId) async =>
       RevenueExportDownload(
         fileName: 'revenue-$exportId.xlsx',
-        downloadUrl: 'https://demo.tripmate.local/exports/revenue-$exportId.xlsx',
+        downloadUrl:
+            'https://demo.tripmate.local/exports/revenue-$exportId.xlsx',
       );
 }
