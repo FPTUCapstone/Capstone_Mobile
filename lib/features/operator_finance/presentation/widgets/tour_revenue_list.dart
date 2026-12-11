@@ -86,9 +86,18 @@ class TourRevenueList extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 Text(tour.tourCode),
-                Text('${tour.bookingsCount} đơn'),
-                Text('Giá trị đặt tour: ${formatVnd(tour.grossRevenue)}'),
-                Text('Thực nhận: ${formatVnd(tour.netAmount)}'),
+                FinanceValueLine(
+                  label: 'Số đơn',
+                  value: '${tour.bookingsCount}',
+                ),
+                FinanceValueLine(
+                  label: 'Giá trị đặt tour',
+                  value: formatVnd(tour.grossRevenue),
+                ),
+                FinanceValueLine(
+                  label: 'Thực nhận',
+                  value: formatVnd(tour.netAmount),
+                ),
                 const SizedBox(height: 4),
                 const Text(
                   'Xem chi tiết',
