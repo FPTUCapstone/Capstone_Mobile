@@ -31,6 +31,7 @@ final class TravelPreferencesCubit extends Cubit<TravelPreferencesState> {
           status: TravelPreferencesStatus.ready,
           options: options,
           preferences: preferences,
+          baselinePreferences: preferences,
         ),
       );
     } catch (error) {
@@ -60,6 +61,62 @@ final class TravelPreferencesCubit extends Cubit<TravelPreferencesState> {
   void clearInterests() {
     if (state.isSaving || state.preferences.interests.isEmpty) return;
     _applyPreferences(_withInterests(const <String>{}));
+  }
+
+  void restoreInterests(List<String> keys) {
+    if (state.isSaving || keys.isEmpty) return;
+    final restored = keys.take(maxInterests).toList(growable: false);
+    _applyPreferences(_withInterests(restored.toSet()));
+  }
+
+  void applyPreset({
+    required List<String> interests,
+    String? preferredTransportMode,
+    String? travelPace,
+    String? riskTolerance,
+    List<String> foodPreferences = const [],
+  }) {
+    if (state.isSaving) return;
+    final next = TravelPreferences(
+      interests: interests.isNotEmpty
+          ? interests.take(maxInterests).toList(growable: false)
+          : state.preferences.interests,
+      preferredTransportMode:
+          preferredTransportMode != null &&
+              state.options.preferredTransportModes.contains(
+                preferredTransportMode,
+              )
+          ? preferredTransportMode
+          : null,
+      travelPace:
+          travelPace != null && state.options.travelPaces.contains(travelPace)
+          ? travelPace
+          : null,
+      riskTolerance:
+          riskTolerance != null &&
+              state.options.riskTolerances.contains(riskTolerance)
+          ? riskTolerance
+          : null,
+      foodPreferences: foodPreferences
+          .where(state.options.foodPreferences.contains)
+          .toList(growable: false),
+      updatedAtUtc: state.preferences.updatedAtUtc,
+    );
+    _applyPreferences(next);
+  }
+
+  void resetAll() {
+    if (state.isSaving) return;
+    _applyPreferences(
+      TravelPreferences(
+        interests: const [],
+        preferredTransportMode: null,
+        travelPace: null,
+        riskTolerance: null,
+        foodPreferences: const [],
+        updatedAtUtc: state.preferences.updatedAtUtc,
+      ),
+    );
   }
 
   void toggleFoodPreference(String key) {
@@ -93,6 +150,7 @@ final class TravelPreferencesCubit extends Cubit<TravelPreferencesState> {
         status: TravelPreferencesStatus.saving,
         options: state.options,
         preferences: state.preferences,
+        baselinePreferences: state.baselinePreferences,
       ),
     );
 
@@ -104,6 +162,7 @@ final class TravelPreferencesCubit extends Cubit<TravelPreferencesState> {
           status: TravelPreferencesStatus.success,
           options: state.options,
           preferences: saved,
+          baselinePreferences: saved,
         ),
       );
       return true;
@@ -117,6 +176,7 @@ final class TravelPreferencesCubit extends Cubit<TravelPreferencesState> {
           status: TravelPreferencesStatus.ready,
           options: state.options,
           preferences: state.preferences,
+          baselinePreferences: state.baselinePreferences,
           errorMessage: fieldErrors.isEmpty ? failure.message : null,
           fieldErrors: fieldErrors,
         ),
@@ -129,6 +189,7 @@ final class TravelPreferencesCubit extends Cubit<TravelPreferencesState> {
           status: TravelPreferencesStatus.ready,
           options: state.options,
           preferences: state.preferences,
+          baselinePreferences: state.baselinePreferences,
           errorMessage: 'Đã có lỗi xảy ra. Vui lòng thử lại sau.',
         ),
       );
@@ -139,9 +200,10 @@ final class TravelPreferencesCubit extends Cubit<TravelPreferencesState> {
   void _emitFieldError(String field, String message) {
     emit(
       TravelPreferencesState(
-        status: state.status,
+        status: state.isLoading ? state.status : TravelPreferencesStatus.ready,
         options: state.options,
         preferences: state.preferences,
+        baselinePreferences: state.baselinePreferences,
         fieldErrors: {
           ...state.fieldErrors,
           field: [message],
@@ -153,9 +215,10 @@ final class TravelPreferencesCubit extends Cubit<TravelPreferencesState> {
   void _applyPreferences(TravelPreferences preferences) {
     emit(
       TravelPreferencesState(
-        status: state.status,
+        status: state.isLoading ? state.status : TravelPreferencesStatus.ready,
         options: state.options,
         preferences: preferences,
+        baselinePreferences: state.baselinePreferences,
       ),
     );
   }

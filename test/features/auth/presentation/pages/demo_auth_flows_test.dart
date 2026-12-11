@@ -103,7 +103,7 @@ void main() {
 
       expect(find.text('Biển'), findsOneWidget);
 
-      await _tapVisible(tester, find.text('Ô tô'));
+      await _tapVisible(tester, find.text('Ô tô / Taxi'));
       await tester.pump();
 
       expect(cubit.state.preferences.preferredTransportMode, 'Car');

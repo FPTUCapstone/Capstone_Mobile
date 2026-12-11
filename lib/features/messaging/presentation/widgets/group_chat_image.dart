@@ -147,64 +147,66 @@ class _ChatImageDraftState extends State<ChatImageDraft> {
   }
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surface,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: Theme.of(context).dividerColor),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (_images.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-            child: SizedBox(
-              height: 76,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _images.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, index) => Stack(
-                  alignment: Alignment.topRight,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.memory(
-                        _images[index],
-                        width: 76,
-                        height: 76,
-                        fit: BoxFit.cover,
-                      ),
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (_images.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+          child: SizedBox(
+            height: 76,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _images.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (_, index) => Stack(
+                alignment: Alignment.topRight,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.memory(
+                      _images[index],
+                      width: 76,
+                      height: 76,
+                      fit: BoxFit.cover,
                     ),
-                    IconButton(
-                      tooltip: 'Bỏ ảnh ${index + 1}',
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.white,
-                      ),
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                              _images.removeAt(index);
-                              if (index < _uploaded.length) {
-                                _uploaded.removeAt(index);
-                              }
-                            }),
-                      icon: const Icon(Icons.close, size: 16),
-                    ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    tooltip: 'Bỏ ảnh ${index + 1}',
+                    style: IconButton.styleFrom(backgroundColor: Colors.white),
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            _images.removeAt(index);
+                            if (index < _uploaded.length) {
+                              _uploaded.removeAt(index);
+                            }
+                          }),
+                    icon: const Icon(Icons.close, size: 16),
+                  ),
+                ],
               ),
             ),
           ),
-        widget.composer(
-          _busy || widget.disabled || _images.length >= 5 ? null : _pick,
-          _images.length,
-          _busy || widget.disabled || _images.isEmpty ? null : _send,
         ),
-        if (_error case final error?) Text(error),
-      ],
-    ),
+      widget.composer(
+        _busy || widget.disabled || _images.length >= 5 ? null : _pick,
+        _images.length,
+        _busy || widget.disabled || _images.isEmpty ? null : _send,
+      ),
+      if (_error case final error?)
+        Padding(
+          padding: const EdgeInsets.only(top: 4, left: 6),
+          child: Text(
+            error,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.error,
+              fontSize: 12,
+            ),
+          ),
+        ),
+    ],
   );
 }
 

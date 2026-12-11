@@ -11,7 +11,7 @@ import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_c
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/itinerary_share_sheet.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/location_share_card.dart';
 
-class MessagingMessageTile extends StatelessWidget {
+class MessagingMessageTile extends StatefulWidget {
   const MessagingMessageTile({
     super.key,
     required this.message,
@@ -66,21 +66,116 @@ class MessagingMessageTile extends StatelessWidget {
   final String searchQuery;
   final bool isActiveSearchMatch;
 
-  Widget _buildManagedText(BuildContext context, bool recalled, bool edited) =>
-      DecoratedBox(
+  @override
+  State<MessagingMessageTile> createState() => _MessagingMessageTileState();
+}
+
+class _MessagingMessageTileState extends State<MessagingMessageTile> {
+  bool _showTime = false;
+
+  ChatMessage get message => widget.message;
+  ChatThread get thread => widget.thread;
+  int get userId => widget.userId;
+  bool get busy => widget.busy;
+  Future<String?> Function(ChatInteraction action, int? optionIndex)
+  get onInteract => widget.onInteract;
+  void Function(ChatMessage message)? get onOpenQr => widget.onOpenQr;
+  VoidCallback? get onOpenLocationMap => widget.onOpenLocationMap;
+  LocationShareRepository? get locationShareRepository =>
+      widget.locationShareRepository;
+  String? get mapboxAccessToken => widget.mapboxAccessToken;
+  void Function(ChatMessage message)? get onEdit => widget.onEdit;
+  void Function(ChatMessage message)? get onVoters => widget.onVoters;
+  bool get showReadReceiptAvatar => widget.showReadReceiptAvatar;
+  String? get otherAvatarUrl => widget.otherAvatarUrl;
+  String? get senderAvatarUrl => widget.senderAvatarUrl;
+  bool get showSenderName => widget.showSenderName;
+  bool get showSenderAvatar => widget.showSenderAvatar;
+  bool get reserveSenderAvatarSpace => widget.reserveSenderAvatarSpace;
+  bool get isFirstInCluster => widget.isFirstInCluster;
+  bool get isLastInCluster => widget.isLastInCluster;
+  Map<String, dynamic>? get presentation => widget.presentation;
+  String get reactions => widget.reactions;
+  VoidCallback? get onActions => widget.onActions;
+  String get searchQuery => widget.searchQuery;
+  bool get isActiveSearchMatch => widget.isActiveSearchMatch;
+
+  BorderRadius _clusterBorderRadius() => BorderRadius.only(
+    topLeft: Radius.circular(!_isMine && !isFirstInCluster ? 6 : 20),
+    topRight: Radius.circular(_isMine && !isFirstInCluster ? 6 : 20),
+    bottomLeft: Radius.circular(
+      !_isMine && !isLastInCluster ? 6 : (_isMine ? 20 : 6),
+    ),
+    bottomRight: Radius.circular(
+      _isMine && !isLastInCluster ? 6 : (_isMine ? 6 : 20),
+    ),
+  );
+
+  Widget _buildManagedText(BuildContext context, bool recalled, bool edited) {
+    if (recalled) {
+      return DecoratedBox(
         decoration: BoxDecoration(
-          color: AppColors.primarySoft,
-          borderRadius: BorderRadius.circular(14),
+          color: AppColors.surface,
+          borderRadius: _clusterBorderRadius(),
+          border: Border.all(color: AppColors.line),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Text(
-            recalled
-                ? 'Tin nhắn đã được thu hồi'
-                : '${presentation?['content']}\nĐã chỉnh sửa',
+            'Tin nhắn đã được thu hồi',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: AppColors.muted,
+              fontStyle: FontStyle.italic,
+            ),
           ),
         ),
       );
+    }
+
+    final bg = _isMine ? AppColors.primary : AppColors.cardBackground;
+    final fg = _isMine ? Colors.white : AppColors.ink;
+    final body = presentation?['content'] as String? ?? message.content;
+
+    return _withOptionalReadReceipt(
+      GestureDetector(
+        onTap: () => setState(() => _showTime = !_showTime),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: _clusterBorderRadius(),
+            border: _isMine ? null : Border.all(color: AppColors.line),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (searchQuery.isEmpty)
+                  Text(
+                    body,
+                    softWrap: true,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(color: fg),
+                  )
+                else
+                  _buildHighlightedText(context, body, fg),
+                const SizedBox(height: 3),
+                Text(
+                  'Đã chỉnh sửa',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: _isMine ? Colors.white70 : AppColors.muted,
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   bool get _isMine => message.senderUserId == userId;
 
@@ -159,22 +254,7 @@ class MessagingMessageTile extends StatelessWidget {
           ),
       ],
     );
-    final action = recalled || onActions == null
-        ? null
-        : IconButton(
-            tooltip: 'Thao tác tin nhắn',
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.add_reaction_outlined, size: 18),
-            onPressed: onActions,
-          );
-    final contentWidget = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (_isMine && action != null) action,
-        Flexible(child: reactionBadge),
-        if (!_isMine && action != null) action,
-      ],
-    );
+    final contentWidget = reactionBadge;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -363,36 +443,47 @@ class MessagingMessageTile extends StatelessWidget {
     final fg = _isMine ? Colors.white : AppColors.ink;
 
     return _withOptionalReadReceipt(
-      DecoratedBox(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(!_isMine && !isFirstInCluster ? 6 : 20),
-            topRight: Radius.circular(_isMine && !isFirstInCluster ? 6 : 20),
-            bottomLeft: Radius.circular(
-              !_isMine && !isLastInCluster ? 6 : (_isMine ? 20 : 6),
-            ),
-            bottomRight: Radius.circular(
-              _isMine && !isLastInCluster ? 6 : (_isMine ? 6 : 20),
+      GestureDetector(
+        onTap: () => setState(() => _showTime = !_showTime),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: _clusterBorderRadius(),
+            border: _isMine ? null : Border.all(color: AppColors.line),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (searchQuery.isEmpty)
+                  Text(
+                    parseChatReply(message.content)?.body ?? message.content,
+                    softWrap: true,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(color: fg),
+                  )
+                else
+                  _buildHighlightedText(
+                    context,
+                    parseChatReply(message.content)?.body ?? message.content,
+                    fg,
+                  ),
+                if (_showTime) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    '${_formatTime(message.createdAtUtc)}${_isMine && thread.kind == ChatKind.direct ? (message.isReadByOther == true ? ' · Đã xem' : ' · Đã gửi') : ''}',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: _isMine ? Colors.white70 : AppColors.muted,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-          border: _isMine ? null : Border.all(color: AppColors.line),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: searchQuery.isEmpty
-              ? Text(
-                  (parseChatReply(message.content)?.body ?? message.content),
-                  softWrap: true,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: fg),
-                )
-              : _buildHighlightedText(
-                  context,
-                  (parseChatReply(message.content)?.body ?? message.content),
-                  fg,
-                ),
         ),
       ),
     );
