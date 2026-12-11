@@ -44,7 +44,8 @@ Phát hiện trên emulator: phần "Đạt" về đăng nhập ở trên chỉ 
 - Chi tiết tour → "Đặt ngay" → "Đăng nhập" (đã có tài khoản): về `/traveler`, mất tour.
 - Guest Home → "Lên lịch trình cùng AI" → đăng nhập: về `/traveler`, mất màn tạo lịch trình.
 - Route gốc là trang công khai (ví dụ Chi tiết tour): đăng nhập xong vẫn đứng ở màn đăng nhập.
+- Màn đích không có trang nào bên dưới: không có nút quay lại, bấm Back là thoát app.
 
-Cách sửa: `applySessionToRouter` trong `app_router.dart`. Khi phiên đã xác thực và màn trên cùng là `/auth/login` hoặc `/auth/verify-email`, app điều hướng tới chính URI của màn đó để `RouteGuards` quyết định đích. Quy tắc đích hợp lệ theo vai trò không đổi. Các trường hợp khác vẫn dùng `refresh()`.
+Cách sửa: `applySessionToRouter` trong `app_router.dart`. Khi phiên đã xác thực và màn trên cùng là `/auth/login` hoặc `/auth/verify-email`, app gọi `RouteGuards.openAfterSignIn`. Hàm này mở trang cha trước (Chi tiết tour với màn đặt tour, trang chủ của vai trò với các màn khác) rồi mở màn đích lên trên, nên Back quay về trang cha. `VerifyEmailPage` dùng chung hàm này. Quy tắc đích hợp lệ theo vai trò không đổi. Các trường hợp khác vẫn dùng `refresh()`.
 
-Nghiệm thu: ba luồng trên về đúng đích; `from` ngoài app hoặc sai vai trò về trang chủ của vai trò; đăng nhập đang chạy hoặc thất bại giữ nguyên màn hình; trang khác đang mở không bị đóng.
+Nghiệm thu: ba luồng trên về đúng đích; `from` ngoài app hoặc sai vai trò về trang chủ của vai trò; đăng nhập đang chạy hoặc thất bại giữ nguyên màn hình; trang khác đang mở không bị đóng; Back từ màn đặt tour về Chi tiết tour.

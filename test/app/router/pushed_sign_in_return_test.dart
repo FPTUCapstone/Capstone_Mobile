@@ -72,6 +72,9 @@ void main() {
       await push(tester, router, loginFrom(booking));
 
       expect(await signIn(tester, router, _traveler), booking);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(router.state.uri.toString(), AppRoutes.tourDetail('180'));
     },
   );
 
@@ -85,6 +88,9 @@ void main() {
         await signIn(tester, router, _traveler),
         AppRoutes.createItinerary,
       );
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(router.state.uri.toString(), AppRoutes.traveler);
     },
   );
 
@@ -96,6 +102,22 @@ void main() {
 
       expect(await signIn(tester, router, _traveler), AppRoutes.traveler);
       expect(router.canPop(), isFalse);
+    },
+  );
+
+  testWidgets(
+    'TM-241: Back from the booking opened after verification shows Tour Detail',
+    (tester) async {
+      final booking = AppRoutes.bookTour('180', '741');
+      final router = await start(
+        tester,
+        AppRoutes.withReturnTarget(AppRoutes.verifyEmail, booking),
+      );
+
+      expect(await signIn(tester, router, _traveler), booking);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(router.state.uri.toString(), AppRoutes.tourDetail('180'));
     },
   );
 

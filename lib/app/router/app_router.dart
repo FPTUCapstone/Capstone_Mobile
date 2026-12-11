@@ -179,14 +179,17 @@ bool resolveOperatorCheckInDemo(Uri uri, {bool isDebug = kDebugMode}) =>
 ///
 /// [GoRouter.refresh] only redirects the base location, so a sign-in screen
 /// pushed over another page would lose its `from` target (or stay open).
-/// Navigating to that screen's own URI lets the guard resolve it.
 void applySessionToRouter(GoRouter router, AuthSessionState session) {
   if (session.isAuthenticated &&
       router.routerDelegate.currentConfiguration.isNotEmpty) {
     final current = router.state.uri;
     if (current.path == AppRoutes.login ||
         current.path == AppRoutes.verifyEmail) {
-      router.go(current.toString());
+      RouteGuards.openAfterSignIn(
+        router,
+        session,
+        current.queryParameters['from'],
+      );
       return;
     }
   }
