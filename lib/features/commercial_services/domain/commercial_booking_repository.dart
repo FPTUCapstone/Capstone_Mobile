@@ -8,6 +8,8 @@ typedef CommercialOption = ({
   String? fulfilmentLocationLabel,
   String? pickupOrArrivalInstructions,
   String? cancellationPolicySummary,
+  bool prepaid,
+  bool contactOnly,
 });
 typedef CommercialSlot = ({DateTime startsAt, int remainingQuantity});
 typedef CommercialBookingRequest = ({
@@ -38,7 +40,25 @@ typedef TravelerServiceRequest = ({
   num estimatedAmount,
   String? rejectionReason,
   DateTime? responseDeadlineUtc,
+  num amountDueOnline,
+  num amountPaid,
+  DateTime? paymentDeadline,
+  String refundStatus,
+  num refundAmount,
+  String? refundReference,
+  bool canCancel,
+  num cancelRefundAmount,
+  String? cancelledBy,
+  String? cancellationReason,
 });
+
+/// Where the traveler pays an accepted prepaid request (TM-231 C1/C2).
+/// [isMock] is the local backend's fake gateway, which has no page to open.
+typedef ServiceCheckout = ({Uri url, bool isMock});
+
+/// What the backend knows about a payment after asking payOS (TM-231 C15).
+enum ServicePaymentOutcome { paid, unpaid, refundPending }
+
 typedef CommercialServiceCatalogItem = ({
   int id,
   String category,
@@ -77,6 +97,12 @@ typedef CommercialServiceDetail = ({
   String? pickupOrArrivalInstructions,
   String? cancellationPolicySummary,
   DateTime? lastUpdatedAtUtc,
+
+  /// The whole amount is paid online once the provider accepts (TM-231).
+  bool prepaid,
+
+  /// Online payment is needed but the provider cannot receive it yet.
+  bool contactOnly,
 });
 
 abstract interface class CommercialBookingRepository {
@@ -96,5 +122,11 @@ abstract interface class CommercialBookingRepository {
     int? beforeId,
     int? itineraryId,
   });
-  Future<void> cancel(int id);
+
+  /// Cancels a request and returns the amount the provider owes back.
+  Future<num> cancel(int id);
+
+  Future<ServiceCheckout> createPayment(int id);
+  Future<ServicePaymentOutcome> syncPayment(int id);
+  Future<ServicePaymentOutcome> completeMockPayment(int id);
 }

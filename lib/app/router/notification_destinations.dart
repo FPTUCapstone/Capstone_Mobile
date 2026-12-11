@@ -8,6 +8,13 @@ String? travelerNotificationDestination(InAppNotification item) {
       item.type == 'BookingCancelledByOperator') {
     return AppRoutes.tripHistory;
   }
+  // TM-247: the reminder asks for a review, so open the form for that booking.
+  if (item.type == 'TripReviewReminder' &&
+      item.relatedEntityType == 'Booking' &&
+      id != null &&
+      id > 0) {
+    return AppRoutes.canonicalTripReview('commerceBooking', id);
+  }
   return switch (item.relatedEntityType) {
     'Booking' => AppRoutes.tripHistory,
     'ServiceBooking' => AppRoutes.commercialBookingRequests,

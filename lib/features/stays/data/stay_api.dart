@@ -112,6 +112,17 @@ final class StayApi implements StayRepository {
     }
   }
 
+  @override
+  Future<void> acceptOffer(int offerId) async {
+    try {
+      await _client.dio.post<void>(
+        '/api/v1/traveler/service-offers/$offerId/accept',
+      );
+    } catch (error) {
+      throw _failure(error);
+    }
+  }
+
   Future<TResult> _get<TData extends Object, TResult>(
     String path,
     TResult Function(TData) parse, {
@@ -173,6 +184,27 @@ final class StayApi implements StayRepository {
     contact: data['contact'] as String?,
     note: data['note'] as String?,
     reply: data['reply'] as String?,
+    offer: switch (data['offer']) {
+      final Map<String, dynamic> offer => _offer(offer),
+      _ => null,
+    },
+  );
+
+  static StayOffer _offer(Map<String, dynamic> data) => StayOffer(
+    id: data['id'] as int,
+    serviceName: data['serviceName'] as String,
+    quantity: data['quantity'] as int,
+    totalPrice: data['totalPrice'] as num,
+    amountDueOnline: data['amountDueOnline'] as num,
+    status: switch (data['status']) {
+      'Open' => StayOfferStatus.open,
+      'Accepted' => StayOfferStatus.accepted,
+      'Expired' => StayOfferStatus.expired,
+      'Withdrawn' => StayOfferStatus.withdrawn,
+      _ => throw const FormatException('Unknown stay offer status.'),
+    },
+    expiresAt: DateTime.parse(data['expiresAtUtc'] as String),
+    note: data['note'] as String?,
   );
 
   static String _dateOnly(DateTime date) {
@@ -201,6 +233,22 @@ final class StayApi implements StayRepository {
       final data = error.response?.data;
       final title = data is Map ? data['title'] : null;
       final code = ErrorMapper.extractErrorCode(data);
+      switch (code) {
+        case 'ServiceOffer.NotOpen':
+          return const ConflictFailure('Cơ sở đã rút hoặc thay báo giá này.');
+        case 'ServiceOffer.Expired':
+          return const ConflictFailure('Báo giá đã hết hạn.');
+        case 'ServiceBooking.ChannelNotReady':
+          return const ConflictFailure(
+            'Cơ sở chưa sẵn sàng nhận thanh toán trực tuyến. Vui lòng liên hệ cơ sở.',
+          );
+        case 'ServiceBooking.AmountTooSmall':
+          return const ConstraintFailure(
+            'Số tiền thanh toán trực tuyến tối thiểu là 2.000 VND.',
+          );
+        case 'MSG75':
+          return const ConflictFailure('Phòng này không còn mở để đặt.');
+      }
       switch (error.response?.statusCode) {
         case 400:
           if (code == 'Stay.InvalidContact') {

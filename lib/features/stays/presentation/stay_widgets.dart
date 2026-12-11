@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
+import 'package:trip_mate_mobile/core/error/failures.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_payment_text.dart';
 import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
+import 'package:trip_mate_mobile/features/trip_history/utils/trip_formatters.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/status_badge.dart';
 
@@ -99,6 +102,14 @@ final class StayInquiryCard extends StatelessWidget {
             '${formatStayDate(inquiry.arrival)} – '
             '${formatStayDate(inquiry.departure)} · ${inquiry.guests} khách',
           ),
+          if (inquiry.offer case final offer?
+              when !showDetails && offer.status == StayOfferStatus.open) ...[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              'Có báo giá ${formatServiceVnd(offer.totalPrice)}',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ],
           if (showDetails) ...[
             const SizedBox(height: AppSpacing.xs),
             Text('Yêu cầu #${inquiry.id}'),
@@ -119,6 +130,137 @@ final class StayInquiryCard extends StatelessWidget {
               const SizedBox(height: AppSpacing.xxs),
               Text(reply),
             ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The facility's offer and, while it is open, the action that accepts it.
+final class StayOfferCard extends StatefulWidget {
+  const StayOfferCard({
+    required this.offer,
+    required this.onAccept,
+    required this.onChanged,
+    super.key,
+  });
+
+  final StayOffer offer;
+  final Future<void> Function() onAccept;
+
+  /// Reloads the inquiry: after accepting, and after a refusal because the
+  /// offer may have been replaced or closed meanwhile.
+  final Future<void> Function() onChanged;
+
+  @override
+  State<StayOfferCard> createState() => _StayOfferCardState();
+}
+
+final class _StayOfferCardState extends State<StayOfferCard> {
+  bool _busy = false;
+
+  Future<void> _accept() async {
+    if (_busy) return;
+    final offer = widget.offer;
+    final next = offer.amountDueOnline > 0
+        ? 'Sau khi chấp nhận, bạn thanh toán trực tuyến '
+              '${formatServiceVnd(offer.amountDueOnline)} trong vòng 24 giờ '
+              '(và trước giờ nhận phòng) để giữ phòng.'
+        : 'Phòng được xác nhận ngay. Bạn thanh toán tại cơ sở.';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Xác nhận chấp nhận?'),
+        content: Text(
+          '${offer.quantity} phòng ${offer.serviceName}, tổng '
+          '${formatServiceVnd(offer.totalPrice)}.\n\n$next',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Xem lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Chấp nhận'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.onAccept();
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Đã chấp nhận báo giá.')),
+      );
+    } catch (error) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            error is Failure ? error.message : 'Không thể chấp nhận báo giá.',
+          ),
+        ),
+      );
+    }
+    await widget.onChanged();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final offer = widget.offer;
+    final prepaid = offer.amountDueOnline > 0;
+    final (label, type) = switch (offer.status) {
+      StayOfferStatus.open => ('Đang hiệu lực', StatusBadgeType.info),
+      StayOfferStatus.accepted => ('Bạn đã chấp nhận', StatusBadgeType.success),
+      StayOfferStatus.expired => ('Đã hết hạn', StatusBadgeType.neutral),
+      StayOfferStatus.withdrawn => ('Đã rút', StatusBadgeType.neutral),
+    };
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Báo giá từ cơ sở',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: StatusBadge(label: label, type: type),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text('${offer.quantity} phòng · ${offer.serviceName}'),
+          Text('Tổng giá: ${formatServiceVnd(offer.totalPrice)}'),
+          Text(
+            prepaid
+                ? 'Thanh toán trực tuyến ${formatServiceVnd(offer.amountDueOnline)} sau khi chấp nhận'
+                : 'Thanh toán tại cơ sở',
+          ),
+          if (offer.status == StayOfferStatus.open)
+            Text(
+              'Hiệu lực đến ${TripFormatters.formatVietnamDateTime(offer.expiresAt)}',
+            ),
+          if (offer.note case final note? when note.trim().isNotEmpty)
+            Text('Ghi chú: $note'),
+          if (offer.status == StayOfferStatus.open) ...[
+            const SizedBox(height: AppSpacing.sm),
+            FilledButton(
+              onPressed: _busy ? null : _accept,
+              child: Text(_busy ? 'Đang xử lý…' : 'Chấp nhận báo giá'),
+            ),
+          ],
+          if (offer.status == StayOfferStatus.accepted) ...[
+            const SizedBox(height: AppSpacing.sm),
+            FilledButton(
+              onPressed: () => context.push(AppRoutes.serviceRequests()),
+              child: Text(
+                prepaid ? 'Xem đặt phòng và thanh toán' : 'Xem đặt phòng',
+              ),
+            ),
           ],
         ],
       ),

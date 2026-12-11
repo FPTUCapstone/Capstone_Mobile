@@ -17,6 +17,7 @@ import 'package:trip_mate_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:trip_mate_mobile/features/auth/password_recovery/presentation/cubit/password_recovery_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/password_recovery/presentation/pages/password_recovery_page.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
+import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_state.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/operator_application_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/operator_email_recovery_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/register_operator_cubit.dart';
@@ -173,6 +174,27 @@ import 'package:trip_mate_mobile/shared/widgets/error_view.dart';
 @visibleForTesting
 bool resolveOperatorCheckInDemo(Uri uri, {bool isDebug = kDebugMode}) =>
     isDebug && uri.queryParameters['demo'] == 'true';
+
+/// Re-applies [RouteGuards] after the session changes.
+///
+/// [GoRouter.refresh] only redirects the base location, so a sign-in screen
+/// pushed over another page would lose its `from` target (or stay open).
+void applySessionToRouter(GoRouter router, AuthSessionState session) {
+  if (session.isAuthenticated &&
+      router.routerDelegate.currentConfiguration.isNotEmpty) {
+    final current = router.state.uri;
+    if (current.path == AppRoutes.login ||
+        current.path == AppRoutes.verifyEmail) {
+      RouteGuards.openAfterSignIn(
+        router,
+        session,
+        current.queryParameters['from'],
+      );
+      return;
+    }
+  }
+  router.refresh();
+}
 
 GoRouter createAppRouter(
   AuthSessionCubit sessionCubit, {

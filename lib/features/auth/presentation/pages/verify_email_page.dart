@@ -94,9 +94,10 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
     return BlocListener<AuthSessionCubit, AuthSessionState>(
       listener: (context, state) {
         if (state.isAuthenticated) {
-          context.go(
-            RouteGuards.returnTargetAfterSignIn(state, widget.returnTo) ??
-                AppRoutes.traveler,
+          RouteGuards.openAfterSignIn(
+            GoRouter.of(context),
+            state,
+            widget.returnTo,
           );
         } else if (state.status == AuthSessionStatus.failure &&
             _verificationActionPending) {

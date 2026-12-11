@@ -72,6 +72,8 @@ final class _FakeRepo implements CommercialBookingRepository {
     pickupOrArrivalInstructions: 'Nhận xe tại cổng ga đến quốc nội.',
     cancellationPolicySummary: 'Miễn phí hủy trước 24 giờ.',
     lastUpdatedAtUtc: DateTime.utc(2026, 12, 10),
+    prepaid: false,
+    contactOnly: false,
   );
 
   @override
@@ -100,5 +102,16 @@ final class _FakeRepo implements CommercialBookingRepository {
   }) async => const [];
 
   @override
-  Future<void> cancel(int id) async {}
+  Future<num> cancel(int id) async => 0;
+
+  @override
+  Future<ServiceCheckout> createPayment(int id) => throw UnimplementedError();
+
+  @override
+  Future<ServicePaymentOutcome> syncPayment(int id) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ServicePaymentOutcome> completeMockPayment(int id) =>
+      throw UnimplementedError();
 }

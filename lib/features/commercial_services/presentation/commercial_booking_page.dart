@@ -8,6 +8,7 @@ import 'package:trip_mate_mobile/app/theme/app_typography.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_payment_text.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_coastal_app_bar.dart';
@@ -67,6 +68,7 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
 
   bool get _isVehicle => _option?.category == 'Vehicle';
   bool get _isRestaurant => _option?.category == 'Restaurant';
+  bool get _isPrepaid => _option?.prepaid ?? false;
 
   Future<List<CommercialOption>> _loadOptions() async {
     final options = await context.read<CommercialBookingCubit>().options(
@@ -151,7 +153,9 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                 : 'Gửi yêu cầu đặt dịch vụ?',
           ),
           content: Text(
-            _isVehicle
+            _isPrepaid
+                ? '$prepaidNotice\n\n$serviceRefundPolicyNotice'
+                : _isVehicle
                 ? 'Nhà cung cấp sẽ xác nhận trong 24 giờ. Bạn thanh toán tiền thuê và đặt cọc (nếu có) trực tiếp khi nhận xe.'
                 : _isRestaurant
                 ? 'Nhà hàng sẽ xác nhận giữ bàn trong 24 giờ. Bạn thanh toán theo hóa đơn thực tế tại nhà hàng.'
@@ -189,7 +193,7 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
       _option = option;
       _slot = null;
       _quantity = 1;
-      _slots = option == null
+      _slots = option == null || option.contactOnly
           ? null
           : context.read<CommercialBookingCubit>().availability(option.id);
     });
@@ -307,7 +311,7 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    'Giá ước tính: ${receipt.estimatedAmount} ₫',
+                    '${_isPrepaid ? 'Cần thanh toán sau khi được xác nhận' : 'Giá ước tính'}: ${formatServiceVnd(receipt.estimatedAmount)}',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 15,
@@ -415,6 +419,19 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                               ),
                             ),
                           ),
+                          if (_option?.contactOnly ?? false) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            const AppAlert(
+                              type: AppAlertType.warning,
+                              message: contactOnlyNotice,
+                            ),
+                          ] else if (_isPrepaid) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            const AppAlert(
+                              type: AppAlertType.info,
+                              message: prepaidNotice,
+                            ),
+                          ],
                           if (_slots != null) ...[
                             const SizedBox(height: AppSpacing.sm),
                             FutureBuilder<List<CommercialSlot>>(
@@ -598,7 +615,11 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '${_isRestaurant ? 'Ngân sách ước tính' : 'Giá ước tính'}: ${_option!.priceAmount * _quantity * _billingDays} ₫',
+                                    '${_isPrepaid
+                                        ? 'Thanh toán trực tuyến'
+                                        : _isRestaurant
+                                        ? 'Ngân sách ước tính'
+                                        : 'Giá ước tính'}: ${formatServiceVnd(_option!.priceAmount * _quantity * _billingDays)}',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 14.5,
@@ -610,7 +631,7 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                                     Padding(
                                       padding: const EdgeInsets.only(top: 4),
                                       child: Text(
-                                        'Tiền cọc hoàn lại khi trả xe: ${_option!.refundableDepositAmount! * _quantity} ₫',
+                                        'Tiền cọc hoàn lại khi trả xe: ${formatServiceVnd(_option!.refundableDepositAmount! * _quantity)}',
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
@@ -618,7 +639,7 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                                         ),
                                       ),
                                     ),
-                                  if (_isRestaurant)
+                                  if (_isRestaurant && !_isPrepaid)
                                     Padding(
                                       padding: const EdgeInsets.only(top: 4),
                                       child: Text(

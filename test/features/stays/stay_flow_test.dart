@@ -151,6 +151,65 @@ void main() {
     expect(find.textContaining('thanh toán trực tiếp'), findsOneWidget);
   });
 
+  testWidgets('accepting an offer books the room and leads to the payment', (
+    tester,
+  ) async {
+    final repository = _Repository()..offerStatus = StayOfferStatus.open;
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) =>
+              StayRequestsPage(repository: repository, inquiryId: 29),
+        ),
+        GoRoute(
+          path: AppRoutes.commercialBookingRequests,
+          builder: (_, _) => const Scaffold(body: Text('Yêu cầu dịch vụ')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+    expect(find.text('Tổng giá: 2.400.000 ₫'), findsOneWidget);
+    expect(find.textContaining('thanh toán trực tiếp'), findsNothing);
+
+    await tester.ensureVisible(find.text('Chấp nhận báo giá'));
+    await tester.tap(find.text('Chấp nhận báo giá'));
+    await tester.pumpAndSettle();
+    expect(repository.acceptedOffers, isEmpty);
+    await tester.tap(find.text('Chấp nhận'));
+    await tester.pumpAndSettle();
+    expect(repository.acceptedOffers, [7]);
+    expect(find.text('Chấp nhận báo giá'), findsNothing);
+
+    await tester.ensureVisible(find.text('Xem đặt phòng và thanh toán'));
+    await tester.tap(find.text('Xem đặt phòng và thanh toán'));
+    await tester.pumpAndSettle();
+    expect(find.text('Yêu cầu dịch vụ'), findsOneWidget);
+  });
+
+  testWidgets('a withdrawn offer explains itself and can no longer be taken', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..offerStatus = StayOfferStatus.open
+      ..withdrawOnAccept = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StayRequestsPage(repository: repository, inquiryId: 29),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Chấp nhận báo giá'));
+    await tester.tap(find.text('Chấp nhận báo giá'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chấp nhận'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cơ sở đã rút báo giá.'), findsOneWidget);
+    expect(find.text('Chấp nhận báo giá'), findsNothing);
+  });
+
   testWidgets('submits a linked inquiry even if the stay has no coordinates', (
     tester,
   ) async {
@@ -294,17 +353,19 @@ StayInquiryDraft _draft() => StayInquiryDraft(
   contact: 'traveler@example.test',
 );
 
-StayInquiry _inquiry(int id, StayInquiryStatus status) => StayInquiry(
-  id: id,
-  poiId: 14,
-  facilityName: 'Nhà nghỉ ven sông',
-  itineraryId: 9,
-  arrival: DateTime(2030, 12, 5),
-  departure: DateTime(2030, 12, 7),
-  guests: 2,
-  status: status,
-  reply: status == StayInquiryStatus.replied ? 'Hãy liên hệ lễ tân.' : null,
-);
+StayInquiry _inquiry(int id, StayInquiryStatus status, {StayOffer? offer}) =>
+    StayInquiry(
+      offer: offer,
+      id: id,
+      poiId: 14,
+      facilityName: 'Nhà nghỉ ven sông',
+      itineraryId: 9,
+      arrival: DateTime(2030, 12, 5),
+      departure: DateTime(2030, 12, 7),
+      guests: 2,
+      status: status,
+      reply: status == StayInquiryStatus.replied ? 'Hãy liên hệ lễ tân.' : null,
+    );
 
 final class _Repository implements StayRepository {
   _Repository({
@@ -322,6 +383,9 @@ final class _Repository implements StayRepository {
   List<StayInquiry> linkedInquiries = [];
   StayInquiryDraft? lastDraft;
   int? openedInquiry;
+  StayOfferStatus? offerStatus;
+  bool withdrawOnAccept = false;
+  final acceptedOffers = <int>[];
 
   @override
   Future<List<StayFacility>> catalog({String? query, int? beforeId}) async =>
@@ -349,7 +413,32 @@ final class _Repository implements StayRepository {
   @override
   Future<StayInquiry> inquiry(int id) async {
     openedInquiry = id;
-    return _inquiry(id, StayInquiryStatus.replied);
+    final status = offerStatus;
+    return _inquiry(
+      id,
+      StayInquiryStatus.replied,
+      offer: status == null
+          ? null
+          : StayOffer(
+              id: 7,
+              serviceName: 'Deluxe',
+              quantity: 2,
+              totalPrice: 2400000,
+              amountDueOnline: 2400000,
+              status: status,
+              expiresAt: DateTime.utc(2030, 12, 1),
+            ),
+    );
+  }
+
+  @override
+  Future<void> acceptOffer(int offerId) async {
+    if (withdrawOnAccept) {
+      offerStatus = StayOfferStatus.withdrawn;
+      throw const ConflictFailure('Cơ sở đã rút báo giá.');
+    }
+    acceptedOffers.add(offerId);
+    offerStatus = StayOfferStatus.accepted;
   }
 
   @override
