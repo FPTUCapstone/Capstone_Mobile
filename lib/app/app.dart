@@ -196,7 +196,7 @@ class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
             locateOptional<ItineraryShareRetryStore>()?.clear();
             locateOptional<CreateItineraryDraftStore>()?.clear();
           }
-          _router.refresh();
+          applySessionToRouter(_router, session);
           _syncGroupLocations();
         },
         child: MaterialApp.router(
