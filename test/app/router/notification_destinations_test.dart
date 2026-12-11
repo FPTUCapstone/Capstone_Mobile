@@ -56,6 +56,35 @@ void main() {
       );
       expect(travelerNotificationDestination(_notice(type: 'General')), isNull);
     });
+
+    test('opens the review form from a review reminder (TM-247)', () {
+      expect(
+        travelerNotificationDestination(
+          _notice(
+            type: 'TripReviewReminder',
+            relatedEntityType: 'Booking',
+            relatedEntityId: 12,
+          ),
+        ),
+        AppRoutes.canonicalTripReview('commerceBooking', 12),
+      );
+      expect(
+        travelerNotificationDestination(
+          _notice(type: 'TripReviewReminder', relatedEntityType: 'Booking'),
+        ),
+        AppRoutes.tripHistory,
+      );
+      expect(
+        travelerNotificationDestination(
+          _notice(
+            type: 'TripDepartureReminder',
+            relatedEntityType: 'Booking',
+            relatedEntityId: 12,
+          ),
+        ),
+        AppRoutes.tripHistory,
+      );
+    });
   });
 
   group('operatorNotificationDestination', () {
