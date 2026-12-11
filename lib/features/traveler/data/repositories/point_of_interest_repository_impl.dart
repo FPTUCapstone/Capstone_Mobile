@@ -21,17 +21,25 @@ final class PointOfInterestRepositoryImpl implements PointOfInterestRepository {
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
+    bool favoritesOnly = false,
   }) async {
     if (page < 1 || pageSize < 1) {
       throw const FormatException('POI search page values must be positive.');
     }
-    final hasCompleteLocation =
-        latitude != null && longitude != null && radiusKm != null;
-    if ((latitude != null || longitude != null || radiusKm != null) &&
-        !hasCompleteLocation) {
+    final hasCoordinates = latitude != null && longitude != null;
+    if ((latitude != null) != (longitude != null)) {
       throw const FormatException(
-        'Location searches require latitude, longitude, and a radius.',
+        'Location searches require both latitude and longitude.',
       );
+    }
+    if (!favoritesOnly) {
+      final hasCompleteLocation = hasCoordinates && radiusKm != null;
+      if ((latitude != null || longitude != null || radiusKm != null) &&
+          !hasCompleteLocation) {
+        throw const FormatException(
+          'Location searches require latitude, longitude, and a radius.',
+        );
+      }
     }
 
     try {
@@ -40,14 +48,12 @@ final class PointOfInterestRepositoryImpl implements PointOfInterestRepository {
         queryParameters: {
           'page': page,
           'pageSize': pageSize,
-          if (hasCompleteLocation) ...{
-            'latitude': latitude,
-            'longitude': longitude,
-            'radiusKm': radiusKm,
-          },
+          if (hasCoordinates) ...{'latitude': latitude, 'longitude': longitude},
+          'radiusKm': ?radiusKm,
           if (query != null && query.trim().isNotEmpty) 'query': query.trim(),
           if (excludeFoodAndDrink) 'excludeFoodAndDrink': true,
           if (excludeAccommodation) 'excludeAccommodation': true,
+          if (favoritesOnly) 'favoritesOnly': true,
         },
       );
       final data = response.data;
@@ -58,6 +64,7 @@ final class PointOfInterestRepositoryImpl implements PointOfInterestRepository {
       return SelectablePoiSearchResult(
         items: result.items,
         totalCount: result.totalCount,
+        hiddenFavoriteCount: result.hiddenFavoriteCount,
       );
     } catch (error) {
       throw ErrorMapper.toFailure(error);

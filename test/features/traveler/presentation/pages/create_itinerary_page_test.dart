@@ -1016,21 +1016,22 @@ void main() {
       // Primary POI is auto-bound with badge
       expect(find.text('POI in Scope B (Điểm chính)'), findsOneWidget);
 
-      // Deleting chip removes it from mandatory without breaking exploration
+      // Deleting the only primary chip resets exploration to unselected.
       final chip = tester.widget<InputChip>(find.byType(InputChip).first);
       chip.onDeleted!();
       await tester.pumpAndSettle();
 
       expect(find.text('POI in Scope B (Điểm chính)'), findsNothing);
 
-      // Scroll back up to verify exploration field still holds the POI
+      // Scroll back up to verify exploration field cleared to placeholder
       await tester.scrollUntilVisible(
         find.byKey(const Key('explore_around_field')),
         -300,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      expect(find.text('POI in Scope B'), findsOneWidget);
+      expect(find.text('POI in Scope B'), findsNothing);
+      expect(find.text('Chọn khu vực hoặc điểm tham quan...'), findsOneWidget);
     },
   );
 
@@ -1230,6 +1231,7 @@ final class _PoiRepository implements PointOfInterestRepository {
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
+    bool favoritesOnly = false,
   }) async => const SelectablePoiSearchResult(items: [], totalCount: 0);
 }
 
@@ -1247,6 +1249,7 @@ final class _RecordingPoiRepository implements PointOfInterestRepository {
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
+    bool favoritesOnly = false,
   }) async {
     this.excludeFoodAndDrink.add(excludeFoodAndDrink);
     this.excludeAccommodation.add(excludeAccommodation);
@@ -1265,6 +1268,7 @@ final class _SinglePoiRepository implements PointOfInterestRepository {
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
+    bool favoritesOnly = false,
   }) async => const SelectablePoiSearchResult(
     items: [
       SelectablePoi(
@@ -1292,6 +1296,7 @@ final class _ScopedPoiRepository implements PointOfInterestRepository {
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
+    bool favoritesOnly = false,
   }) async {
     if (latitude == null && longitude == null) {
       return const SelectablePoiSearchResult(

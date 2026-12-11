@@ -232,6 +232,50 @@ void main() {
       await cubit.close();
     },
   );
+
+  test(
+    'loadFavorites requests favoritesOnly without radius and exposes hiddenFavoriteCount',
+    () async {
+      final repository = _FavoritesPoiRepository();
+      final cubit = PoiSearchCubit(
+        locationService: _LocationService(),
+        repository: repository,
+      );
+      addTearDown(cubit.close);
+
+      await cubit.loadFavorites(
+        near: const DeviceLocation(latitude: 16.06, longitude: 108.22),
+        excludeAccommodation: true,
+      );
+
+      expect(repository.calls.single.favoritesOnly, isTrue);
+      expect(repository.calls.single.radiusKm, isNull);
+      expect(repository.calls.single.pageSize, 20);
+      expect(repository.calls.single.excludeAccommodation, isTrue);
+      expect(cubit.state.favoritesStatus, PoiSearchStatus.ready);
+      expect(cubit.state.favorites.map((p) => p.id), [1, 2]);
+      expect(cubit.state.favoritesTotalCount, 3);
+      expect(cubit.state.hiddenFavoriteCount, 1);
+
+      await cubit.loadMoreFavorites();
+      expect(repository.calls, hasLength(2));
+      expect(repository.calls.last.page, 2);
+      expect(cubit.state.favorites.map((p) => p.id), [1, 2, 3]);
+    },
+  );
+
+  test('loadFavorites failure sets favoritesStatus failure cleanly', () async {
+    final cubit = PoiSearchCubit(
+      locationService: _LocationService(),
+      repository: _FavoritesPoiRepository(shouldFail: true),
+    );
+    addTearDown(cubit.close);
+
+    await cubit.loadFavorites();
+
+    expect(cubit.state.favoritesStatus, PoiSearchStatus.failure);
+    expect(cubit.state.favoritesMessage, isNotNull);
+  });
 }
 
 final class _LocationService implements DeviceLocationService {
@@ -295,6 +339,7 @@ final class _PoiRepository implements PointOfInterestRepository {
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
+    bool favoritesOnly = false,
   }) async {
     lastRadiusKm = radiusKm;
     lastExcludeFoodAndDrink = excludeFoodAndDrink;
@@ -328,6 +373,7 @@ final class _ControlledPoiRepository implements PointOfInterestRepository {
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
+    bool favoritesOnly = false,
   }) => (_completers[query ?? ''] ??= Completer<SelectablePoiSearchResult>())
       .future;
 
@@ -352,6 +398,7 @@ final class _PagedPoiRepository implements PointOfInterestRepository {
     int pageSize = 50,
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
+    bool favoritesOnly = false,
   }) async {
     pages.add(page);
     excludeAccommodationByPage.add(excludeAccommodation);
@@ -368,6 +415,81 @@ final class _PagedPoiRepository implements PointOfInterestRepository {
         ),
       ],
       totalCount: 2,
+    );
+  }
+}
+
+final class _FavoritesPoiRepository implements PointOfInterestRepository {
+  _FavoritesPoiRepository({this.shouldFail = false});
+
+  final bool shouldFail;
+  final calls =
+      <
+        ({
+          int page,
+          int pageSize,
+          int? radiusKm,
+          bool excludeAccommodation,
+          bool favoritesOnly,
+        })
+      >[];
+
+  @override
+  Future<SelectablePoiSearchResult> search({
+    double? latitude,
+    double? longitude,
+    int? radiusKm,
+    String? query,
+    int page = 1,
+    int pageSize = 50,
+    bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
+    bool favoritesOnly = false,
+  }) async {
+    calls.add((
+      page: page,
+      pageSize: pageSize,
+      radiusKm: radiusKm,
+      excludeAccommodation: excludeAccommodation,
+      favoritesOnly: favoritesOnly,
+    ));
+    if (shouldFail) throw Exception('network error');
+    final items = page == 1
+        ? const [
+            SelectablePoi(
+              id: 1,
+              name: 'Fav 1',
+              latitude: 16.06,
+              longitude: 108.22,
+              averageVisitDurationMinutes: 45,
+              openingHoursKnown: true,
+              hasShelter: false,
+            ),
+            SelectablePoi(
+              id: 2,
+              name: 'Fav 2',
+              latitude: 16.07,
+              longitude: 108.23,
+              averageVisitDurationMinutes: 60,
+              openingHoursKnown: true,
+              hasShelter: true,
+            ),
+          ]
+        : const [
+            SelectablePoi(
+              id: 3,
+              name: 'Fav 3',
+              latitude: 15.88,
+              longitude: 108.33,
+              averageVisitDurationMinutes: 90,
+              openingHoursKnown: true,
+              hasShelter: false,
+            ),
+          ];
+    return SelectablePoiSearchResult(
+      items: items,
+      totalCount: 3,
+      hiddenFavoriteCount: 1,
     );
   }
 }
