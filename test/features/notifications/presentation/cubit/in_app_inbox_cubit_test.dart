@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/notifications/domain/entities/in_app_notification.dart';
+import 'package:trip_mate_mobile/features/notifications/domain/repositories/in_app_notification_realtime.dart';
 import 'package:trip_mate_mobile/features/notifications/domain/repositories/in_app_notification_repository.dart';
 import 'package:trip_mate_mobile/features/notifications/presentation/cubit/in_app_inbox_cubit.dart';
 import 'package:trip_mate_mobile/features/notifications/presentation/cubit/in_app_inbox_state.dart';
@@ -90,6 +91,34 @@ void main() {
     },
   );
 
+  for (final fails in [false, true]) {
+    test('a realtime refresh during a ${fails ? 'failing' : 'successful'} read '
+        'neither loses its result nor leaves the item busy', () async {
+      // The server announces the read itself, so this refresh always races it.
+      final read = Completer<void>();
+      final realtime = _FakeRealtime();
+      final repository = _FakeRepository(
+        pages: [
+          InAppNotificationPage(items: [_notice(3)], nextBeforeId: null),
+          InAppNotificationPage(items: [_notice(3)], nextBeforeId: null),
+        ],
+        read: read.future,
+      );
+      final cubit = InAppInboxCubit(repository, realtime: realtime);
+      addTearDown(cubit.close);
+      await cubit.load();
+
+      final result = cubit.markRead(3);
+      realtime.controller.add(null);
+      await pumpEventQueue();
+      fails ? read.completeError(const NetworkFailure()) : read.complete();
+
+      expect(await result, !fails);
+      expect(cubit.state.markingReadIds, isEmpty);
+      expect(cubit.state.items.single.isRead, !fails);
+    });
+  }
+
   test('load error can be retried without losing filter', () async {
     final repository = _FakeRepository(
       pages: [
@@ -142,6 +171,22 @@ InAppNotification _notice(int id) => InAppNotification(
   createdAtUtc: DateTime.utc(2026, 10, 27),
   isRead: false,
 );
+
+final class _FakeRealtime implements InAppNotificationRealtime {
+  final controller = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get changes => controller.stream;
+
+  @override
+  Future<void> start() async {}
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<void> dispose() => controller.close();
+}
 
 final class _FakeRepository implements InAppNotificationRepository {
   _FakeRepository({

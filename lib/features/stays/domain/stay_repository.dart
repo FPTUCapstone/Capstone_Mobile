@@ -5,6 +5,9 @@ abstract interface class StayRepository {
   Future<List<StayInquiry>> inquiries({int? itineraryId, int? beforeId});
   Future<StayInquiry> inquiry(int id);
   Future<StayInquiry> submit(StayInquiryDraft draft, String key);
+
+  /// Turns the offer into a booking; repeating it returns the same booking.
+  Future<void> acceptOffer(int offerId);
 }
 
 final class StayFacility {
@@ -73,6 +76,7 @@ final class StayInquiry {
     this.contact,
     this.note,
     this.reply,
+    this.offer,
   });
 
   final int id;
@@ -87,6 +91,34 @@ final class StayInquiry {
   final String? contact;
   final String? note;
   final String? reply;
+  final StayOffer? offer;
+}
+
+enum StayOfferStatus { open, accepted, expired, withdrawn }
+
+/// The provider's latest priced answer to an inquiry (TM-231 SB-12).
+final class StayOffer {
+  const StayOffer({
+    required this.id,
+    required this.serviceName,
+    required this.quantity,
+    required this.totalPrice,
+    required this.amountDueOnline,
+    required this.status,
+    required this.expiresAt,
+    this.note,
+  });
+
+  final int id;
+  final String serviceName;
+  final int quantity;
+  final num totalPrice;
+
+  /// Paid online after accepting; 0 when the stay is paid at the facility.
+  final num amountDueOnline;
+  final StayOfferStatus status;
+  final DateTime expiresAt;
+  final String? note;
 }
 
 final class StayInquiryDraft {

@@ -7,6 +7,7 @@ import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_payment_text.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 
 /// UC-30 (Screen #74): Commercial Service Detail disclosure screen for
@@ -286,9 +287,18 @@ final class _CommercialServiceDetailPageState
                     ].join('\n'),
                   ),
                 ],
+                const SizedBox(height: AppSpacing.md),
+                _SectionCard(
+                  title: 'Thanh toán',
+                  body: detail.contactOnly
+                      ? contactOnlyNotice
+                      : detail.prepaid
+                      ? '$prepaidNotice\n\n$serviceRefundPolicyNotice'
+                      : 'Bạn thanh toán trực tiếp cho nhà cung cấp khi sử dụng dịch vụ.',
+                ),
                 const SizedBox(height: AppSpacing.lg),
                 FilledButton(
-                  onPressed: detail.poiId == null
+                  onPressed: detail.poiId == null || detail.contactOnly
                       ? null
                       : () => context.push(
                           AppRoutes.commercialBooking(

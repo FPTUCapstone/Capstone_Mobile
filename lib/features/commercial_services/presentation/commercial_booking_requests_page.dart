@@ -2,18 +2,32 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
+import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_payment_text.dart';
 import 'package:trip_mate_mobile/features/trip_history/utils/trip_formatters.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_coastal_app_bar.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_empty_state.dart';
 import 'package:trip_mate_mobile/shared/widgets/status_badge.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+/// `canLaunchUrl` is unreliable on Android 11+, so the link is opened directly
+/// in the browser, then in the in-app browser (as in the tour payment page).
+Future<bool> _openInBrowser(Uri url) async =>
+    await launchUrl(url, mode: LaunchMode.externalApplication) ||
+    await launchUrl(url, mode: LaunchMode.inAppBrowserView);
 
 final class CommercialBookingRequestsPage extends StatefulWidget {
-  const CommercialBookingRequestsPage({this.itineraryId, super.key});
+  const CommercialBookingRequestsPage({
+    this.itineraryId,
+    this.openCheckout = _openInBrowser,
+    super.key,
+  });
 
   final int? itineraryId;
+  final Future<bool> Function(Uri url) openCheckout;
 
   @override
   State<CommercialBookingRequestsPage> createState() =>
@@ -21,18 +35,99 @@ final class CommercialBookingRequestsPage extends StatefulWidget {
 }
 
 final class _CommercialBookingRequestsPageState
-    extends State<CommercialBookingRequestsPage> {
+    extends State<CommercialBookingRequestsPage>
+    with WidgetsBindingObserver {
   final _requests = <TravelerServiceRequest>[];
   bool _loading = false;
   bool _more = true;
   bool _loadingFailed = false;
-  int? _cancelling;
+  int? _busyId;
+
+  /// The request whose payOS page was opened; checked when the app comes back.
+  int? _awaitingReturn;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load(reset: true);
   }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final id = _awaitingReturn;
+    if (state != AppLifecycleState.resumed || id == null) return;
+    _awaitingReturn = null;
+    _checkPayment(id);
+  }
+
+  void _notify(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Runs one action at a time, then reloads: even a refusal usually means the
+  /// request moved on.
+  Future<void> _run(int id, Future<void> Function() action) async {
+    if (_busyId != null) return;
+    setState(() => _busyId = id);
+    try {
+      await action();
+    } catch (error) {
+      _notify(
+        error is Failure ? error.message : 'Có lỗi xảy ra. Vui lòng thử lại.',
+      );
+    }
+    if (!mounted) return;
+    setState(() => _busyId = null);
+    await _load(reset: true);
+  }
+
+  void _notifyOutcome(
+    ServicePaymentOutcome outcome,
+  ) => _notify(switch (outcome) {
+    ServicePaymentOutcome.paid =>
+      'Thanh toán thành công. Đặt chỗ của bạn đã được xác nhận.',
+    ServicePaymentOutcome.unpaid =>
+      'Chưa nhận được xác nhận thanh toán. Nếu bạn đã chuyển tiền, hãy kiểm tra lại sau ít phút.',
+    ServicePaymentOutcome.refundPending =>
+      'Đã nhận tiền nhưng đặt chỗ không còn hiệu lực. Nhà cung cấp sẽ hoàn tiền cho bạn.',
+  });
+
+  Future<void> _checkPayment(int id) => _run(id, () async {
+    _notifyOutcome(
+      await context.read<CommercialBookingCubit>().syncPayment(id),
+    );
+  });
+
+  Future<void> _pay(TravelerServiceRequest request) =>
+      _run(request.id, () async {
+        final cubit = context.read<CommercialBookingCubit>();
+        final checkout = await cubit.createPayment(request.id);
+        if (checkout.isMock) {
+          _notifyOutcome(await cubit.completeMockPayment(request.id));
+          return;
+        }
+        var opened = false;
+        try {
+          opened = await widget.openCheckout(checkout.url);
+        } catch (_) {
+          // Reported below, like a launcher that answers false.
+        }
+        if (opened) {
+          _awaitingReturn = request.id;
+        } else {
+          _notify('Không thể mở trang thanh toán. Vui lòng thử lại.');
+        }
+      });
 
   Future<void> _load({required bool reset}) async {
     if (_loading) return;
@@ -59,49 +154,91 @@ final class _CommercialBookingRequestsPageState
   }
 
   Future<void> _cancel(TravelerServiceRequest request) async {
-    if (_cancelling != null || _loading) return;
-    setState(() => _cancelling = request.id);
-    try {
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder: (dialog) => AlertDialog(
-          title: Text('Hủy yêu cầu ${request.requestCode}?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Quay lại'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Xác nhận hủy'),
-            ),
-          ],
-        ),
+    if (_busyId != null || _loading) return;
+    final refund = request.cancelRefundAmount > 0
+        ? 'Hủy lúc này bạn được hoàn ${formatServiceVnd(request.cancelRefundAmount)}.'
+        : 'Hủy lúc này bạn không được hoàn tiền.';
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Hủy yêu cầu ${request.requestCode}?'),
+        content: request.amountPaid > 0
+            ? Text(
+                'Bạn đã thanh toán ${formatServiceVnd(request.amountPaid)}. '
+                '$refund\n\n$serviceRefundPolicyNotice',
+              )
+            : null,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Quay lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Xác nhận hủy'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    await _run(request.id, () async {
+      final owed = await context.read<CommercialBookingCubit>().cancel(
+        request.id,
       );
-      if (accepted != true || !mounted) return;
-      try {
-        await context.read<CommercialBookingCubit>().cancel(request.id);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Đã hủy yêu cầu đặt dịch vụ.')),
-          );
-        }
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Không thể hủy yêu cầu. Hệ thống sẽ tải lại trạng thái.',
-              ),
-            ),
-          );
-        }
-      }
-      if (mounted) await _load(reset: true);
-    } finally {
-      if (mounted) setState(() => _cancelling = null);
-    }
+      _notify(
+        owed > 0
+            ? 'Đã hủy yêu cầu. Nhà cung cấp sẽ hoàn ${formatServiceVnd(owed)} cho bạn.'
+            : 'Đã hủy yêu cầu đặt dịch vụ.',
+      );
+    });
   }
+
+  /// The payment, cancellation and refund lines of one request.
+  List<(String, Color)> _details(
+    TravelerServiceRequest request,
+    TripMateColors c,
+  ) {
+    final deadline = request.paymentDeadline;
+    final reason = request.cancellationReason;
+    final reference = request.refundReference;
+    final cancelledBy = switch (request.cancelledBy) {
+      'Traveler' => 'bạn',
+      'Provider' => 'nhà cung cấp',
+      _ => 'hệ thống',
+    };
+    return [
+      if (_isPayable(request))
+        (
+          'Cần thanh toán ${formatServiceVnd(request.amountDueOnline)}'
+              '${deadline == null ? '' : ' trước ${TripFormatters.formatVietnamDateTime(deadline)}'} để giữ chỗ.',
+          c.warning,
+        ),
+      if (request.status == 'Confirmed' && request.amountPaid > 0)
+        (
+          'Đã thanh toán ${formatServiceVnd(request.amountPaid)} qua payOS.',
+          c.success,
+        ),
+      if (request.status == 'Cancelled' && request.cancelledBy != null)
+        (
+          'Đã hủy bởi $cancelledBy.${reason == null ? '' : ' Lý do: $reason'}',
+          c.textSecondary,
+        ),
+      if (request.refundStatus == 'Pending')
+        (
+          'Nhà cung cấp đang hoàn ${formatServiceVnd(request.refundAmount)} cho bạn.',
+          c.warning,
+        ),
+      if (request.refundStatus == 'Completed')
+        (
+          'Đã hoàn ${formatServiceVnd(request.refundAmount)} cho bạn.'
+              '${reference == null ? '' : ' Mã giao dịch: $reference.'}',
+          c.success,
+        ),
+    ];
+  }
+
+  bool _isPayable(TravelerServiceRequest request) =>
+      request.status == 'AwaitingPayment' && request.amountDueOnline > 0;
 
   @override
   Widget build(BuildContext context) {
@@ -151,25 +288,20 @@ final class _CommercialBookingRequestsPageState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${request.requestCode} · ${request.serviceName}',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: c.textPrimary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          StatusBadge(
-                            label: _status(request.status),
-                            type: _badgeType(request.status),
-                          ),
-                        ],
+                      Text(
+                        '${request.requestCode} · ${request.serviceName}',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      // Below the title: the longest labels do not fit beside
+                      // it on a narrow phone with a larger system font.
+                      StatusBadge(
+                        label: _status(request.status),
+                        type: _badgeType(request.status),
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       Row(
@@ -186,6 +318,8 @@ final class _CommercialBookingRequestsPageState
                                   ? 'Số xe'
                                   : request.serviceCategory == 'Restaurant'
                                   ? 'Số khách'
+                                  : request.serviceCategory == 'Hotel'
+                                  ? 'Số phòng'
                                   : 'Số lượng'} ${request.quantity}',
                               style: TextStyle(
                                 fontSize: 12.5,
@@ -203,19 +337,47 @@ final class _CommercialBookingRequestsPageState
                           style: TextStyle(fontSize: 12, color: c.error),
                         ),
                       ],
-                      if (request.status == 'PendingConfirmation') ...[
+                      for (final (text, color) in _details(request, c)) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          text,
+                          style: TextStyle(fontSize: 12, color: color),
+                        ),
+                      ],
+                      if (request.canCancel || _isPayable(request)) ...[
                         Divider(height: 18, color: c.borderSubtle),
                         Align(
                           alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: _loading || _cancelling != null
-                                ? null
-                                : () => _cancel(request),
-                            style: TextButton.styleFrom(
-                              foregroundColor: c.error,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            child: const Text('Hủy yêu cầu'),
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: AppSpacing.xs,
+                            children: [
+                              if (request.canCancel)
+                                TextButton(
+                                  onPressed: _loading || _busyId != null
+                                      ? null
+                                      : () => _cancel(request),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: c.error,
+                                  ),
+                                  child: const Text('Hủy yêu cầu'),
+                                ),
+                              if (_isPayable(request)) ...[
+                                TextButton(
+                                  onPressed: _loading || _busyId != null
+                                      ? null
+                                      : () => _checkPayment(request.id),
+                                  child: const Text('Kiểm tra thanh toán'),
+                                ),
+                                FilledButton(
+                                  onPressed: _loading || _busyId != null
+                                      ? null
+                                      : () => _pay(request),
+                                  child: const Text('Thanh toán ngay'),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ],
@@ -237,7 +399,7 @@ final class _CommercialBookingRequestsPageState
   }
 
   StatusBadgeType _badgeType(String status) => switch (status) {
-    'PendingConfirmation' => StatusBadgeType.warning,
+    'PendingConfirmation' || 'AwaitingPayment' => StatusBadgeType.warning,
     'Confirmed' || 'Completed' => StatusBadgeType.success,
     'Rejected' || 'Cancelled' || 'NoShow' => StatusBadgeType.error,
     _ => StatusBadgeType.neutral,
@@ -245,6 +407,8 @@ final class _CommercialBookingRequestsPageState
 
   String _status(String status) => switch (status) {
     'PendingConfirmation' => 'Chờ xác nhận',
+    'AwaitingPayment' => 'Chờ thanh toán',
+    'PaymentExpired' => 'Hết hạn thanh toán',
     'Confirmed' => 'Đã xác nhận',
     'Rejected' => 'Đã từ chối',
     'Expired' => 'Đã hết hạn',

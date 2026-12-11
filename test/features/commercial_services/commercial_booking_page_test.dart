@@ -9,6 +9,7 @@ import 'package:trip_mate_mobile/features/commercial_services/presentation/comme
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_page.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_requests_page.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_services_hub_page.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_payment_text.dart';
 
 void main() {
   for (final (tab, category) in [(1, 'Vehicle'), (2, 'Restaurant')]) {
@@ -160,6 +161,39 @@ void main() {
     expect(find.text('Chờ nhà cung cấp xác nhận'), findsOneWidget);
   });
 
+  for (final contactOnly in [false, true]) {
+    testWidgets(
+      contactOnly
+          ? 'a service that cannot be paid online yet only shows the contact notice'
+          : 'a prepaid service announces the online payment before the request',
+      (tester) async {
+        final repository = _Repository(prepaid: true, contactOnly: contactOnly);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: BlocProvider(
+              create: (_) => CommercialBookingCubit(repository),
+              child: const CommercialBookingPage(poiId: 352, serviceId: 3),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButton<CommercialOption>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Double room').last);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(contactOnly ? contactOnlyNotice : prepaidNotice),
+          findsOneWidget,
+        );
+        expect(
+          find.byType(DropdownButton<CommercialSlot>),
+          contactOnly ? findsNothing : findsOneWidget,
+        );
+      },
+    );
+  }
+
   testWidgets(
     'TM-77 P2-TM77-3: a 404 availability error shows an unavailable notice, '
     'not a generic retry',
@@ -242,7 +276,15 @@ CommercialServiceCatalogItem _catalogItem(String category, int id) => (
 );
 
 final class _Repository implements CommercialBookingRepository {
-  _Repository({this.fetchCatalog, this.fetchAvailability});
+  _Repository({
+    this.fetchCatalog,
+    this.fetchAvailability,
+    this.prepaid = false,
+    this.contactOnly = false,
+  });
+
+  final bool prepaid;
+  final bool contactOnly;
 
   final Future<CommercialServiceCatalogPage> Function(String, String?, int)?
   fetchCatalog;
@@ -253,7 +295,21 @@ final class _Repository implements CommercialBookingRepository {
   final historyTripIds = <int?>[];
 
   @override
-  Future<void> cancel(int id) async => cancelledId = id;
+  Future<num> cancel(int id) async {
+    cancelledId = id;
+    return 0;
+  }
+
+  @override
+  Future<ServiceCheckout> createPayment(int id) => throw UnimplementedError();
+
+  @override
+  Future<ServicePaymentOutcome> syncPayment(int id) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ServicePaymentOutcome> completeMockPayment(int id) =>
+      throw UnimplementedError();
 
   @override
   Future<CommercialServiceCatalogPage> explore({
@@ -287,6 +343,8 @@ final class _Repository implements CommercialBookingRepository {
     pickupOrArrivalInstructions: 'Nhận xe tại cổng ga đến quốc nội.',
     cancellationPolicySummary: 'Miễn phí hủy trước 24 giờ.',
     lastUpdatedAtUtc: DateTime.utc(2026, 12, 10),
+    prepaid: false,
+    contactOnly: false,
   );
 
   @override
@@ -308,6 +366,16 @@ final class _Repository implements CommercialBookingRepository {
         estimatedAmount: 120000,
         rejectionReason: null,
         responseDeadlineUtc: DateTime.utc(2026, 11, 28, 7),
+        amountDueOnline: 0,
+        amountPaid: 0,
+        paymentDeadline: null,
+        refundStatus: 'None',
+        refundAmount: 0,
+        refundReference: null,
+        canCancel: cancelledId == null,
+        cancelRefundAmount: 0,
+        cancelledBy: cancelledId == null ? null : 'Traveler',
+        cancellationReason: null,
       ),
     ];
   }
@@ -324,6 +392,8 @@ final class _Repository implements CommercialBookingRepository {
       fulfilmentLocationLabel: 'Đà Nẵng',
       pickupOrArrivalInstructions: null,
       cancellationPolicySummary: null,
+      prepaid: prepaid,
+      contactOnly: contactOnly,
     ),
     (
       id: 4,
@@ -335,6 +405,8 @@ final class _Repository implements CommercialBookingRepository {
       fulfilmentLocationLabel: 'Đà Nẵng',
       pickupOrArrivalInstructions: null,
       cancellationPolicySummary: null,
+      prepaid: prepaid,
+      contactOnly: contactOnly,
     ),
   ];
 
