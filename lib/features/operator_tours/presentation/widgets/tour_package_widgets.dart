@@ -541,32 +541,15 @@ final class TourReadinessSection extends StatelessWidget {
           ),
           for (final code in blockers)
             if (code == 'payment_channel_not_ready')
-              Row(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('• '),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () =>
-                          context.push(AppRoutes.operatorPaymentSettings),
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            const TextSpan(
-                              text:
-                                  'Thiết lập kênh thanh toán payOS trước khi nộp tour duyệt. ',
-                            ),
-                            TextSpan(
-                              text: 'Thiết lập ngay →',
-                              style: TextStyle(
-                                color: scheme.primary,
-                                decoration: TextDecoration.underline,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                  Text(tourBlockerMessage(code)),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        context.push(AppRoutes.operatorPaymentSettings),
+                    icon: const Icon(Icons.account_balance_outlined),
+                    label: const Text('Kết nối payOS'),
                   ),
                 ],
               )

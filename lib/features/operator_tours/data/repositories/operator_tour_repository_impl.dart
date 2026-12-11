@@ -152,6 +152,7 @@ final class OperatorTourRepositoryImpl implements OperatorTourRepository {
     int tourId,
     TourImageUpload image, {
     required String altText,
+    String? caption,
     required bool makePrimary,
     required String idempotencyKey,
   }) => _guard(
@@ -159,6 +160,7 @@ final class OperatorTourRepositoryImpl implements OperatorTourRepository {
       tourId,
       image,
       altText: altText,
+      caption: caption,
       makePrimary: makePrimary,
       idempotencyKey: idempotencyKey,
     ),

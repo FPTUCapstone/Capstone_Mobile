@@ -1192,6 +1192,7 @@ GoRouter createAppRouter(
           create: (_) => serviceLocator<CreateTourPackageCubit>(),
           child: EditTourPackagePage(
             tourId: int.tryParse(state.pathParameters['tourId'] ?? ''),
+            openReview: state.extra == true,
           ),
         ),
       ),

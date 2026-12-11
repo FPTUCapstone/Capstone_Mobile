@@ -10,8 +10,13 @@ import 'package:trip_mate_mobile/shared/widgets/error_view.dart';
 
 /// Loads one existing package (and the catalogues), then hands it to the shared editor.
 final class EditTourPackagePage extends StatefulWidget {
-  const EditTourPackagePage({required this.tourId, super.key});
+  const EditTourPackagePage({
+    required this.tourId,
+    this.openReview = false,
+    super.key,
+  });
   final int? tourId;
+  final bool openReview;
 
   @override
   State<EditTourPackagePage> createState() => _EditTourPackagePageState();
@@ -78,6 +83,7 @@ final class _EditTourPackagePageState extends State<EditTourPackagePage> {
           // The form is initialised once from the loaded package.
           key: ValueKey('tour-${state.detail!.id}-${state.pendingChangeId}'),
           initial: state.detail,
+          openReview: widget.openReview,
         );
       },
     );

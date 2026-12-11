@@ -90,12 +90,14 @@ final class ManageTourMediaUseCase {
     int tourId,
     TourImageUpload image, {
     required String altText,
+    String? caption,
     required bool makePrimary,
     required String idempotencyKey,
   }) => _repository.uploadMedia(
     tourId,
     image,
     altText: altText,
+    caption: caption,
     makePrimary: makePrimary,
     idempotencyKey: idempotencyKey,
   );

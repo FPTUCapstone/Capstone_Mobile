@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +8,8 @@ import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/utils/calendar_date_format.dart';
+import 'package:trip_mate_mobile/features/operator_payment_channel/domain/entities/payment_channel_status.dart';
+import 'package:trip_mate_mobile/features/operator_payment_channel/domain/usecases/operator_payment_channel_usecases.dart';
 import 'package:trip_mate_mobile/features/operator_tours/domain/entities/tour_package_detail.dart';
 import 'package:trip_mate_mobile/features/operator_tours/domain/entities/tour_package_draft.dart';
 import 'package:trip_mate_mobile/features/operator_tours/presentation/cubit/create_tour_package_cubit.dart';
@@ -26,9 +30,15 @@ const _reviewStep = 4;
 /// Four-step-plus-photos editor for one tour package. With [initial] it edits (or, for a package
 /// that is no longer a Draft/Rejected, only shows) an existing package; without it, it creates one.
 final class CreateTourPackagePage extends StatefulWidget {
-  const CreateTourPackagePage({this.initial, this.cloneFrom, super.key});
+  const CreateTourPackagePage({
+    this.initial,
+    this.cloneFrom,
+    this.openReview = false,
+    super.key,
+  });
   final TourPackageDetail? initial;
   final TourPackageDetail? cloneFrom;
+  final bool openReview;
   @override
   State<CreateTourPackagePage> createState() => _CreateTourPackagePageState();
 }
@@ -39,6 +49,12 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
   final _description = TextEditingController();
   final _price = TextEditingController();
   final _duration = TextEditingController(text: '1');
+  int _itineraryDay = 1;
+
+  int get _itineraryDayCount =>
+      (_positiveInt(_duration.text) ?? 1).clamp(1, 365);
+
+  int get _selectedItineraryDay => _itineraryDay.clamp(1, _itineraryDayCount);
   final _inclusions = TextEditingController();
   final _exclusions = TextEditingController();
   final _highlights = TextEditingController();
@@ -67,9 +83,177 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       (context.read<CreateTourPackageCubit>().state.locked ||
           !widget.initial!.status.isEditable);
 
+  PaymentChannelState? _paymentChannel;
+  bool _paymentCheckFailed = false;
+  bool _checkingPayment = false;
+
+  Future<void> _checkPaymentChannel() async {
+    if (!serviceLocator.isRegistered<GetPaymentChannelUseCase>()) return;
+    setState(() {
+      _checkingPayment = true;
+      _paymentCheckFailed = false;
+    });
+    try {
+      final channel = await serviceLocator<GetPaymentChannelUseCase>()();
+      if (mounted) setState(() => _paymentChannel = channel.status);
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _paymentChannel = null;
+          _paymentCheckFailed = true;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _checkingPayment = false);
+    }
+  }
+
+  Widget _paymentNotice() {
+    final message = _checkingPayment
+        ? 'Đang kiểm tra kênh thanh toán payOS…'
+        : _paymentCheckFailed
+        ? 'Chưa kiểm tra được kênh payOS. Bạn vẫn có thể lưu bản nháp.'
+        : switch (_paymentChannel) {
+            PaymentChannelState.noChannel => 'Bạn chưa kết nối payOS.',
+            PaymentChannelState.pendingVerification =>
+              'Kênh payOS đang chờ xác minh.',
+            PaymentChannelState.pendingAdminApproval =>
+              'Kênh payOS đang chờ quản trị viên phê duyệt.',
+            PaymentChannelState.disabled => 'Kênh payOS đang bị vô hiệu hóa.',
+            _ => null,
+          };
+    if (message == null) return const SizedBox.shrink();
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(message),
+          if (!_checkingPayment && !_paymentCheckFailed)
+            const Text(
+              'Bạn vẫn có thể lưu bản nháp. Kênh payOS cần sẵn sàng trước khi gửi phê duyệt.',
+            ),
+          if (!_checkingPayment)
+            TextButton(
+              onPressed: _paymentCheckFailed
+                  ? _checkPaymentChannel
+                  : () async {
+                      await context.push(AppRoutes.operatorPaymentSettings);
+                      if (mounted) await _checkPaymentChannel();
+                    },
+              child: Text(
+                _paymentCheckFailed ? 'Kiểm tra lại' : 'Kết nối payOS',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  bool _autoAlignStops = true;
+  bool _allowExit = false;
+  bool _askingToExit = false;
+  late int _savedForm;
+
+  List<TextEditingController> get _formControllers => [
+    _title,
+    _description,
+    _price,
+    _duration,
+    _inclusions,
+    _exclusions,
+    _highlights,
+    _requirements,
+    _depositPercent,
+    _balanceDueDays,
+  ];
+
+  int get _formSignature => Object.hash(
+    Object.hashAll(_formControllers.map((controller) => controller.text)),
+    Object.hashAll(_stops),
+    Object.hashAll(_departures),
+    Object.hashAll(_destinationIds),
+    _policyId,
+    _categoryId,
+    _transportMode,
+    _allowDeposit,
+  );
+
+  void _trackForm() {
+    _savedForm = _formSignature;
+    for (final controller in _formControllers) {
+      controller.addListener(_refreshFormState);
+    }
+  }
+
+  void _refreshFormState() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _confirmExit() async {
+    if (_askingToExit) return;
+    _askingToExit = true;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rời trang tạo tour?'),
+        content: const Text('Các thay đổi chưa lưu sẽ bị mất.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Tiếp tục chỉnh sửa'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Rời trang'),
+          ),
+        ],
+      ),
+    );
+    _askingToExit = false;
+    if (!mounted || discard != true) return;
+    setState(() => _allowExit = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.pop();
+    });
+  }
+
+  void _alignFollowingStops(int changedIndex, List<TourItineraryLeg> legs) {
+    final day = _stops[changedIndex].dayNo;
+    final indices = [
+      for (final (index, stop) in _stops.indexed)
+        if (stop.dayNo == day) index,
+    ];
+    for (var i = indices.indexOf(changedIndex); i + 1 < indices.length; i++) {
+      final from = _stops[indices[i]];
+      final to = _stops[indices[i + 1]];
+      final start = _parseTimeMinutes(from.plannedTime);
+      final travel = legs
+          .where(
+            (leg) =>
+                leg.dayNo == day &&
+                leg.fromSequenceNo == i + 1 &&
+                leg.toSequenceNo == i + 2 &&
+                leg.fromPoiId == from.poiId &&
+                leg.toPoiId == to.poiId &&
+                leg.transportMode ==
+                    (from.transportModeToNext ?? _transportMode),
+          )
+          .firstOrNull
+          ?.travelMinutes;
+      if (start == null || travel == null) break;
+      final next = start + from.stayMinutes + travel;
+      if (next >= 1440) break;
+      _stops[indices[i + 1]] = to.copyWith(
+        plannedTime: _formatTimeMinutes(next),
+      );
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    if (widget.openReview) _step = _reviewStep;
+    if (!_isEditing) _checkPaymentChannel();
     final seed = widget.initial ?? widget.cloneFrom;
     if (seed == null) {
       final now = DateTime.now();
@@ -77,6 +261,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       _departures.add(
         _Departure(start: start, end: start.add(const Duration(hours: 8))),
       );
+      _trackForm();
       return;
     }
     final isClone = widget.initial == null && widget.cloneFrom != null;
@@ -157,6 +342,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
         ),
       );
     }
+    _trackForm();
   }
 
   @override
@@ -185,6 +371,34 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
 
   String? _required(String? value, String label) =>
       value == null || value.trim().isEmpty ? '$label là bắt buộc.' : null;
+
+  static const _tourTimeOffset = Duration(hours: 7);
+
+  DateTime _tourCalendarTime(DateTime time) =>
+      time.toUtc().add(_tourTimeOffset);
+
+  DateTime _endForNewDeparture(DateTime start) {
+    final vietnamStart = _tourCalendarTime(start);
+    return DateTime.utc(
+      vietnamStart.year,
+      vietnamStart.month,
+      vietnamStart.day + _itineraryDayCount - 1,
+      23,
+      59,
+      59,
+      999,
+    ).subtract(_tourTimeOffset).toLocal();
+  }
+
+  DateTime _departureEnd(_Departure departure) => departure.scheduleId == null
+      ? _endForNewDeparture(departure.start)
+      : departure.end;
+
+  String _departureDates(BuildContext context, _Departure departure) {
+    final format = MaterialLocalizations.of(context).formatMediumDate;
+    final end = _departureEnd(departure);
+    return '${format(departure.start)} → ${format(end)}';
+  }
 
   bool _isWholeVnd(num? value) => value == null || value == value.truncate();
 
@@ -222,6 +436,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
   }
 
   Future<void> _choosePoi() async {
+    final day = _selectedItineraryDay;
     final poi = await showModalBottomSheet<PoiSummary>(
       context: context,
       isScrollControlled: true,
@@ -241,7 +456,8 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
             name: poi.name,
             isOpenNow: poi.isOpenNow,
             stayMinutes: stayMinutes,
-            plannedTime: _defaultPlannedTimeForDay(1),
+            dayNo: day,
+            plannedTime: _defaultPlannedTimeForDay(day),
           ),
         ),
       );
@@ -450,7 +666,16 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     stay.dispose();
     planned.dispose();
     if (mounted && result != null) {
-      setState(() => _stops[index] = result);
+      final legs = context.read<CreateTourPackageCubit>().state.effectiveLegs;
+      setState(() {
+        _stops[index] = result;
+        if (_autoAlignStops &&
+            result.dayNo == old.dayNo &&
+            (result.plannedTime != old.plannedTime ||
+                result.stayMinutes != old.stayMinutes)) {
+          _alignFollowingStops(index, legs);
+        }
+      });
       _scheduleWarningsEvaluation();
     }
   }
@@ -503,7 +728,12 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: AppSpacing.sm,
               children: [
-                Text(MaterialLocalizations.of(context).formatMediumDate(date)),
+                Text(
+                  'Khởi hành: ${MaterialLocalizations.of(context).formatMediumDate(date)}',
+                ),
+                Text(
+                  'Kết thúc: ${MaterialLocalizations.of(context).formatMediumDate(old.scheduleId == null ? _endForNewDeparture(date.copyWith(hour: old.start.hour, minute: old.start.minute)) : date.add(old.end.difference(DateUtils.dateOnly(old.start))))}',
+                ),
                 TextField(
                   controller: capacity,
                   keyboardType: TextInputType.number,
@@ -617,7 +847,9 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                   _Departure(
                     scheduleId: old.scheduleId,
                     start: start,
-                    end: start.add(old.end.difference(old.start)),
+                    end: old.scheduleId == null
+                        ? _endForNewDeparture(start)
+                        : start.add(old.end.difference(old.start)),
                     status: old.status,
                     capacity: _positiveInt(capacity.text) ?? old.capacity,
                     minimumCapacity:
@@ -676,26 +908,48 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
         price <= 0 ||
         duration == null ||
         policyId == null) {
+      _jumpToRequirement(0, _basicTarget);
       _notice('Vui lòng hoàn thiện thông tin cơ bản trước.');
       return null;
     }
     if (_destinationIds.isEmpty) {
+      _jumpToRequirement(0, _basicTarget);
       _notice('Vui lòng chọn ít nhất một điểm đến.');
       return null;
     }
     if (_stops.isEmpty || _departures.isEmpty) {
+      if (_stops.isEmpty) {
+        _jumpToRequirement(1, _itineraryTarget);
+      } else {
+        _jumpToRequirement(2, _departureTarget);
+      }
       _notice(
         'Vui lòng thêm ít nhất một điểm dừng lịch trình và một lịch khởi hành.',
       );
       return null;
     }
     if (_stops.any((stop) => stop.dayNo > duration)) {
+      _jumpToRequirement(1, _itineraryTarget);
       _notice('Mỗi điểm dừng phải nằm trong số ngày của tour.');
       return null;
     }
     final editableDepartures = _departures.where(
       (departure) => !_lockedDeparture(departure),
     );
+    if (editableDepartures.any((departure) {
+      final end = _departureEnd(departure);
+      final start = departure.start;
+      final lastDay = DateTime(
+        start.year,
+        start.month,
+        start.day + duration - 1,
+      );
+      return !end.isAfter(start) || DateUtils.dateOnly(end).isBefore(lastDay);
+    })) {
+      _jumpToRequirement(2, _departureTarget);
+      _notice('Lịch khởi hành phải bao phủ đủ $duration ngày của tour.');
+      return null;
+    }
     final invalidDeparture = editableDepartures.any(
       (departure) =>
           departure.minimumCapacity > departure.capacity ||
@@ -706,6 +960,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
               !departure.registrationDeadline!.isBefore(departure.start)),
     );
     if (invalidDeparture) {
+      _jumpToRequirement(2, _departureTarget);
       _notice(
         'Mỗi lịch khởi hành cần có giá người lớn lớn hơn 0, số khách tối thiểu không vượt quá tổng số chỗ và hạn đăng ký trước ngày khởi hành.',
       );
@@ -769,7 +1024,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           TourScheduleDraft(
             scheduleId: item.scheduleId,
             startAtUtc: item.start,
-            endAtUtc: item.end,
+            endAtUtc: _departureEnd(item),
             totalCapacity: item.capacity,
             minimumCapacity: item.minimumCapacity,
             registrationDeadlineAtUtc: item.registrationDeadline,
@@ -791,11 +1046,48 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     if (draft != null) context.read<CreateTourPackageCubit>().submit(draft);
   }
 
+  final _basicTarget = GlobalKey();
+  final _itineraryTarget = GlobalKey();
+  final _departureTarget = GlobalKey();
+  final _photoTarget = GlobalKey();
+  final _readinessTarget = GlobalKey();
+
+  void _jumpToRequirement(int step, GlobalKey target) {
+    setState(() => _step = step);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final destination = target.currentContext;
+      if (!mounted || destination == null) return;
+      Scrollable.ensureVisible(
+        destination,
+        alignment: 0.08,
+        duration: const Duration(milliseconds: 280),
+      );
+    });
+  }
+
+  void _showReviewRequirement(String code) {
+    final (step, target) = switch (code) {
+      'itinerary_missing' => (1, _itineraryTarget),
+      'future_departure_missing' => (2, _departureTarget),
+      'primary_image_missing' => (_photosStep, _photoTarget),
+      'payment_channel_not_ready' => (_reviewStep, _readinessTarget),
+      _ => (0, _basicTarget),
+    };
+    _jumpToRequirement(step, target);
+    _notice(tourBlockerMessage(code));
+  }
+
   Future<void> _submitForReview() async {
     final cubit = context.read<CreateTourPackageCubit>();
     if (_confirming || _readOnly || cubit.state.mutationBusy) return;
     final draft = _buildDraft();
     if (draft == null) return;
+    final tour = cubit.state.detail;
+    if (!_hasPendingChange &&
+        (tour?.reviewBlockers.contains('payment_channel_not_ready') ?? false)) {
+      _showReviewRequirement('payment_channel_not_ready');
+      return;
+    }
     _confirming = true;
     final confirmed = await showDialog<({String? note})>(
       context: context,
@@ -880,14 +1172,16 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
             _notice(state.failure!.message);
           }
           if (state.status == CreateTourPackageStatus.success) {
+            setState(() => _savedForm = _formSignature);
             if (_isEditing) {
               _notice('Đã lưu thay đổi.');
             } else {
               _notice(
-                'Đã lưu bản nháp tour. Hãy thêm ảnh bìa rồi gửi phê duyệt.',
+                'Đã lưu bản nháp tour. Bạn có thể kiểm tra và gửi phê duyệt.',
               );
               context.pushReplacement(
                 AppRoutes.editTourPackagePath(state.tourId!),
+                extra: true,
               );
             }
           }
@@ -900,9 +1194,17 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           if ((state.reviewStatus == TourReviewStatus.failure ||
                   state.reviewStatus == TourReviewStatus.uncertain) &&
               state.reviewFailure != null) {
-            _notice(state.reviewFailure!.message);
+            final blockers = state.detail?.reviewBlockers ?? const <String>[];
+            if (state.reviewStatus == TourReviewStatus.failure &&
+                blockers.isNotEmpty) {
+              _showReviewRequirement(blockers.first);
+            } else {
+              _notice(state.reviewFailure!.message);
+            }
           }
           if (state.reviewStatus == TourReviewStatus.submitted) {
+            _savedForm = _formSignature;
+            _allowExit = true;
             _notice('Đã gửi phê duyệt.');
             if (state.pendingChangeId == null && context.canPop()) {
               context.pop();
@@ -931,6 +1233,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       BlocListener<CreateTourPackageCubit, CreateTourPackageState>(
         listenWhen: (previous, current) => !previous.deleted && current.deleted,
         listener: (context, state) {
+          _allowExit = true;
           _notice('Đã xóa bản nháp.');
           if (context.canPop()) context.pop();
         },
@@ -940,125 +1243,140 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       builder: (context, state) {
         final c = context.tmColors;
         final activeDetail = state.detail ?? widget.initial;
-        return Scaffold(
-          backgroundColor: c.canvas,
-          appBar: AppCoastalAppBar(
-            title: _hasPendingChange
-                ? 'Bản nháp chỉnh sửa'
-                : _isEditing
-                ? 'Chỉnh sửa gói tour'
-                : 'Tạo gói tour',
-          ),
-          body: SafeArea(
-            child: Column(
-              children: [
-                if (widget.cloneFrom != null && !_isEditing)
-                  TourPackageBanner(
-                    icon: Icons.copy_all_outlined,
-                    message:
-                        'Đang tạo bản nháp v${widget.cloneFrom!.versionNo + 1} từ v${widget.cloneFrom!.versionNo}. Khi phiên bản này được duyệt sẽ thay thế phiên bản trước.',
-                  ),
-                if (activeDetail != null &&
-                    activeDetail.status == TourPackageStatus.rejected &&
-                    activeDetail.rejectionReason != null)
-                  TourPackageBanner(
-                    icon: Icons.report_gmailerrorred_outlined,
-                    message:
-                        'Bị từ chối: ${activeDetail.rejectionReason}. Vui lòng chỉnh sửa và gửi duyệt lại.',
-                  ),
-                if (_hasPendingChange &&
-                    activeDetail?.status == TourPackageStatus.pending)
-                  const TourPackageBanner(
-                    icon: Icons.lock_outline,
-                    message:
-                        'Bản nháp đang chờ duyệt. Gói tour hiện tại vẫn được giữ nguyên.',
-                  ),
-                if (!_hasPendingChange && _readOnly && activeDetail != null)
-                  TourPackageBanner(
-                    icon: Icons.lock_outline,
-                    message:
-                        'Gói tour này (v${activeDetail.versionNo}) đang ở trạng thái ${effectiveTourStatusLabel(activeDetail.status, activeDetail.publishedAtUtc).toLowerCase()} và không thể chỉnh sửa. Nhân viên sẽ xét duyệt các gói đã gửi trước khi phê duyệt và đăng bán.',
-                  ),
-                if (activeDetail != null &&
-                    (activeDetail.isLivePublished ||
-                        activeDetail.canCreateNewVersion ||
-                        activeDetail.status == TourPackageStatus.draft ||
-                        (_hasPendingChange && activeDetail.status.isEditable)))
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.md,
-                      AppSpacing.xs,
-                      AppSpacing.md,
-                      0,
+        final cubit = context.read<CreateTourPackageCubit>();
+        return PopScope(
+          canPop:
+              _allowExit ||
+              (!state.mutationBusy &&
+                  (_readOnly ||
+                      (_savedForm == _formSignature &&
+                          cubit.queuedPhotos.isEmpty))),
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && !state.mutationBusy) _confirmExit();
+          },
+          child: Scaffold(
+            backgroundColor: c.canvas,
+            appBar: AppCoastalAppBar(
+              title: _hasPendingChange
+                  ? 'Bản nháp chỉnh sửa'
+                  : _isEditing
+                  ? 'Chỉnh sửa gói tour'
+                  : 'Tạo gói tour',
+            ),
+            body: SafeArea(
+              child: Column(
+                children: [
+                  if (widget.cloneFrom != null && !_isEditing)
+                    TourPackageBanner(
+                      icon: Icons.copy_all_outlined,
+                      message:
+                          'Đang tạo bản nháp v${widget.cloneFrom!.versionNo + 1} từ v${widget.cloneFrom!.versionNo}. Khi phiên bản này được duyệt sẽ thay thế phiên bản trước.',
                     ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Wrap(
-                        spacing: AppSpacing.xs,
-                        runSpacing: AppSpacing.xs,
-                        children: [
-                          if (activeDetail.isLivePublished)
-                            OutlinedButton.icon(
-                              onPressed: state.mutationBusy
-                                  ? null
-                                  : () => _reopenDeparture(activeDetail),
-                              icon: const Icon(Icons.event_available_outlined),
-                              label: Text(
-                                state.departureBusy
-                                    ? 'Đang mở bán...'
-                                    : 'Mở lịch khởi hành mới',
+                  if (activeDetail != null &&
+                      activeDetail.status == TourPackageStatus.rejected &&
+                      activeDetail.rejectionReason != null)
+                    TourPackageBanner(
+                      icon: Icons.report_gmailerrorred_outlined,
+                      message:
+                          'Bị từ chối: ${activeDetail.rejectionReason}. Vui lòng chỉnh sửa và gửi duyệt lại.',
+                    ),
+                  if (_hasPendingChange &&
+                      activeDetail?.status == TourPackageStatus.pending)
+                    const TourPackageBanner(
+                      icon: Icons.lock_outline,
+                      message:
+                          'Bản nháp đang chờ duyệt. Gói tour hiện tại vẫn được giữ nguyên.',
+                    ),
+                  if (!_hasPendingChange && _readOnly && activeDetail != null)
+                    TourPackageBanner(
+                      icon: Icons.lock_outline,
+                      message:
+                          'Gói tour này (v${activeDetail.versionNo}) đang ở trạng thái ${effectiveTourStatusLabel(activeDetail.status, activeDetail.publishedAtUtc).toLowerCase()} và không thể chỉnh sửa. Nhân viên sẽ xét duyệt các gói đã gửi trước khi phê duyệt và đăng bán.',
+                    ),
+                  if (activeDetail != null &&
+                      (activeDetail.isLivePublished ||
+                          activeDetail.canCreateNewVersion ||
+                          activeDetail.status == TourPackageStatus.draft ||
+                          (_hasPendingChange &&
+                              activeDetail.status.isEditable)))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.xs,
+                        AppSpacing.md,
+                        0,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: AppSpacing.xs,
+                          children: [
+                            if (activeDetail.isLivePublished)
+                              OutlinedButton.icon(
+                                onPressed: state.mutationBusy
+                                    ? null
+                                    : () => _reopenDeparture(activeDetail),
+                                icon: const Icon(
+                                  Icons.event_available_outlined,
+                                ),
+                                label: Text(
+                                  state.departureBusy
+                                      ? 'Đang mở bán...'
+                                      : 'Mở lịch khởi hành mới',
+                                ),
                               ),
-                            ),
-                          if (!_hasPendingChange &&
-                              activeDetail.status.supportsPendingChange)
-                            OutlinedButton.icon(
-                              onPressed: state.mutationBusy
-                                  ? null
-                                  : context
-                                        .read<CreateTourPackageCubit>()
-                                        .openPendingChange,
-                              icon: const Icon(Icons.edit_outlined),
-                              label: const Text('Mở bản nháp chỉnh sửa'),
-                            ),
-                          if (!_hasPendingChange &&
-                              activeDetail.canCreateNewVersion)
-                            OutlinedButton.icon(
-                              onPressed: state.mutationBusy
-                                  ? null
-                                  : () => context.push(
-                                      AppRoutes.createTourPackage,
-                                      extra: activeDetail,
-                                    ),
-                              icon: const Icon(Icons.copy_all_outlined),
-                              label: Text(
-                                'Tạo bản nháp v${activeDetail.versionNo + 1}',
+                            if (!_hasPendingChange &&
+                                activeDetail.status.supportsPendingChange)
+                              OutlinedButton.icon(
+                                onPressed: state.mutationBusy
+                                    ? null
+                                    : context
+                                          .read<CreateTourPackageCubit>()
+                                          .openPendingChange,
+                                icon: const Icon(Icons.edit_outlined),
+                                label: const Text('Mở bản nháp chỉnh sửa'),
                               ),
-                            ),
-                          if ((_hasPendingChange && !_readOnly) ||
-                              (!_hasPendingChange &&
-                                  activeDetail.status ==
-                                      TourPackageStatus.draft))
-                            TextButton.icon(
-                              onPressed: state.mutationBusy
-                                  ? null
-                                  : () => _confirmDeleteDraft(activeDetail),
-                              icon: const Icon(Icons.delete_outline),
-                              label: const Text('Xóa bản nháp'),
-                            ),
-                        ],
+                            if (!_hasPendingChange &&
+                                activeDetail.canCreateNewVersion)
+                              OutlinedButton.icon(
+                                onPressed: state.mutationBusy
+                                    ? null
+                                    : () => context.push(
+                                        AppRoutes.createTourPackage,
+                                        extra: activeDetail,
+                                      ),
+                                icon: const Icon(Icons.copy_all_outlined),
+                                label: Text(
+                                  'Tạo bản nháp v${activeDetail.versionNo + 1}',
+                                ),
+                              ),
+                            if ((_hasPendingChange && !_readOnly) ||
+                                (!_hasPendingChange &&
+                                    activeDetail.status ==
+                                        TourPackageStatus.draft))
+                              TextButton.icon(
+                                onPressed: state.mutationBusy
+                                    ? null
+                                    : () => _confirmDeleteDraft(activeDetail),
+                                icon: const Icon(Icons.delete_outline),
+                                label: const Text('Xóa bản nháp'),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                if (state.reviewStatus == TourReviewStatus.uncertain)
-                  TextButton.icon(
-                    onPressed: () => context
-                        .read<CreateTourPackageCubit>()
-                        .loadDetail(state.detail!.id),
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Tải lại trạng thái gửi duyệt'),
-                  ),
-                Expanded(child: _stepper(context, state)),
-              ],
+                  if (state.reviewStatus == TourReviewStatus.uncertain)
+                    TextButton.icon(
+                      onPressed: () => context
+                          .read<CreateTourPackageCubit>()
+                          .loadDetail(state.detail!.id),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Tải lại trạng thái gửi duyệt'),
+                    ),
+                  Expanded(child: _stepper(context, state)),
+                ],
+              ),
             ),
           ),
         );
@@ -1081,7 +1399,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
         }
       },
       onStepCancel: _step == 0
-          ? () => context.pop()
+          ? () => Navigator.of(context).maybePop()
           : () => setState(() => _step--),
       controlsBuilder: (_, details) => details.stepIndex != _step
           ? const SizedBox.shrink()
@@ -1099,7 +1417,18 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                   else if (!_readOnly) ...[
                     FilledButton(
                       onPressed: busy ? null : _save,
-                      child: Text(saving ? 'Đang lưu...' : 'Lưu bản nháp'),
+                      child: Text(
+                        saving
+                            ? 'Đang lưu...'
+                            : !_isEditing &&
+                                  state.tourId != null &&
+                                  context
+                                      .read<CreateTourPackageCubit>()
+                                      .queuedPhotos
+                                      .isNotEmpty
+                            ? 'Thử tải ảnh lại'
+                            : 'Lưu bản nháp',
+                      ),
                     ),
                     if (_isEditing)
                       OutlinedButton(
@@ -1119,21 +1448,24 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
       steps: [
         Step(
           title: const Text('Thông tin cơ bản'),
-          content: _basicStep(state),
+          content: KeyedSubtree(key: _basicTarget, child: _basicStep(state)),
           isActive: _step >= 0,
         ),
         Step(
           title: Text('Lịch trình (${_stops.length})'),
-          content: _itineraryStep(),
+          content: KeyedSubtree(key: _itineraryTarget, child: _itineraryStep()),
           isActive: _step >= 1,
         ),
         Step(
           title: Text('Lịch khởi hành (${_departures.length})'),
-          content: _scheduleStep(state.detail ?? widget.initial),
+          content: KeyedSubtree(
+            key: _departureTarget,
+            child: _scheduleStep(state.detail ?? widget.initial),
+          ),
           isActive: _step >= 2,
         ),
         Step(
-          title: const Text('Hình ảnh'),
+          title: Text('Hình ảnh', key: _photoTarget),
           content: _hasPendingChange
               ? const Text('Bản nháp sử dụng ảnh của gói tour hiện tại.')
               : _isEditing
@@ -1149,9 +1481,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                   onDelete: (id) =>
                       context.read<CreateTourPackageCubit>().deleteImage(id),
                 )
-              : const Text(
-                  'Hãy lưu bản nháp trước. Bạn có thể thêm ảnh bìa ở màn hình tiếp theo.',
-                ),
+              : _draftPhotosStep(busy),
           isActive: _step >= _photosStep,
         ),
         Step(
@@ -1163,10 +1493,107 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     );
   }
 
+  Widget _draftPhotosStep(bool busy) {
+    final cubit = context.read<CreateTourPackageCubit>();
+    final photos = cubit.queuedPhotos;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          cubit.draftCoverUploaded
+              ? 'Ảnh bìa đã tải lên. Lưu bản nháp để tải các ảnh còn lại.'
+              : 'Ảnh đầu tiên là ảnh bìa. Ảnh sẽ được tải lên khi lưu bản nháp.',
+        ),
+        for (final (index, photo) in photos.indexed)
+          Padding(
+            key: ValueKey(photo.key),
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Image.memory(
+                    Uint8List.fromList(photo.image.bytes),
+                    height: 120,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        const Text('Không xem trước được ảnh.'),
+                  ),
+                  Text(
+                    index == 0 && !cubit.draftCoverUploaded
+                        ? 'Ảnh bìa'
+                        : 'Ảnh ${index + 1}',
+                  ),
+                  TextFormField(
+                    initialValue: photo.caption,
+                    enabled: !busy && !photo.attempted,
+                    maxLength: 500,
+                    onChanged: (value) => photo.caption = value,
+                    decoration: const InputDecoration(
+                      labelText: 'Chú thích ảnh',
+                    ),
+                  ),
+                  Wrap(
+                    children: [
+                      if (index > 0 && !cubit.draftCoverUploaded)
+                        TextButton(
+                          onPressed:
+                              busy || photo.attempted || photos.first.attempted
+                              ? null
+                              : () => setState(
+                                  () => cubit.reorderDraftPhoto(index, 0),
+                                ),
+                          child: const Text('Đặt làm ảnh bìa'),
+                        ),
+                      for (final (offset, icon, label) in [
+                        (-1, Icons.arrow_upward, 'Di chuyển ảnh lên'),
+                        (1, Icons.arrow_downward, 'Di chuyển ảnh xuống'),
+                      ])
+                        if (index + offset >= 0 &&
+                            index + offset < photos.length)
+                          IconButton(
+                            tooltip: label,
+                            icon: Icon(icon),
+                            onPressed:
+                                busy ||
+                                    photo.attempted ||
+                                    photos[index + offset].attempted
+                                ? null
+                                : () => setState(
+                                    () => cubit.reorderDraftPhoto(
+                                      index,
+                                      index + offset,
+                                    ),
+                                  ),
+                          ),
+                      IconButton(
+                        tooltip: 'Bỏ ảnh',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: busy || photo.attempted
+                            ? null
+                            : () =>
+                                  setState(() => cubit.removeDraftPhoto(index)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        OutlinedButton.icon(
+          onPressed: busy || photos.length >= 10 ? null : cubit.pickDraftPhoto,
+          icon: const Icon(Icons.add_photo_alternate_outlined),
+          label: const Text('Chọn ảnh'),
+        ),
+      ],
+    );
+  }
+
   Widget _basicStep(CreateTourPackageState state) => Form(
     key: _formKey,
     child: Column(
       children: [
+        if (!_isEditing) _paymentNotice(),
         TextFormField(
           controller: _title,
           enabled: !_readOnly,
@@ -1289,7 +1716,12 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
     final c = context.tmColors;
     return BlocBuilder<CreateTourPackageCubit, CreateTourPackageState>(
       builder: (context, cubitState) {
-        final sequenceByDay = <int, int>{};
+        final day = _selectedItineraryDay;
+        final dayStops = _stops
+            .asMap()
+            .entries
+            .where((entry) => entry.value.dayNo == day)
+            .toList();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1326,6 +1758,16 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                       _scheduleWarningsEvaluation();
                     },
             ),
+            if (!_readOnly)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Tự căn giờ các điểm sau'),
+                subtitle: const Text(
+                  'Áp dụng trong cùng ngày khi đã có thời gian di chuyển.',
+                ),
+                value: _autoAlignStops,
+                onChanged: (value) => setState(() => _autoAlignStops = value),
+              ),
             if (cubitState.warningsChecking) ...[
               const SizedBox(height: AppSpacing.sm),
               Row(
@@ -1380,14 +1822,26 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
               ),
             ],
             const SizedBox(height: AppSpacing.sm),
-            for (final entry in _stops.asMap().entries)
+            DropdownButtonFormField<int>(
+              key: ValueKey(('itinerary-day', day)),
+              initialValue: day,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Ngày lịch trình'),
+              items: [
+                for (var number = 1; number <= _itineraryDayCount; number++)
+                  DropdownMenuItem(value: number, child: Text('Ngày $number')),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _itineraryDay = value);
+              },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (dayStops.isEmpty)
+              const Text('Ngày này chưa có điểm tham quan.'),
+            for (final (index, entry) in dayStops.indexed)
               Builder(
                 builder: (_) {
-                  final seqNo = sequenceByDay.update(
-                    entry.value.dayNo,
-                    (v) => v + 1,
-                    ifAbsent: () => 1,
-                  );
+                  final seqNo = index + 1;
                   final stopWarnings = cubitState.effectiveWarnings
                       .where(
                         (w) =>
@@ -1414,77 +1868,83 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                               TripMateRadius.lg,
                             ),
                             clipBehavior: Clip.antiAlias,
-                            child: ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: c.tealSoftContainer,
-                                foregroundColor: c.brandTeal,
-                                child: Text(
-                                  '${entry.key + 1}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              title: Text(
-                                entry.value.name,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: c.textPrimary,
-                                ),
-                              ),
-                              subtitle: Text(
-                                'Ngày ${entry.value.dayNo}$timeText · ${entry.value.stayMinutes} phút$modeText${entry.value.isOpenNow ? ' · Đang mở cửa' : ''}',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: c.textSecondary,
-                                ),
-                              ),
-                              onTap: () => _editStop(entry.key),
-                              trailing: _readOnly
-                                  ? null
-                                  : Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (entry.key > 0)
-                                          IconButton(
-                                            icon: const Icon(
-                                              Icons.arrow_upward,
-                                              size: 18,
-                                            ),
-                                            tooltip: 'Di chuyển lên',
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            onPressed: () =>
-                                                _moveStop(entry.key, -1),
-                                          ),
-                                        if (entry.key < _stops.length - 1)
-                                          IconButton(
-                                            icon: const Icon(
-                                              Icons.arrow_downward,
-                                              size: 18,
-                                            ),
-                                            tooltip: 'Di chuyển xuống',
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            onPressed: () =>
-                                                _moveStop(entry.key, 1),
-                                          ),
-                                        IconButton(
-                                          icon: Icon(
-                                            Icons.delete_outline,
-                                            color: c.error,
-                                          ),
-                                          tooltip: 'Xóa điểm dừng',
-                                          visualDensity: VisualDensity.compact,
-                                          onPressed: () {
-                                            setState(
-                                              () => _stops.removeAt(entry.key),
-                                            );
-                                            _scheduleWarningsEvaluation();
-                                          },
-                                        ),
-                                      ],
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ListTile(
+                                  leading: CircleAvatar(
+                                    backgroundColor: c.tealSoftContainer,
+                                    foregroundColor: c.brandTeal,
+                                    child: Text(
+                                      '$seqNo',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
+                                  ),
+                                  title: Text(
+                                    entry.value.name,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: c.textPrimary,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    'Ngày ${entry.value.dayNo}$timeText · ${entry.value.stayMinutes} phút$modeText${entry.value.isOpenNow ? ' · Đang mở cửa' : ''}',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: c.textSecondary,
+                                    ),
+                                  ),
+                                  onTap: () => _editStop(entry.key),
+                                ),
+                                if (!_readOnly)
+                                  Wrap(
+                                    alignment: WrapAlignment.end,
+                                    children: [
+                                      if (index > 0)
+                                        IconButton(
+                                          icon: const Icon(
+                                            Icons.arrow_upward,
+                                            size: 18,
+                                          ),
+                                          tooltip: 'Di chuyển lên',
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () => _moveStop(
+                                            entry.key,
+                                            dayStops[index - 1].key - entry.key,
+                                          ),
+                                        ),
+                                      if (index < dayStops.length - 1)
+                                        IconButton(
+                                          icon: const Icon(
+                                            Icons.arrow_downward,
+                                            size: 18,
+                                          ),
+                                          tooltip: 'Di chuyển xuống',
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () => _moveStop(
+                                            entry.key,
+                                            dayStops[index + 1].key - entry.key,
+                                          ),
+                                        ),
+                                      IconButton(
+                                        icon: Icon(
+                                          Icons.delete_outline,
+                                          color: c.error,
+                                        ),
+                                        tooltip: 'Xóa điểm dừng',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () {
+                                          setState(
+                                            () => _stops.removeAt(entry.key),
+                                          );
+                                          _scheduleWarningsEvaluation();
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                              ],
                             ),
                           ),
                         ),
@@ -1494,12 +1954,11 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                           warnings: stopWarnings,
                           poiNames: cubitState.poiNames,
                         ),
-                      if (entry.key + 1 < _stops.length &&
-                          _stops[entry.key + 1].dayNo == entry.value.dayNo)
+                      if (index + 1 < dayStops.length)
                         _legTravelConnector(
                           fromStop: entry.value,
-                          toIndex: entry.key + 1,
-                          toStop: _stops[entry.key + 1],
+                          toIndex: dayStops[index + 1].key,
+                          toStop: dayStops[index + 1].value,
                           leg: cubitState.effectiveLegs
                               .where(
                                 (item) =>
@@ -1664,9 +2123,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                     ),
                   ),
                   title: Text(
-                    MaterialLocalizations.of(
-                      context,
-                    ).formatMediumDate(entry.value.start),
+                    _departureDates(context, entry.value),
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
                       color: c.textPrimary,
@@ -1763,10 +2220,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
                     : now.add(const Duration(days: 1));
                 setState(
                   () => _departures.add(
-                    _Departure(
-                      start: start,
-                      end: start.add(const Duration(hours: 8)),
-                    ),
+                    _Departure(start: start, end: _endForNewDeparture(start)),
                   ),
                 );
                 _scheduleWarningsEvaluation();
@@ -1817,7 +2271,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
           days: _previewDays(),
           departures: [
             for (final departure in _departures)
-              '${MaterialLocalizations.of(context).formatMediumDate(departure.start)} · ${departure.capacity} chỗ · Người lớn ${departure.adultPrice ?? _price.text} VND',
+              '${_departureDates(context, departure)} · ${departure.capacity} chỗ · Người lớn ${departure.adultPrice ?? _price.text} VND',
           ],
         ),
         const SizedBox(height: AppSpacing.md),
@@ -1828,6 +2282,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
             !_readOnly &&
             !_hasPendingChange) ...[
           TourReadinessSection(
+            key: _readinessTarget,
             blockers: detail?.reviewBlockers ?? const [],
             warnings: state.effectiveWarnings,
             poiNames: state.poiNames,
@@ -1860,7 +2315,7 @@ final class _CreateTourPackagePageState extends State<CreateTourPackagePage> {
               ? 'Tour đang chờ duyệt sẽ chưa hiển thị công khai và chưa nhận đặt chỗ cho đến khi được nhân viên phê duyệt và đăng bán.'
               : _isEditing
               ? 'Mức độ sẵn sàng và các cảnh báo phản ánh phiên bản đã lưu gần nhất.'
-              : 'Gói tour được lưu dưới dạng Bản nháp. Hãy thêm ảnh bìa rồi gửi phê duyệt.',
+              : 'Ảnh đã chọn sẽ được tải lên khi lưu bản nháp. Sau đó bạn có thể gửi phê duyệt.',
         ),
       ],
     );
