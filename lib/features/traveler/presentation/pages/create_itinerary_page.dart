@@ -25,6 +25,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/cubit/poi_search
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/poi_search_state.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/create_itinerary_draft_store.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_text.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/planning_poi_selection.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/coastal_date_time_sheets.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/trip_map.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
@@ -64,9 +65,11 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
 
   DeviceLocation? _startLocation;
   String? _startLabel;
-  SelectablePoi? _explorationPoi;
+  PlanningPoiSelection _poiSelection = const PlanningPoiSelection();
   SelectablePoi? _endPoi;
-  final List<SelectablePoi> _mandatoryPois = [];
+
+  SelectablePoi? get _explorationPoi => _poiSelection.explorationPoi;
+  List<SelectablePoi> get _mandatoryPois => _poiSelection.mandatoryPois;
   late DateTime _startAt;
   int? _availableMinutes = 480;
   final _hoursController = TextEditingController(text: '8');
@@ -133,9 +136,11 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     if (draft == null) return;
     _startLocation = draft.startLocation;
     _startLabel = draft.startLabel;
-    _explorationPoi = draft.explorationPoi;
     _endPoi = draft.endPoi;
-    _mandatoryPois.addAll(draft.mandatoryPois);
+    _poiSelection = PlanningPoiSelection(
+      explorationPoi: draft.explorationPoi,
+      mandatoryPois: List.of(draft.mandatoryPois),
+    );
     _startAt = _upcomingStart(draft.startAt);
     _availableMinutes = draft.availableMinutes;
     _hoursController.text = draft.hoursText;
@@ -330,21 +335,6 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
                         enabled: !isGenerating,
                         onRadiusChanged: (value) => setState(() {
                           _searchRadiusKm = value;
-                          final exp = _explorationPoi;
-                          if (exp != null) {
-                            _mandatoryPois.removeWhere((poi) {
-                              if (poi.id == exp.id) return false;
-                              final dist = _calculateDistanceKm(
-                                exp.latitude,
-                                exp.longitude,
-                                poi.latitude,
-                                poi.longitude,
-                              );
-                              return dist > value;
-                            });
-                          } else {
-                            _mandatoryPois.clear();
-                          }
                         }),
                       ),
                       const SizedBox(height: 12),
@@ -378,8 +368,14 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
                         primaryPoiId: _explorationPoi?.id,
                         enabled: !isGenerating && _startLocation != null,
                         onAdd: () => _showPoiPicker(_PoiTarget.mandatory),
-                        onRemove: (poi) =>
-                            setState(() => _mandatoryPois.remove(poi)),
+                        onMakePrimary: (poi) => setState(
+                          () => _poiSelection = _poiSelection.setPrimary(poi),
+                        ),
+                        onRemove: (poi) => setState(
+                          () => _poiSelection = _poiSelection.removeMandatory(
+                            poi,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -431,15 +427,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     double lng1,
     double lat2,
     double lng2,
-  ) {
-    const earthRadiusKm = 6371.0;
-    final dLat = (lat2 - lat1) * math.pi / 180.0;
-    final dLng = (lng2 - lng1) * math.pi / 180.0;
-    final midLat = ((lat1 + lat2) / 2.0) * math.pi / 180.0;
-    final x = dLng * math.cos(midLat);
-    final y = dLat;
-    return math.sqrt(x * x + y * y) * earthRadiusKm;
-  }
+  ) => _haversineDistanceKm(lat1, lng1, lat2, lng2);
 
   String? _getTravelFeasibilityWarning() {
     final start = _startLocation;
@@ -597,7 +585,14 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     // The sheet is a separate route outside this page's provider subtree, so
     // the page's cubit is handed to it explicitly.
     final poiSearchCubit = context.read<PoiSearchCubit>();
-    final selected = await showModalBottomSheet<SelectablePoi>(
+    final enableFavorites = target != _PoiTarget.end;
+    final isExploration = target == _PoiTarget.exploration;
+    final hasLockedPrimary =
+        _poiSelection.explorationPoi != null &&
+        _poiSelection.searchOriginIds.contains(
+          _poiSelection.explorationPoi!.id,
+        );
+    final result = await showModalBottomSheet<_PoiPickerResult>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -614,32 +609,52 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
           radiusKm: target == _PoiTarget.mandatory
               ? _searchRadiusKm.round()
               : null,
-          isExploration: target == _PoiTarget.exploration,
+          isExploration: isExploration,
           excludeAccommodation: target != _PoiTarget.end,
           initialQuery: initialQuery,
+          enableFavoritesTab: enableFavorites,
+          primaryPoiId: _poiSelection.explorationPoi?.id,
+          hasLockedPrimary: isExploration && hasLockedPrimary,
+          initialFavoriteSelections: isExploration
+              ? _poiSelection.favoriteOriginPois
+              : const [],
+          alreadySelectedIds: isExploration
+              ? _poiSelection.searchOriginIds
+              : {for (final p in _poiSelection.mandatoryPois) p.id},
+          maxSelectableCount: isExploration
+              ? _poiSelection.maxFavoritesForExploration
+              : _poiSelection.remainingSlots,
         ),
       ),
     );
-    if (selected == null || !mounted) return;
+    if (result == null || !mounted) return;
+    if (result.favorites case final pickedFavorites?) {
+      setState(() {
+        _formError = null;
+        _poiSelection = isExploration
+            ? _poiSelection.applyExplorationFavorites(pickedFavorites)
+            : _poiSelection.appendMandatoryFavorites(pickedFavorites);
+      });
+      return;
+    }
+    final selected = result.single;
+    if (selected == null) return;
+    if (target != _PoiTarget.end &&
+        _poiSelection.isFull &&
+        !_poiSelection.mandatoryPois.any((poi) => poi.id == selected.id)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Tối đa 6 điểm')));
+      return;
+    }
     setState(() {
       _formError = null;
       switch (target) {
         case _PoiTarget.exploration:
-          final previousPrimaryId = _explorationPoi?.id;
-          _explorationPoi = selected;
-          _mandatoryPois.removeWhere((poi) => poi.id == previousPrimaryId);
-          if (!_mandatoryPois.any((poi) => poi.id == selected.id)) {
-            if (_mandatoryPois.length >= 6) {
-              _mandatoryPois.removeLast();
-            }
-            _mandatoryPois.insert(0, selected);
-          }
+        case _PoiTarget.mandatory:
+          _poiSelection = _poiSelection.addSingle(selected, fromSearch: true);
         case _PoiTarget.end:
           _endPoi = selected;
-        case _PoiTarget.mandatory:
-          if (_mandatoryPois.length < 6 && !_mandatoryPois.contains(selected)) {
-            _mandatoryPois.add(selected);
-          }
       }
     });
   }
@@ -802,10 +817,15 @@ final class _JourneyCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
                                 'Điểm xuất phát',
                                 style: TextStyle(
                                   fontSize: 13,
@@ -813,47 +833,51 @@ final class _JourneyCard extends StatelessWidget {
                                   color: palette.ink,
                                 ),
                               ),
-                            ),
-                            FilledButton.tonal(
-                              key: const Key('use_current_location_button'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: palette.softAccent,
-                                foregroundColor: palette.primary,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
+                              FilledButton.tonal(
+                                key: const Key('use_current_location_button'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: palette.softAccent,
+                                  foregroundColor: palette.primary,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: const StadiumBorder(),
+                                  textStyle: const TextStyle(
+                                    fontFamily: AppTypography.uiFont,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                shape: const StadiumBorder(),
-                                textStyle: const TextStyle(
-                                  fontFamily: AppTypography.uiFont,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              onPressed: onCurrentLocation,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (isLocating) ...[
-                                    const SizedBox.square(
-                                      dimension: 12,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 1.8,
+                                onPressed: onCurrentLocation,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (isLocating) ...[
+                                      const SizedBox.square(
+                                        dimension: 12,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 1.8,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 5),
+                                    ],
+                                    Flexible(
+                                      child: Text(
+                                        isLocating
+                                            ? 'Đang tìm vị trí…'
+                                            : 'Dùng vị trí hiện tại',
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
-                                    const SizedBox(width: 5),
                                   ],
-                                  Text(
-                                    isLocating
-                                        ? 'Đang tìm vị trí…'
-                                        : 'Dùng vị trí hiện tại',
-                                  ),
-                                ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 8),
                         _PickerBox(
@@ -1830,10 +1854,15 @@ final class _SettingsCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
                   'Thời lượng dự kiến',
                   style: TextStyle(
                     fontSize: 12,
@@ -1841,27 +1870,27 @@ final class _SettingsCard extends StatelessWidget {
                     color: palette.ink,
                   ),
                 ),
-              ),
-              if (availableMinutes != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.softAccent,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    _endBadgeLabel(),
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: palette.primary,
+                if (availableMinutes != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.softAccent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      _endBadgeLabel(),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: palette.primary,
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           Row(
@@ -2002,14 +2031,17 @@ final class _SettingsCard extends StatelessWidget {
                                 : palette.secondary,
                           ),
                           const SizedBox(width: 5),
-                          Text(
-                            label,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: transportMode == mode
-                                  ? palette.primary
-                                  : palette.ink,
+                          Flexible(
+                            child: Text(
+                              label,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: transportMode == mode
+                                    ? palette.primary
+                                    : palette.ink,
+                              ),
                             ),
                           ),
                         ],
@@ -2163,6 +2195,7 @@ final class _MandatoryPois extends StatelessWidget {
     required this.enabled,
     required this.onAdd,
     required this.onRemove,
+    this.onMakePrimary,
     this.primaryPoiId,
   });
 
@@ -2171,10 +2204,12 @@ final class _MandatoryPois extends StatelessWidget {
   final bool enabled;
   final VoidCallback onAdd;
   final ValueChanged<SelectablePoi> onRemove;
+  final ValueChanged<SelectablePoi>? onMakePrimary;
   final int? primaryPoiId;
 
   @override
   Widget build(BuildContext context) {
+    final isAtLimit = pois.length >= PlanningPoiSelection.maxMandatoryPois;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -2195,21 +2230,52 @@ final class _MandatoryPois extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            'Chọn tối đa 6 địa điểm bạn không muốn bỏ lỡ.',
+            isAtLimit
+                ? 'Đã chọn tối đa 6 điểm.'
+                : 'Chọn tối đa 6 địa điểm bạn không muốn bỏ lỡ.',
             style: TextStyle(fontSize: 11.5, color: palette.secondary),
           ),
           if (pois.isNotEmpty) ...[
             const SizedBox(height: 8),
             Wrap(
               spacing: AppSpacing.xs,
-              runSpacing: 4,
+              runSpacing: 6,
               children: pois.map((poi) {
                 final isPrimary = poi.id == primaryPoiId;
-                return InputChip(
-                  label: Text(
-                    isPrimary ? '${poi.name} (Điểm chính)' : poi.name,
-                  ),
-                  onDeleted: enabled ? () => onRemove(poi) : null,
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InputChip(
+                      label: Text(
+                        isPrimary ? '${poi.name} (Điểm chính)' : poi.name,
+                      ),
+                      onDeleted: enabled ? () => onRemove(poi) : null,
+                    ),
+                    if (!isPrimary && onMakePrimary != null && enabled)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, top: 2),
+                        child: InkWell(
+                          key: Key('make-primary-${poi.id}'),
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => onMakePrimary!(poi),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 3,
+                            ),
+                            child: Text(
+                              '☆ Đặt làm điểm chính',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: palette.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 );
               }).toList(),
             ),
@@ -2220,7 +2286,7 @@ final class _MandatoryPois extends StatelessWidget {
               foregroundColor: palette.primary,
               side: BorderSide(color: palette.border),
             ),
-            onPressed: enabled && pois.length < 6 ? onAdd : null,
+            onPressed: enabled && !isAtLimit ? onAdd : null,
             icon: const Icon(Icons.add_location_alt_outlined, size: 18),
             label: const Text('Thêm điểm nhất định ghé'),
           ),
@@ -2380,6 +2446,32 @@ final class _SummaryPill extends StatelessWidget {
   }
 }
 
+double _haversineDistanceKm(
+  double lat1,
+  double lng1,
+  double lat2,
+  double lng2,
+) {
+  const earthRadiusKm = 6371.0;
+  final dLat = (lat2 - lat1) * math.pi / 180.0;
+  final dLng = (lng2 - lng1) * math.pi / 180.0;
+  final midLat = ((lat1 + lat2) / 2.0) * math.pi / 180.0;
+  final x = dLng * math.cos(midLat);
+  final y = dLat;
+  return math.sqrt(x * x + y * y) * earthRadiusKm;
+}
+
+final class _PoiPickerResult {
+  const _PoiPickerResult.single(SelectablePoi poi)
+    : single = poi,
+      favorites = null;
+  const _PoiPickerResult.favorites(List<SelectablePoi> this.favorites)
+    : single = null;
+
+  final SelectablePoi? single;
+  final List<SelectablePoi>? favorites;
+}
+
 final class _PoiPickerSheet extends StatefulWidget {
   const _PoiPickerSheet({
     this.near,
@@ -2387,6 +2479,12 @@ final class _PoiPickerSheet extends StatefulWidget {
     this.isExploration = false,
     this.excludeAccommodation = false,
     this.initialQuery,
+    this.enableFavoritesTab = false,
+    this.primaryPoiId,
+    this.hasLockedPrimary = false,
+    this.initialFavoriteSelections = const [],
+    this.alreadySelectedIds = const {},
+    this.maxSelectableCount = PlanningPoiSelection.maxMandatoryPois,
   });
 
   final DeviceLocation? near;
@@ -2394,6 +2492,12 @@ final class _PoiPickerSheet extends StatefulWidget {
   final bool isExploration;
   final bool excludeAccommodation;
   final String? initialQuery;
+  final bool enableFavoritesTab;
+  final int? primaryPoiId;
+  final bool hasLockedPrimary;
+  final List<SelectablePoi> initialFavoriteSelections;
+  final Set<int> alreadySelectedIds;
+  final int maxSelectableCount;
 
   @override
   State<_PoiPickerSheet> createState() => _PoiPickerSheetState();
@@ -2402,6 +2506,12 @@ final class _PoiPickerSheet extends StatefulWidget {
 class _PoiPickerSheetState extends State<_PoiPickerSheet> {
   final _queryController = TextEditingController();
   final _scrollController = ScrollController();
+  final _favoritesScrollController = ScrollController();
+  late final List<SelectablePoi> _selectedFavorites = List.of(
+    widget.initialFavoriteSelections,
+  );
+  int _tabIndex = 0;
+  bool _favoritesLoaded = false;
 
   static const _popularSuggestions = [
     'Bà Nà Hills',
@@ -2416,6 +2526,7 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
   void initState() {
     super.initState();
     _scrollController.addListener(_loadMoreWhenNearEnd);
+    _favoritesScrollController.addListener(_loadMoreFavoritesWhenNearEnd);
     final seed = widget.initialQuery?.trim();
     if (seed != null && seed.isNotEmpty) {
       _queryController.text = seed;
@@ -2437,6 +2548,9 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
     _scrollController
       ..removeListener(_loadMoreWhenNearEnd)
       ..dispose();
+    _favoritesScrollController
+      ..removeListener(_loadMoreFavoritesWhenNearEnd)
+      ..dispose();
     _queryController.dispose();
     super.dispose();
   }
@@ -2451,7 +2565,7 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
         bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.md,
       ),
       child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.7,
+        height: MediaQuery.sizeOf(context).height * 0.8,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2459,106 +2573,390 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
               'Chọn địa điểm',
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: _queryController,
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                labelText: 'Tìm kiếm địa điểm',
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.search),
-                  onPressed: _search,
-                ),
-              ),
-              onSubmitted: (_) => _search(),
-            ),
-            if (widget.isExploration) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Wrap(
-                spacing: AppSpacing.xs,
-                runSpacing: AppSpacing.xxs,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    'Gợi ý:',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.outline,
-                    ),
-                  ),
-                  for (final suggestion in _popularSuggestions)
-                    ActionChip(
-                      label: Text(suggestion),
-                      labelStyle: Theme.of(context).textTheme.bodySmall,
-                      padding: EdgeInsets.zero,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      onPressed: () {
-                        _queryController.text = suggestion;
-                        _search();
-                      },
-                    ),
-                ],
-              ),
+            if (widget.enableFavoritesTab) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _PickerTabToggle(tabIndex: _tabIndex, onChanged: _switchTab),
             ],
             const SizedBox(height: AppSpacing.sm),
-            Expanded(
-              child: BlocBuilder<PoiSearchCubit, PoiSearchState>(
-                builder: (context, state) {
-                  final activeScope = PoiSearchScope.fromLocation(
-                    near: widget.near,
-                    radiusKm: widget.radiusKm,
-                    excludeAccommodation: widget.excludeAccommodation,
-                  );
-                  if (state.scope != activeScope &&
-                      state.status != PoiSearchStatus.searching) {
-                    return const Center(
-                      child: Text('Nhập tên để tìm địa điểm.'),
-                    );
-                  }
-                  if (state.status == PoiSearchStatus.searching) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (state.status == PoiSearchStatus.failure) {
-                    return Center(
-                      child: Text(
-                        state.message ?? 'Không thể tải danh sách địa điểm.',
-                      ),
-                    );
-                  }
-                  if (state.results.isEmpty) {
-                    return const Center(
-                      child: Text('Nhập tên để tìm địa điểm.'),
-                    );
-                  }
-                  return ListView.builder(
-                    controller: _scrollController,
-                    itemCount:
-                        state.results.length + (state.isLoadingMore ? 1 : 0),
-                    itemBuilder: (context, index) {
-                      if (index == state.results.length) {
-                        return const Padding(
-                          padding: EdgeInsets.all(AppSpacing.md),
-                          child: Center(child: CircularProgressIndicator()),
-                        );
-                      }
-                      final poi = state.results[index];
-                      return ListTile(
-                        title: Text(poi.name),
-                        subtitle: Text(
-                          poi.address ?? poi.categoryName ?? 'Điểm tham quan',
-                        ),
-                        onTap: () => Navigator.of(context).pop(poi),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
+            if (_tabIndex == 0)
+              ..._buildSearchTab(context)
+            else
+              _buildFavoritesTab(context),
           ],
         ),
       ),
     ),
+  );
+
+  List<Widget> _buildSearchTab(BuildContext context) => [
+    TextField(
+      controller: _queryController,
+      autofocus: true,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        labelText: 'Tìm kiếm địa điểm',
+        suffixIcon: IconButton(
+          icon: const Icon(Icons.search),
+          onPressed: _search,
+        ),
+      ),
+      onSubmitted: (_) => _search(),
+    ),
+    if (widget.isExploration) ...[
+      const SizedBox(height: AppSpacing.xs),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            Text(
+              'Gợi ý:',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.outline,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            for (final suggestion in _popularSuggestions)
+              Padding(
+                padding: const EdgeInsets.only(right: AppSpacing.xs),
+                child: ActionChip(
+                  label: Text(suggestion),
+                  labelStyle: Theme.of(context).textTheme.bodySmall,
+                  padding: EdgeInsets.zero,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onPressed: () {
+                    _queryController.text = suggestion;
+                    _search();
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    ],
+    const SizedBox(height: AppSpacing.sm),
+    Expanded(
+      child: BlocBuilder<PoiSearchCubit, PoiSearchState>(
+        builder: (context, state) {
+          final activeScope = PoiSearchScope.fromLocation(
+            near: widget.near,
+            radiusKm: widget.radiusKm,
+            excludeAccommodation: widget.excludeAccommodation,
+          );
+          if (state.scope != activeScope &&
+              state.status != PoiSearchStatus.searching) {
+            return const Center(child: Text('Nhập tên để tìm địa điểm.'));
+          }
+          if (state.status == PoiSearchStatus.searching) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (state.status == PoiSearchStatus.failure) {
+            return Center(
+              child: Text(state.message ?? 'Không thể tải danh sách địa điểm.'),
+            );
+          }
+          if (state.results.isEmpty) {
+            return const Center(child: Text('Nhập tên để tìm địa điểm.'));
+          }
+          return ListView.builder(
+            controller: _scrollController,
+            itemCount: state.results.length + (state.isLoadingMore ? 1 : 0),
+            itemBuilder: (context, index) {
+              if (index == state.results.length) {
+                return const Padding(
+                  padding: EdgeInsets.all(AppSpacing.md),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final poi = state.results[index];
+              return ListTile(
+                title: Text(poi.name),
+                subtitle: Text(
+                  poi.address ?? poi.categoryName ?? 'Điểm tham quan',
+                ),
+                onTap: () =>
+                    Navigator.of(context).pop(_PoiPickerResult.single(poi)),
+              );
+            },
+          );
+        },
+      ),
+    ),
+  ];
+
+  Widget _buildFavoritesTab(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final atSelectionLimit =
+        _selectedFavorites.length >= widget.maxSelectableCount;
+    final candidatePrimaryId = _resolveCandidatePrimaryId();
+
+    return Expanded(
+      child: BlocBuilder<PoiSearchCubit, PoiSearchState>(
+        builder: (context, state) {
+          if (state.favoritesStatus == PoiSearchStatus.searching ||
+              state.favoritesStatus == PoiSearchStatus.initial) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (state.favoritesStatus == PoiSearchStatus.failure) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    state.favoritesMessage ??
+                        'Không thể tải địa điểm yêu thích.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  OutlinedButton(
+                    onPressed: _reloadFavorites,
+                    child: const Text('Thử lại'),
+                  ),
+                ],
+              ),
+            );
+          }
+          if (state.favorites.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(AppSpacing.md),
+                child: Text(
+                  'Chưa có địa điểm yêu thích. Bấm ♥ ở trang địa điểm để lưu lại đây.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+
+          final canConfirm =
+              _selectedFavorites.isNotEmpty ||
+              widget.initialFavoriteSelections.isNotEmpty;
+          final confirmLabel = widget.isExploration
+              ? 'Chọn (${_selectedFavorites.length})'
+              : 'Thêm (${_selectedFavorites.length})';
+          final hiddenCount = state.hiddenFavoriteCount;
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: colorScheme.outlineVariant),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            atSelectionLimit
+                                ? 'Đã tích ${_selectedFavorites.length}/${widget.maxSelectableCount} điểm • Tối đa 6 điểm'
+                                : 'Đã tích ${_selectedFavorites.length}/${widget.maxSelectableCount} điểm',
+                            maxLines: 1,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color:
+                                      _selectedFavorites.isNotEmpty ||
+                                          atSelectionLimit
+                                      ? colorScheme.primary
+                                      : colorScheme.outline,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_selectedFavorites.isNotEmpty) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      Semantics(
+                        button: true,
+                        child: InkWell(
+                          key: const Key('picker-favorites-clear'),
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () {
+                            setState(() {
+                              _selectedFavorites.clear();
+                            });
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xs,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              'Bỏ chọn hết',
+                              maxLines: 1,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: colorScheme.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  controller: _favoritesScrollController,
+                  itemCount:
+                      state.favorites.length +
+                      (state.favoritesLoadingMore ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (index == state.favorites.length) {
+                      return const Padding(
+                        padding: EdgeInsets.all(AppSpacing.md),
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+                    final poi = state.favorites[index];
+                    final isLocked = widget.alreadySelectedIds.contains(poi.id);
+                    final isChecked = _selectedFavorites.any(
+                      (item) => item.id == poi.id,
+                    );
+                    final isDisabled =
+                        isLocked || (!isChecked && atSelectionLimit);
+                    final isPrimary = poi.id == candidatePrimaryId;
+                    final kmLabel = widget.near != null
+                        ? '${_haversineDistanceKm(widget.near!.latitude, widget.near!.longitude, poi.latitude, poi.longitude).toStringAsFixed(1)} km'
+                        : null;
+                    final subtitleParts = [
+                      poi.categoryName ?? 'Điểm tham quan',
+                      ?kmLabel,
+                    ];
+
+                    return Opacity(
+                      opacity: isDisabled && !isLocked ? 0.45 : 1.0,
+                      child: InkWell(
+                        key: Key('fav-item-${poi.id}'),
+                        onTap: isDisabled ? null : () => _toggleFavorite(poi),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.xs,
+                          ),
+                          child: Row(
+                            children: [
+                              Checkbox(
+                                value: isChecked || isLocked,
+                                onChanged: isDisabled
+                                    ? null
+                                    : (_) => _toggleFavorite(poi),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      poi.name,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodyMedium,
+                                    ),
+                                    Text(
+                                      subtitleParts.join(' • '),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: colorScheme.outline,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (isLocked)
+                                _PickerBadge(
+                                  label: 'Đã chọn',
+                                  background:
+                                      colorScheme.surfaceContainerHighest,
+                                  foreground: colorScheme.outline,
+                                )
+                              else if (isPrimary)
+                                _PickerBadge(
+                                  label: '★ Điểm chính',
+                                  background: colorScheme.primaryContainer,
+                                  foreground: colorScheme.onPrimaryContainer,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              if (hiddenCount > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                  child: Text(
+                    '$hiddenCount điểm yêu thích bị ẩn (khách sạn hoặc chưa đủ thông tin).',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: colorScheme.outline),
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.xs),
+              FilledButton(
+                key: const Key('picker-favorites-confirm'),
+                onPressed: canConfirm
+                    ? () => Navigator.of(context).pop(
+                        _PoiPickerResult.favorites(List.of(_selectedFavorites)),
+                      )
+                    : null,
+                child: Text(confirmLabel),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  int? _resolveCandidatePrimaryId() {
+    if (!widget.isExploration) return widget.primaryPoiId;
+    if (widget.hasLockedPrimary) return null;
+    if (widget.primaryPoiId != null &&
+        _selectedFavorites.any((poi) => poi.id == widget.primaryPoiId)) {
+      return widget.primaryPoiId;
+    }
+    return _selectedFavorites.isNotEmpty ? _selectedFavorites.first.id : null;
+  }
+
+  void _switchTab(int index) {
+    if (_tabIndex == index) return;
+    setState(() => _tabIndex = index);
+    if (index == 1 && !_favoritesLoaded) {
+      _favoritesLoaded = true;
+      _reloadFavorites();
+    }
+  }
+
+  void _toggleFavorite(SelectablePoi poi) {
+    setState(() {
+      final index = _selectedFavorites.indexWhere((item) => item.id == poi.id);
+      if (index >= 0) {
+        _selectedFavorites.removeAt(index);
+      } else if (_selectedFavorites.length < widget.maxSelectableCount) {
+        _selectedFavorites.add(poi);
+      }
+    });
+  }
+
+  void _reloadFavorites() => context.read<PoiSearchCubit>().loadFavorites(
+    near: widget.near,
+    excludeAccommodation: widget.excludeAccommodation,
   );
 
   void _search() => context.read<PoiSearchCubit>().search(
@@ -2575,6 +2973,121 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
     }
     context.read<PoiSearchCubit>().loadMore();
   }
+
+  void _loadMoreFavoritesWhenNearEnd() {
+    if (!_favoritesScrollController.hasClients ||
+        _favoritesScrollController.position.extentAfter > 200) {
+      return;
+    }
+    context.read<PoiSearchCubit>().loadMoreFavorites();
+  }
+}
+
+final class _PickerTabToggle extends StatelessWidget {
+  const _PickerTabToggle({required this.tabIndex, required this.onChanged});
+
+  final int tabIndex;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _PickerTabButton(
+              key: const Key('picker-tab-search'),
+              label: 'Tìm kiếm',
+              selected: tabIndex == 0,
+              onTap: () => onChanged(0),
+            ),
+          ),
+          Expanded(
+            child: _PickerTabButton(
+              key: const Key('picker-tab-favorites'),
+              label: 'Yêu thích ♥',
+              selected: tabIndex == 1,
+              onTap: () => onChanged(1),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final class _PickerTabButton extends StatelessWidget {
+  const _PickerTabButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    super.key,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? colorScheme.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            color: selected
+                ? colorScheme.primary
+                : colorScheme.onSurfaceVariant,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final class _PickerBadge extends StatelessWidget {
+  const _PickerBadge({
+    required this.label,
+    required this.background,
+    required this.foreground,
+  });
+
+  final String label;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: background,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Text(
+      label,
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+        color: foreground,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
 }
 
 /// Starting-point search over typed addresses (geocoded) and catalog places.

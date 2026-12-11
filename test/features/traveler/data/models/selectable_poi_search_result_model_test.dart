@@ -26,5 +26,20 @@ void main() {
     expect(result.items, hasLength(1));
     expect(result.items.single.id, 12);
     expect(result.totalCount, 1);
+    expect(result.hiddenFavoriteCount, isNull);
+  });
+
+  test('parses hiddenFavoriteCount when present', () {
+    final result = SelectablePoiSearchResultModel.fromJson({
+      'items': const <Object>[],
+      'page': 1,
+      'pageSize': 20,
+      'totalCount': 0,
+      'hiddenFavoriteCount': 2,
+    });
+
+    expect(result.items, isEmpty);
+    expect(result.totalCount, 0);
+    expect(result.hiddenFavoriteCount, 2);
   });
 }

@@ -52,6 +52,12 @@ final class PoiSearchState extends Equatable {
     this.isLoadingMore = false,
     this.scope,
     this.message,
+    this.favoritesStatus = PoiSearchStatus.initial,
+    this.favorites = const [],
+    this.favoritesTotalCount = 0,
+    this.hiddenFavoriteCount = 0,
+    this.favoritesLoadingMore = false,
+    this.favoritesMessage,
   });
 
   const PoiSearchState.initial({PoiSearchScope? scope})
@@ -76,6 +82,8 @@ final class PoiSearchState extends Equatable {
   const PoiSearchState.failure(String message, {PoiSearchScope? scope})
     : this._(status: PoiSearchStatus.failure, message: message, scope: scope);
 
+  static const _unset = Object();
+
   final PoiSearchStatus status;
   final DeviceLocation? currentLocation;
   final List<SelectablePoi> results;
@@ -83,6 +91,47 @@ final class PoiSearchState extends Equatable {
   final bool isLoadingMore;
   final PoiSearchScope? scope;
   final String? message;
+
+  final PoiSearchStatus favoritesStatus;
+  final List<SelectablePoi> favorites;
+  final int favoritesTotalCount;
+  final int hiddenFavoriteCount;
+  final bool favoritesLoadingMore;
+  final String? favoritesMessage;
+
+  PoiSearchState copyWith({
+    PoiSearchStatus? status,
+    Object? currentLocation = _unset,
+    List<SelectablePoi>? results,
+    int? totalCount,
+    bool? isLoadingMore,
+    Object? scope = _unset,
+    Object? message = _unset,
+    PoiSearchStatus? favoritesStatus,
+    List<SelectablePoi>? favorites,
+    int? favoritesTotalCount,
+    int? hiddenFavoriteCount,
+    bool? favoritesLoadingMore,
+    Object? favoritesMessage = _unset,
+  }) => PoiSearchState._(
+    status: status ?? this.status,
+    currentLocation: identical(currentLocation, _unset)
+        ? this.currentLocation
+        : currentLocation as DeviceLocation?,
+    results: results ?? this.results,
+    totalCount: totalCount ?? this.totalCount,
+    isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+    scope: identical(scope, _unset) ? this.scope : scope as PoiSearchScope?,
+    message: identical(message, _unset) ? this.message : message as String?,
+    favoritesStatus: favoritesStatus ?? this.favoritesStatus,
+    favorites: favorites ?? this.favorites,
+    favoritesTotalCount: favoritesTotalCount ?? this.favoritesTotalCount,
+    hiddenFavoriteCount: hiddenFavoriteCount ?? this.hiddenFavoriteCount,
+    favoritesLoadingMore: favoritesLoadingMore ?? this.favoritesLoadingMore,
+    favoritesMessage: identical(favoritesMessage, _unset)
+        ? this.favoritesMessage
+        : favoritesMessage as String?,
+  );
 
   @override
   List<Object?> get props => [
@@ -93,5 +142,11 @@ final class PoiSearchState extends Equatable {
     isLoadingMore,
     scope,
     message,
+    favoritesStatus,
+    favorites,
+    favoritesTotalCount,
+    hiddenFavoriteCount,
+    favoritesLoadingMore,
+    favoritesMessage,
   ];
 }

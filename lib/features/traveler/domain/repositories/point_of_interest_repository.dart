@@ -14,5 +14,8 @@ abstract interface class PointOfInterestRepository {
 
     /// Omits accommodation from exploration and sightseeing choices.
     bool excludeAccommodation = false,
+
+    /// Limits results to the signed-in traveler's favorited places.
+    bool favoritesOnly = false,
   });
 }

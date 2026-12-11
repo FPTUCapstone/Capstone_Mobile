@@ -5,6 +5,7 @@ final class SelectablePoiSearchResultModel {
   const SelectablePoiSearchResultModel({
     required this.items,
     required this.totalCount,
+    this.hiddenFavoriteCount,
   });
 
   factory SelectablePoiSearchResultModel.fromJson(Map<String, dynamic> json) {
@@ -14,6 +15,11 @@ final class SelectablePoiSearchResultModel {
     }
     final totalCount = json['totalCount'];
     if (totalCount is! int || totalCount < 0) {
+      throw const FormatException('Invalid selectable POI search response.');
+    }
+    final hiddenFavoriteCount = json['hiddenFavoriteCount'];
+    if (hiddenFavoriteCount != null &&
+        (hiddenFavoriteCount is! int || hiddenFavoriteCount < 0)) {
       throw const FormatException('Invalid selectable POI search response.');
     }
 
@@ -26,9 +32,11 @@ final class SelectablePoiSearchResultModel {
           )
           .toList(growable: false),
       totalCount: totalCount,
+      hiddenFavoriteCount: hiddenFavoriteCount as int?,
     );
   }
 
   final List<SelectablePoi> items;
   final int totalCount;
+  final int? hiddenFavoriteCount;
 }

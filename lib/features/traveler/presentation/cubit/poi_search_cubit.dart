@@ -13,12 +13,18 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
        _repository = repository,
        super(const PoiSearchState.initial());
 
+  static const _favoritesPageSize = 20;
+
   final DeviceLocationService _locationService;
   final PointOfInterestRepository _repository;
   int _operationGeneration = 0;
+  int _favoritesGeneration = 0;
   _PoiSearchParameters? _activeSearch;
+  _PoiSearchParameters? _activeFavorites;
   bool _isLoadingMore = false;
+  bool _isLoadingMoreFavorites = false;
   int _currentPage = 0;
+  int _favoritesPage = 0;
 
   Future<void> useCurrentLocation() async {
     final generation = ++_operationGeneration;
@@ -57,7 +63,17 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
     _activeSearch = null;
     _isLoadingMore = false;
     _currentPage = 0;
-    emit(PoiSearchState.initial(scope: scope));
+    emit(
+      state.copyWith(
+        status: PoiSearchStatus.initial,
+        currentLocation: null,
+        results: const [],
+        totalCount: 0,
+        isLoadingMore: false,
+        scope: scope,
+        message: null,
+      ),
+    );
   }
 
   void prepareScope({
@@ -102,24 +118,43 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
     _isLoadingMore = false;
     _currentPage = 0;
     if (isClosed) return;
-    emit(PoiSearchState.searching(scope: scope));
+    emit(
+      state.copyWith(
+        status: PoiSearchStatus.searching,
+        currentLocation: null,
+        results: const [],
+        totalCount: 0,
+        isLoadingMore: false,
+        scope: scope,
+        message: null,
+      ),
+    );
     try {
       final results = await _search(parameters, page: 1);
       if (generation != _operationGeneration || isClosed) return;
       _currentPage = 1;
       emit(
-        PoiSearchState.resultsReady(
-          results.items,
+        state.copyWith(
+          status: PoiSearchStatus.ready,
+          currentLocation: null,
+          results: results.items,
           totalCount: results.totalCount,
+          isLoadingMore: false,
           scope: scope,
+          message: null,
         ),
       );
     } catch (_) {
       if (generation != _operationGeneration || isClosed) return;
       emit(
-        PoiSearchState.failure(
-          'Hiện không thể tải danh sách địa điểm. Vui lòng thử lại.',
+        state.copyWith(
+          status: PoiSearchStatus.failure,
+          currentLocation: null,
+          results: const [],
+          totalCount: 0,
+          isLoadingMore: false,
           scope: scope,
+          message: 'Hiện không thể tải danh sách địa điểm. Vui lòng thử lại.',
         ),
       );
     }
@@ -136,14 +171,7 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
 
     final generation = _operationGeneration;
     _isLoadingMore = true;
-    emit(
-      PoiSearchState.resultsReady(
-        current.results,
-        totalCount: current.totalCount,
-        scope: current.scope,
-        isLoadingMore: true,
-      ),
-    );
+    emit(state.copyWith(isLoadingMore: true));
     try {
       final nextPage = _currentPage + 1;
       final next = await _search(parameters, page: nextPage);
@@ -155,26 +183,129 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
       ];
       _currentPage = nextPage;
       emit(
-        PoiSearchState.resultsReady(
-          merged,
+        state.copyWith(
+          status: PoiSearchStatus.ready,
+          results: merged,
           totalCount: next.totalCount,
-          scope: current.scope,
+          isLoadingMore: false,
         ),
       );
     } catch (_) {
       if (generation == _operationGeneration && !isClosed) {
-        emit(
-          PoiSearchState.resultsReady(
-            current.results,
-            totalCount: current.totalCount,
-            scope: current.scope,
-          ),
-        );
+        emit(state.copyWith(isLoadingMore: false));
       }
     } finally {
       if (generation == _operationGeneration) _isLoadingMore = false;
     }
   }
+
+  Future<void> loadFavorites({
+    String? query,
+    DeviceLocation? near,
+    bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
+  }) async {
+    final generation = ++_favoritesGeneration;
+    final parameters = _PoiSearchParameters(
+      query: query?.trim(),
+      near: near,
+      excludeFoodAndDrink: excludeFoodAndDrink,
+      excludeAccommodation: excludeAccommodation,
+    );
+    _activeFavorites = parameters;
+    _isLoadingMoreFavorites = false;
+    _favoritesPage = 0;
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        favoritesStatus: PoiSearchStatus.searching,
+        favorites: const [],
+        favoritesTotalCount: 0,
+        hiddenFavoriteCount: 0,
+        favoritesLoadingMore: false,
+        favoritesMessage: null,
+      ),
+    );
+    try {
+      final result = await _searchFavorites(parameters, page: 1);
+      if (generation != _favoritesGeneration || isClosed) return;
+      _favoritesPage = 1;
+      emit(
+        state.copyWith(
+          favoritesStatus: PoiSearchStatus.ready,
+          favorites: result.items,
+          favoritesTotalCount: result.totalCount,
+          hiddenFavoriteCount: result.hiddenFavoriteCount ?? 0,
+          favoritesLoadingMore: false,
+          favoritesMessage: null,
+        ),
+      );
+    } catch (_) {
+      if (generation != _favoritesGeneration || isClosed) return;
+      emit(
+        state.copyWith(
+          favoritesStatus: PoiSearchStatus.failure,
+          favoritesLoadingMore: false,
+          favoritesMessage:
+              'Không thể tải danh sách điểm yêu thích. Vui lòng thử lại.',
+        ),
+      );
+    }
+  }
+
+  Future<void> loadMoreFavorites() async {
+    final parameters = _activeFavorites;
+    if (parameters == null || _isLoadingMoreFavorites || isClosed) return;
+    final current = state;
+    if (current.favoritesStatus != PoiSearchStatus.ready ||
+        current.favorites.length >= current.favoritesTotalCount) {
+      return;
+    }
+    final generation = _favoritesGeneration;
+    _isLoadingMoreFavorites = true;
+    emit(state.copyWith(favoritesLoadingMore: true));
+    try {
+      final nextPage = _favoritesPage + 1;
+      final next = await _searchFavorites(parameters, page: nextPage);
+      if (generation != _favoritesGeneration || isClosed) return;
+      final existingIds = current.favorites.map((poi) => poi.id).toSet();
+      final merged = [
+        ...current.favorites,
+        ...next.items.where((poi) => existingIds.add(poi.id)),
+      ];
+      _favoritesPage = nextPage;
+      emit(
+        state.copyWith(
+          favoritesStatus: PoiSearchStatus.ready,
+          favorites: merged,
+          favoritesTotalCount: next.totalCount,
+          hiddenFavoriteCount:
+              next.hiddenFavoriteCount ?? current.hiddenFavoriteCount,
+          favoritesLoadingMore: false,
+        ),
+      );
+    } catch (_) {
+      if (generation == _favoritesGeneration && !isClosed) {
+        emit(state.copyWith(favoritesLoadingMore: false));
+      }
+    } finally {
+      if (generation == _favoritesGeneration) _isLoadingMoreFavorites = false;
+    }
+  }
+
+  Future<SelectablePoiSearchResult> _searchFavorites(
+    _PoiSearchParameters parameters, {
+    required int page,
+  }) => _repository.search(
+    query: parameters.query,
+    latitude: parameters.near?.latitude,
+    longitude: parameters.near?.longitude,
+    page: page,
+    pageSize: _favoritesPageSize,
+    excludeFoodAndDrink: parameters.excludeFoodAndDrink,
+    excludeAccommodation: parameters.excludeAccommodation,
+    favoritesOnly: true,
+  );
 
   Future<SelectablePoiSearchResult> _search(
     _PoiSearchParameters parameters, {

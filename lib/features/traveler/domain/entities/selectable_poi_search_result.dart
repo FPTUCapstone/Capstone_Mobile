@@ -5,11 +5,13 @@ final class SelectablePoiSearchResult extends Equatable {
   const SelectablePoiSearchResult({
     required this.items,
     required this.totalCount,
+    this.hiddenFavoriteCount,
   });
 
   final List<SelectablePoi> items;
   final int totalCount;
+  final int? hiddenFavoriteCount;
 
   @override
-  List<Object?> get props => [items, totalCount];
+  List<Object?> get props => [items, totalCount, hiddenFavoriteCount];
 }
