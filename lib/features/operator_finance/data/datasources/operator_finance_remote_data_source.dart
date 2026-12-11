@@ -11,8 +11,20 @@ abstract interface class OperatorFinanceRemoteDataSource {
   Future<Object?> loadSettlementHistory({int page = 1, int pageSize = 10});
 }
 
+abstract interface class OperatorRevenueExportRemoteDataSource {
+  Future<Object?> createExport(
+    RevenueQuery query, {
+    required String format,
+    required String scope,
+  });
+  Future<Object?> loadExportHistory({int page = 1, int pageSize = 20});
+  Future<Object?> getExportDownload(int exportId);
+}
+
 final class DioOperatorFinanceRemoteDataSource
-    implements OperatorFinanceRemoteDataSource {
+    implements
+        OperatorFinanceRemoteDataSource,
+        OperatorRevenueExportRemoteDataSource {
   const DioOperatorFinanceRemoteDataSource(this._client);
   final DioClient _client;
 
@@ -37,6 +49,64 @@ final class DioOperatorFinanceRemoteDataSource
         'page': page,
         'pageSize': pageSize,
       });
+
+  @override
+  Future<Object?> createExport(
+    RevenueQuery query, {
+    required String format,
+    required String scope,
+  }) => _post('/api/v1/operator/revenue/exports', {
+    'startDate': _day(query.startDate),
+    'endDate': _day(query.endDate),
+    'granularity': query.granularity,
+    'tourId': query.tourId,
+    'format': format,
+    'scope': scope,
+  });
+
+  @override
+  Future<Object?> loadExportHistory({int page = 1, int pageSize = 20}) => _get(
+    '/api/v1/operator/revenue/exports',
+    {'page': page, 'pageSize': pageSize},
+  );
+
+  @override
+  Future<Object?> getExportDownload(int exportId) =>
+      _get('/api/v1/operator/revenue/exports/$exportId/download', null);
+
+  Future<Object?> _post(String path, Map<String, Object?> data) async {
+    try {
+      final response = await _client.dio.post<dynamic>(path, data: data);
+      final body = response.data;
+      return body is String ? jsonDecode(body) : body;
+    } on DioException catch (error) {
+      _rethrowDio(error);
+    } on FormatException {
+      throw const ServerFailure();
+    }
+  }
+
+  Never _rethrowDio(DioException error) {
+    final status = error.response?.statusCode;
+    if (status == 401) throw const AuthenticationFailure();
+    if (status == 403) throw const PermissionFailure();
+    if (status == 400 || status == 422) {
+      final data = error.response?.data;
+      final detail = data is Map ? (data['detail'] ?? data['title']) : null;
+      throw ValidationFailure(
+        detail is String && detail.isNotEmpty
+            ? detail
+            : 'Không thể xuất báo cáo với bộ lọc hiện tại.',
+      );
+    }
+    if (error.type == DioExceptionType.connectionError ||
+        error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout) {
+      throw const NetworkFailure();
+    }
+    throw const ServerFailure();
+  }
 
   Future<Object?> _get(String path, Map<String, Object?>? parameters) async {
     try {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
+import 'package:trip_mate_mobile/features/operator_finance/domain/entities/revenue_export.dart';
 import 'package:trip_mate_mobile/features/operator_finance/domain/entities/revenue_query.dart';
 import 'package:trip_mate_mobile/features/operator_finance/domain/repositories/operator_finance_repository.dart';
 import 'package:trip_mate_mobile/features/operator_finance/presentation/cubit/operator_revenue_state.dart';
@@ -100,6 +101,94 @@ final class OperatorRevenueCubit extends Cubit<OperatorRevenueState> {
   Future<void> retry() async {
     if (isClosed) return;
     await _request(_retryQuery ?? state.query, resetScroll: _retryReset);
+  }
+
+  OperatorRevenueExportRepository? get _exportRepository {
+    final Object repo = _repository;
+    return repo is OperatorRevenueExportRepository ? repo : null;
+  }
+
+  bool get supportsExport => _exportRepository != null;
+
+  /// UC-45: Creates a revenue report export for the active filter query.
+  Future<RevenueExportItem?> requestExport({
+    String format = 'xlsx',
+    String scope = 'summary_and_details',
+  }) async {
+    final repo = _exportRepository;
+    if (isClosed || state.exporting || repo == null) {
+      return null;
+    }
+    emit(
+      state.copyWith(
+        exporting: true,
+        clearExportError: true,
+        clearExportMessage: true,
+      ),
+    );
+    try {
+      final created = await repo.createExport(
+        state.query,
+        format: format,
+        scope: scope,
+      );
+      if (isClosed) return null;
+      final updated = [
+        created,
+        ...state.exports.where((item) => item.id != created.id),
+      ];
+      emit(
+        state.copyWith(
+          exporting: false,
+          exports: updated,
+          exportMessage: created.isReady
+              ? 'Đã tạo tệp ${created.fileName ?? 'báo cáo doanh thu'}.'
+              : 'Yêu cầu xuất báo cáo đang được xử lý.',
+        ),
+      );
+      return created;
+    } catch (error) {
+      if (isClosed) return null;
+      final message = error is ValidationFailure
+          ? error.message
+          : _safeMessage(error);
+      emit(state.copyWith(exporting: false, exportError: message));
+      return null;
+    }
+  }
+
+  /// UC-45: Loads the operator's recent revenue export history.
+  Future<void> loadExportHistory({int page = 1, int pageSize = 10}) async {
+    final repo = _exportRepository;
+    if (isClosed || repo == null) return;
+    emit(state.copyWith(exportsLoading: true, clearExportError: true));
+    try {
+      final history = await repo.loadExportHistory(
+        page: page,
+        pageSize: pageSize,
+      );
+      if (isClosed) return;
+      emit(state.copyWith(exportsLoading: false, exports: history.items));
+    } catch (error) {
+      if (isClosed) return;
+      emit(
+        state.copyWith(exportsLoading: false, exportError: _safeMessage(error)),
+      );
+    }
+  }
+
+  /// UC-45: Fetches a fresh signed download link for a ready export.
+  Future<RevenueExportDownload?> getExportDownload(int exportId) async {
+    final repo = _exportRepository;
+    if (isClosed || repo == null) return null;
+    try {
+      return await repo.getExportDownload(exportId);
+    } catch (error) {
+      if (!isClosed) {
+        emit(state.copyWith(exportError: _safeMessage(error)));
+      }
+      return null;
+    }
   }
 
   Future<void> _request(RevenueQuery query, {required bool resetScroll}) async {

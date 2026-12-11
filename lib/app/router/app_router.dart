@@ -9,6 +9,7 @@ import 'package:trip_mate_mobile/app/router/route_guards.dart';
 import 'package:trip_mate_mobile/app/router/travel_group_details_route_args.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
+import 'package:trip_mate_mobile/core/network/dio_client.dart';
 import 'package:trip_mate_mobile/core/platform/device_window.dart';
 import 'package:trip_mate_mobile/features/auth/change_password/presentation/cubit/change_password_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/change_password/presentation/pages/change_password_page.dart';
@@ -33,11 +34,15 @@ import 'package:trip_mate_mobile/features/booking/presentation/cubit/book_tour_c
 import 'package:trip_mate_mobile/features/booking/presentation/pages/book_tour_page.dart';
 import 'package:trip_mate_mobile/features/booking_invoice/presentation/cubit/booking_invoice_cubit.dart';
 import 'package:trip_mate_mobile/features/booking_invoice/presentation/pages/booking_invoice_page.dart';
+import 'package:trip_mate_mobile/features/booking_refund/data/datasources/operator_refund_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/booking_refund/presentation/cubit/booking_refund_progress_cubit.dart';
+import 'package:trip_mate_mobile/features/booking_refund/presentation/cubit/operator_refunds_cubit.dart';
 import 'package:trip_mate_mobile/features/booking_refund/presentation/pages/booking_refund_progress_page.dart';
+import 'package:trip_mate_mobile/features/booking_refund/presentation/pages/operator_refunds_page.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_page.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_requests_page.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_service_detail_page.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_services_hub_page.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/create_coupon_cubit.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/update_coupon_cubit.dart';
@@ -92,9 +97,12 @@ import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_cubit.
 import 'package:trip_mate_mobile/features/poi/presentation/pages/explore_poi_page.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/pages/favorite_pois_page.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/pages/poi_detail_page.dart';
+import 'package:trip_mate_mobile/features/post_trip_complaints/data/datasources/operator_post_trip_complaint_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubit/my_post_trip_complaints_cubit.dart';
+import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubit/operator_post_trip_complaints_cubit.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubit/post_trip_complaint_cubit.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/pages/my_post_trip_complaints_page.dart';
+import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/pages/operator_post_trip_complaints_page.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/pages/post_trip_complaint_page.dart';
 import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
 import 'package:trip_mate_mobile/features/stays/presentation/stay_pages.dart';
@@ -351,6 +359,23 @@ GoRouter createAppRouter(
             child: CommercialBookingPage(
               poiId: poiId,
               serviceId: _positiveId(state.uri.queryParameters['serviceId']),
+              itineraryId: _positiveId(
+                state.uri.queryParameters['itineraryId'],
+              ),
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.commercialServiceDetailPattern,
+        builder: (_, state) {
+          final serviceId = _positiveId(state.pathParameters['serviceId']);
+          if (serviceId == null) return const _RouteNotFound();
+          return BlocProvider(
+            key: ValueKey(state.uri),
+            create: (_) => serviceLocator<CommercialBookingCubit>(),
+            child: CommercialServiceDetailPage(
+              serviceId: serviceId,
               itineraryId: _positiveId(
                 state.uri.queryParameters['itineraryId'],
               ),
@@ -1046,6 +1071,26 @@ GoRouter createAppRouter(
             child: OperatorSettlementHistoryPage(isDemoMode: demo),
           );
         },
+      ),
+      GoRoute(
+        path: AppRoutes.operatorRefunds,
+        builder: (_, _) => BlocProvider<OperatorRefundsCubit>(
+          create: (_) => OperatorRefundsCubit(
+            DioOperatorRefundRemoteDataSource(serviceLocator<DioClient>()),
+          )..load(),
+          child: const OperatorRefundsPage(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.operatorPostTripComplaints,
+        builder: (_, _) => BlocProvider<OperatorPostTripComplaintsCubit>(
+          create: (_) => OperatorPostTripComplaintsCubit(
+            DioOperatorPostTripComplaintRemoteDataSource(
+              serviceLocator<DioClient>(),
+            ),
+          )..load(),
+          child: const OperatorPostTripComplaintsPage(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.operatorTours,

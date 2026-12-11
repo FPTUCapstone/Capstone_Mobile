@@ -37,6 +37,70 @@ class _OperatorRevenueReportViewState extends State<OperatorRevenueReportView> {
     if (query != null && mounted) await widget.cubit.apply(query);
   }
 
+  Future<void> _openExportSheet() async {
+    unawaited(widget.cubit.loadExportHistory());
+    var scope = 'summary_and_details';
+    final selectedScope = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setModalState) => Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Xuất báo cáo doanh thu (.xlsx)',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  scope == 'summary_and_details'
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                ),
+                title: const Text('Tổng hợp & chi tiết theo tour'),
+                onTap: () => setModalState(() => scope = 'summary_and_details'),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  scope == 'summary'
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                ),
+                title: const Text('Chỉ tóm tắt doanh thu'),
+                onTap: () => setModalState(() => scope = 'summary'),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    child: const Text('Hủy'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(sheetContext).pop(scope),
+                    icon: const Icon(Icons.download_outlined),
+                    label: const Text('Xuất tệp Excel'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selectedScope != null && mounted) {
+      await widget.cubit.requestExport(format: 'xlsx', scope: selectedScope);
+    }
+  }
+
   @override
   Widget build(
     BuildContext context,
@@ -86,8 +150,74 @@ class _OperatorRevenueReportViewState extends State<OperatorRevenueReportView> {
                   icon: const Icon(Icons.refresh),
                   label: const Text('Làm mới'),
                 ),
+                if (widget.cubit.supportsExport)
+                  FilledButton.tonalIcon(
+                    onPressed: state.loading || state.exporting
+                        ? null
+                        : _openExportSheet,
+                    icon: const Icon(Icons.file_download_outlined),
+                    label: Text(
+                      state.exporting ? 'Đang xuất…' : 'Xuất báo cáo',
+                    ),
+                  ),
               ],
             ),
+            if (state.exportMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  state.exportMessage!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            if (state.exportError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  state.exportError!,
+                  style: const TextStyle(color: Colors.red),
+                ),
+              ),
+            if (state.exports.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Tệp báo cáo đã xuất gần đây',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 4),
+              for (final item in state.exports.take(3))
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.description_outlined),
+                  title: Text(
+                    item.fileName ??
+                        'Báo cáo ${item.startDate} – ${item.endDate} (.${item.format})',
+                  ),
+                  subtitle: Text('Trạng thái: ${item.status}'),
+                  trailing: item.isReady
+                      ? TextButton(
+                          onPressed: () async {
+                            final download = await widget.cubit
+                                .getExportDownload(item.id);
+                            if (download != null && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Sẵn sàng tải: ${download.fileName}',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          child: const Text('Tải xuống'),
+                        )
+                      : null,
+                ),
+            ],
             if (state.error != null) ...[
               Text(state.error!, style: const TextStyle(color: Colors.red)),
               if (!state.forbidden)

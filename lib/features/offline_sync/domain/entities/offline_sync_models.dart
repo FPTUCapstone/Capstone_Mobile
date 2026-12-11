@@ -7,7 +7,9 @@ enum OfflineSyncRecordType {
   itemReached('ItemReached'),
   itemSkipped('ItemSkipped'),
   departed('Departed'),
-  finished('Finished');
+  finished('Finished'),
+  note('Note'),
+  photo('Photo');
 
   const OfflineSyncRecordType(this.wireName);
 
@@ -76,6 +78,8 @@ final class OfflineSyncRecord extends Equatable {
     this.longitude,
     this.stopName,
     this.itineraryTitle,
+    this.noteText,
+    this.photoRef,
   }) : capturedAtUtc = capturedAtUtc.toUtc() {
     if (clientRecordId.trim().isEmpty || clientRecordId.length > 100) {
       throw ArgumentError.value(
@@ -103,6 +107,18 @@ final class OfflineSyncRecord extends Equatable {
           longitude! < -180 ||
           longitude! > 180) {
         throw ArgumentError('Valid latitude/longitude required for GpsPoint.');
+      }
+    }
+    if (type == OfflineSyncRecordType.note) {
+      final trimmed = noteText?.trim() ?? '';
+      if (trimmed.isEmpty || trimmed.length > 2000) {
+        throw ArgumentError('noteText (1..2000 chars) is required for Note.');
+      }
+    }
+    if (type == OfflineSyncRecordType.photo) {
+      final trimmed = photoRef?.trim() ?? '';
+      if (trimmed.isEmpty || trimmed.length > 1000) {
+        throw ArgumentError('photoRef (1..1000 chars) is required for Photo.');
       }
     }
   }
@@ -206,6 +222,52 @@ final class OfflineSyncRecord extends Equatable {
     itineraryTitle: itineraryTitle,
   );
 
+  factory OfflineSyncRecord.note({
+    required String clientRecordId,
+    required int sessionId,
+    required int itineraryId,
+    required DateTime capturedAtUtc,
+    required String noteText,
+    int localVersion = 1,
+    int? itemId,
+    String? stopName,
+    String? itineraryTitle,
+  }) => OfflineSyncRecord(
+    clientRecordId: clientRecordId,
+    sessionId: sessionId,
+    itineraryId: itineraryId,
+    type: OfflineSyncRecordType.note,
+    capturedAtUtc: capturedAtUtc,
+    localVersion: localVersion,
+    itemId: itemId,
+    stopName: stopName,
+    itineraryTitle: itineraryTitle,
+    noteText: noteText.trim(),
+  );
+
+  factory OfflineSyncRecord.photo({
+    required String clientRecordId,
+    required int sessionId,
+    required int itineraryId,
+    required DateTime capturedAtUtc,
+    required String photoRef,
+    int localVersion = 1,
+    int? itemId,
+    String? stopName,
+    String? itineraryTitle,
+  }) => OfflineSyncRecord(
+    clientRecordId: clientRecordId,
+    sessionId: sessionId,
+    itineraryId: itineraryId,
+    type: OfflineSyncRecordType.photo,
+    capturedAtUtc: capturedAtUtc,
+    localVersion: localVersion,
+    itemId: itemId,
+    stopName: stopName,
+    itineraryTitle: itineraryTitle,
+    photoRef: photoRef.trim(),
+  );
+
   final String clientRecordId;
   final int sessionId;
   final int itineraryId;
@@ -217,6 +279,8 @@ final class OfflineSyncRecord extends Equatable {
   final double? longitude;
   final String? stopName;
   final String? itineraryTitle;
+  final String? noteText;
+  final String? photoRef;
 
   static double _round6(double value) => double.parse(value.toStringAsFixed(6));
 
@@ -233,6 +297,8 @@ final class OfflineSyncRecord extends Equatable {
     longitude,
     stopName,
     itineraryTitle,
+    noteText,
+    photoRef,
   ];
 }
 

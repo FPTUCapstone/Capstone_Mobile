@@ -55,6 +55,29 @@ typedef CommercialServiceCatalogPage = ({
   List<CommercialServiceCatalogItem> items,
   int totalPages,
 });
+typedef CommercialServiceDetail = ({
+  int id,
+  int providerId,
+  String category,
+  String name,
+  String providerName,
+  String? providerContactEmail,
+  String? providerContactPhone,
+  String? description,
+  num priceAmount,
+  String currencyCode,
+  String priceUnit,
+  bool priceIncludesTax,
+  num? refundableDepositAmount,
+  int? capacity,
+  Map<String, Object?> attributes,
+  String? coverImageUrl,
+  int? poiId,
+  String? fulfilmentLocationLabel,
+  String? pickupOrArrivalInstructions,
+  String? cancellationPolicySummary,
+  DateTime? lastUpdatedAtUtc,
+});
 
 abstract interface class CommercialBookingRepository {
   Future<CommercialServiceCatalogPage> explore({
@@ -62,6 +85,7 @@ abstract interface class CommercialBookingRepository {
     String? search,
     int page = 1,
   });
+  Future<CommercialServiceDetail> detail(int serviceId);
   Future<List<CommercialOption>> options(int poiId);
   Future<List<CommercialSlot>> availability(int serviceId);
   Future<CommercialBookingReceipt> submit(
