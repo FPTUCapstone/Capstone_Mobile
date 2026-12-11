@@ -38,7 +38,13 @@ final class CommercialBookingCubit extends Cubit<CommercialBookingState> {
     int? beforeId,
     int? itineraryId,
   }) => _repository.requests(beforeId: beforeId, itineraryId: itineraryId);
-  Future<void> cancel(int id) => _repository.cancel(id);
+  Future<num> cancel(int id) => _repository.cancel(id);
+  Future<ServiceCheckout> createPayment(int id) =>
+      _repository.createPayment(id);
+  Future<ServicePaymentOutcome> syncPayment(int id) =>
+      _repository.syncPayment(id);
+  Future<ServicePaymentOutcome> completeMockPayment(int id) =>
+      _repository.completeMockPayment(id);
 
   void clearError() {
     if (state.error != null) {

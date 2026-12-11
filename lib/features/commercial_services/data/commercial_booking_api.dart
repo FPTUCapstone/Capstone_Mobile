@@ -98,6 +98,8 @@ final class CommercialBookingApi implements CommercialBookingRepository {
         lastUpdatedAtUtc: data['lastUpdatedAtUtc'] is String
             ? DateTime.tryParse(data['lastUpdatedAtUtc'] as String)
             : null,
+        prepaid: data['paymentPolicy'] == 'Full',
+        contactOnly: data['bookingMode'] == 'ContactOnly',
       );
     } catch (error) {
       throw ErrorMapper.toFailure(error);
@@ -133,6 +135,21 @@ final class CommercialBookingApi implements CommercialBookingRepository {
               responseDeadlineUtc: item['responseDeadlineUtc'] is String
                   ? DateTime.parse(item['responseDeadlineUtc'] as String)
                   : null,
+              amountDueOnline: (item['amountDueOnline'] as num?) ?? 0,
+              amountPaid: (item['amountPaid'] as num?) ?? 0,
+              paymentDeadline: item['paymentDeadline'] is String
+                  ? DateTime.parse(item['paymentDeadline'] as String)
+                  : null,
+              refundStatus: (item['refundStatus'] as String?) ?? 'None',
+              refundAmount: (item['refundAmount'] as num?) ?? 0,
+              refundReference: item['refundReference'] as String?,
+              // A backend without `canCancel` only lets a pending request go.
+              canCancel:
+                  (item['canCancel'] as bool?) ??
+                  item['status'] == 'PendingConfirmation',
+              cancelRefundAmount: (item['cancelRefundAmount'] as num?) ?? 0,
+              cancelledBy: item['cancelledBy'] as String?,
+              cancellationReason: item['cancellationReason'] as String?,
             ),
           )
           .toList(growable: false);
@@ -142,12 +159,81 @@ final class CommercialBookingApi implements CommercialBookingRepository {
   }
 
   @override
-  Future<void> cancel(int id) async {
-    try {
-      await client.dio.post<void>('$_requests/$id/cancel');
-    } catch (error) {
-      throw ErrorMapper.toFailure(error);
+  Future<num> cancel(int id) async {
+    final receipt = await _post('$_requests/$id/cancel');
+    return (receipt['refundAmount'] as num?) ?? 0;
+  }
+
+  @override
+  Future<ServiceCheckout> createPayment(int id) async {
+    final link = await _post('$_requests/$id/payments');
+    final url = Uri.tryParse((link['checkoutUrl'] as String?) ?? '');
+    // Only the fake gateway of a local backend ends in /checkout/mock over HTTP.
+    final isMock =
+        url != null && url.isScheme('http') && url.path == '/checkout/mock';
+    if (url == null || url.host.isEmpty || !(isMock || url.isScheme('https'))) {
+      throw const ServerFailure('Liên kết thanh toán không hợp lệ.');
     }
+    return (url: url, isMock: isMock);
+  }
+
+  @override
+  Future<ServicePaymentOutcome> syncPayment(int id) async =>
+      _outcome(await _post('$_requests/$id/payments/sync'));
+
+  @override
+  Future<ServicePaymentOutcome> completeMockPayment(int id) async =>
+      _outcome(await _post('$_requests/$id/payments/mock-complete'));
+
+  static ServicePaymentOutcome _outcome(Map<String, dynamic> state) {
+    // Money that arrived too late is owed back, never a confirmed booking.
+    if (state['refundStatus'] == 'Pending') {
+      return ServicePaymentOutcome.refundPending;
+    }
+    return switch (state['paymentStatus']) {
+      'Paid' || 'DepositPaid' => ServicePaymentOutcome.paid,
+      _ => ServicePaymentOutcome.unpaid,
+    };
+  }
+
+  Future<Map<String, dynamic>> _post(String path) async {
+    try {
+      final response = await client.dio.post<Map<String, dynamic>>(path);
+      return response.data ?? const <String, dynamic>{};
+    } catch (error) {
+      throw _bookingFailure(error);
+    }
+  }
+
+  static Failure _bookingFailure(Object error) {
+    final code = error is DioException
+        ? ErrorMapper.extractErrorCode(error.response?.data)
+        : null;
+    return switch (code) {
+      'ServiceBooking.ChannelNotReady' => const ConflictFailure(
+        'Nhà cung cấp chưa sẵn sàng nhận thanh toán trực tuyến. Vui lòng liên hệ nhà cung cấp hoặc thử lại sau.',
+      ),
+      'ServiceBooking.AmountTooSmall' => const ConstraintFailure(
+        'Số tiền thanh toán trực tuyến tối thiểu là 2.000 VND.',
+      ),
+      'ServiceBooking.DuplicateActiveRequest' => const ConflictFailure(
+        'Bạn đã có một yêu cầu đang xử lý cho dịch vụ và khung giờ này.',
+      ),
+      'ServiceBooking.PaymentWindowClosed' => const ConflictFailure(
+        'Đã quá hạn thanh toán cho yêu cầu này. Bạn có thể gửi yêu cầu mới.',
+      ),
+      'ServiceBooking.PaymentLinkInProgress' => const ConflictFailure(
+        'Liên kết thanh toán đang được tạo. Vui lòng thử lại sau ít phút.',
+      ),
+      'ServiceBooking.PaymentGatewayUnavailable' => const ServerFailure(
+        'Cổng thanh toán payOS chưa phản hồi. Vui lòng thử lại sau ít phút.',
+      ),
+      'ServiceProviderRequest.InvalidState' ||
+      'ServiceProviderRequest.VersionConflict' => const ConflictFailure(
+        'Trạng thái yêu cầu vừa thay đổi. Vui lòng kiểm tra lại.',
+      ),
+      _ => ErrorMapper.toFailure(error),
+    };
   }
 
   @override
@@ -172,6 +258,8 @@ final class CommercialBookingApi implements CommercialBookingRepository {
                   item['pickupOrArrivalInstructions'] as String?,
               cancellationPolicySummary:
                   item['cancellationPolicySummary'] as String?,
+              prepaid: item['paymentPolicy'] == 'Full',
+              contactOnly: item['bookingMode'] == 'ContactOnly',
             ),
           )
           .toList();
@@ -273,7 +361,7 @@ final class CommercialBookingApi implements CommercialBookingRepository {
           );
         }
       }
-      throw ErrorMapper.toFailure(error);
+      throw _bookingFailure(error);
     }
   }
 

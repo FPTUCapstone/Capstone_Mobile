@@ -160,7 +160,10 @@ final class StayRequestsPage extends StatelessWidget {
       return BlocProvider(
         key: ValueKey(id),
         create: (_) => StayLoadCubit(() => repository.inquiry(id))..load(),
-        child: _StayInquiryView(itineraryId: itineraryId),
+        child: _StayInquiryView(
+          repository: repository,
+          itineraryId: itineraryId,
+        ),
       );
     }
     return BlocProvider(
@@ -234,8 +237,9 @@ final class _StayRequestsView extends StatelessWidget {
 }
 
 final class _StayInquiryView extends StatelessWidget {
-  const _StayInquiryView({this.itineraryId});
+  const _StayInquiryView({required this.repository, this.itineraryId});
 
+  final StayRepository repository;
   final int? itineraryId;
 
   @override
@@ -258,7 +262,14 @@ final class _StayInquiryView extends StatelessWidget {
                 if (state.data case final inquiry?) ...[
                   StayInquiryCard(inquiry: inquiry, showDetails: true),
                   const SizedBox(height: AppSpacing.sm),
-                  const StayDirectContactNotice(),
+                  if (inquiry.offer case final offer?)
+                    StayOfferCard(
+                      offer: offer,
+                      onAccept: () => repository.acceptOffer(offer.id),
+                      onChanged: cubit.load,
+                    )
+                  else
+                    const StayDirectContactNotice(),
                   const SizedBox(height: AppSpacing.sm),
                   OutlinedButton(
                     onPressed: () => context.push(
