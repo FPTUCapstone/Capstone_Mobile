@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/features/auth/domain/entities/user_role.dart';
@@ -36,19 +38,8 @@ abstract final class RouteGuards {
       return null;
     }
 
-    // Operator destinations are decided by the backend-issued application
-    // status only: approved reaches the workspace; every other value is
-    // confined to the application view. Nothing is
-    // inferred locally, so unresolved fails closed and never exposes approved
-    // Operator content.
-    final operatorHome = session.awaitsContractSignature
-        ? AppRoutes.operatorContract
-        : session.hasOperatorWorkspaceAccess
-        ? AppRoutes.operator
-        : AppRoutes.operatorApplication;
-    final home = session.role == UserRole.traveler
-        ? AppRoutes.traveler
-        : operatorHome;
+    final operatorHome = _operatorHome(session);
+    final home = homeFor(session);
 
     // A Guest may reach verification through registration while carrying the
     // same return target as Sign In (TM-241), so both honour it.
@@ -111,6 +102,48 @@ abstract final class RouteGuards {
 
   static bool _isBookingRefundRoute(String path) =>
       RegExp(r'^/bookings/[1-9]\d*/refund$').hasMatch(path);
+
+  // Operator destinations are decided by the backend-issued application
+  // status only: approved reaches the workspace; every other value is
+  // confined to the application view. Nothing is
+  // inferred locally, so unresolved fails closed and never exposes approved
+  // Operator content.
+  static String _operatorHome(AuthSessionState session) =>
+      session.awaitsContractSignature
+      ? AppRoutes.operatorContract
+      : session.hasOperatorWorkspaceAccess
+      ? AppRoutes.operator
+      : AppRoutes.operatorApplication;
+
+  /// The landing page of an authenticated [session].
+  static String homeFor(AuthSessionState session) =>
+      session.role == UserRole.traveler
+      ? AppRoutes.traveler
+      : _operatorHome(session);
+
+  /// Opens where an authenticated [session] continues after signing in.
+  ///
+  /// A safe [rawTarget] opens above its parent page (Tour Detail for a
+  /// booking, otherwise the role home), so Back never closes the app.
+  static void openAfterSignIn(
+    GoRouter router,
+    AuthSessionState session,
+    String? rawTarget,
+  ) {
+    final home = homeFor(session);
+    final target = returnTargetAfterSignIn(session, rawTarget);
+    final path = target == null ? home : Uri.parse(target).path;
+    if (target == null || path == home) {
+      router.go(target ?? home);
+      return;
+    }
+    router.go(
+      _isBookTourRoute(path)
+          ? path.substring(0, path.length - '/book'.length)
+          : home,
+    );
+    unawaited(router.push(target));
+  }
 
   /// The in-app location a freshly signed-in [session] may return to, or null
   /// when [rawTarget] is missing, external or outside the role's scope.

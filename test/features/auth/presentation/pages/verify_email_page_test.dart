@@ -431,6 +431,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Booking destination'), findsOneWidget);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Tour detail destination'), findsOneWidget);
       },
     );
 
@@ -549,6 +553,11 @@ Widget _routerTestApp(AuthSessionCubit cubit, {String? returnTo}) {
                 : 'Sign in destination from=${state.uri.queryParameters['from']}',
           ),
         ),
+      ),
+      GoRoute(
+        path: '/explore/tours/:tourId',
+        builder: (_, _) =>
+            const Scaffold(body: Text('Tour detail destination')),
       ),
       GoRoute(
         path: '/explore/tours/:tourId/book',
