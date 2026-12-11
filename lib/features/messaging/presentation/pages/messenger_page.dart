@@ -178,11 +178,22 @@ class _MessengerPageState extends State<MessengerPage>
 
   MessengerCubit get _cubit => context.read<MessengerCubit>();
 
+  bool _showScrollToBottom = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _scrollController.addListener(_handleStreamScroll);
     unawaited(_loadFriendships());
+  }
+
+  void _handleStreamScroll() {
+    if (!_scrollController.hasClients) return;
+    final farFromBottom = _scrollController.offset > 220;
+    if (farFromBottom != _showScrollToBottom && mounted) {
+      setState(() => _showScrollToBottom = farFromBottom);
+    }
   }
 
   Future<void> _loadFriendships() async {
@@ -222,6 +233,7 @@ class _MessengerPageState extends State<MessengerPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _scrollController.removeListener(_handleStreamScroll);
     _threadSearchController.dispose();
     _messageSearchController.dispose();
     _draftController.dispose();
@@ -1658,14 +1670,38 @@ class _MessengerPageState extends State<MessengerPage>
                     padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
                     child: Row(
                       children: [
-                        for (final item in const [
-                          (_ThreadFilter.all, 'Tất cả'),
-                          (_ThreadFilter.unread, 'Chưa đọc'),
-                          (_ThreadFilter.group, 'Nhóm'),
-                          (_ThreadFilter.direct, 'Riêng tư'),
+                        for (final item in [
+                          (_ThreadFilter.all, 'Tất cả', 0),
+                          (
+                            _ThreadFilter.unread,
+                            'Chưa đọc',
+                            state.threads
+                                .where((t) => t.unreadCount > 0)
+                                .length,
+                          ),
+                          (_ThreadFilter.group, 'Nhóm', 0),
+                          (_ThreadFilter.direct, 'Riêng tư', 0),
                         ]) ...[
                           ChoiceChip(
-                            label: Text(item.$2),
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(item.$2),
+                                if (item.$3 > 0) ...[
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '(${item.$3})',
+                                    style: TextStyle(
+                                      color: _filter == item.$1
+                                          ? AppColors.primary
+                                          : AppColors.muted,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                             selected: _filter == item.$1,
                             onSelected: (_) =>
                                 setState(() => _filter = item.$1),
@@ -1719,7 +1755,7 @@ class _MessengerPageState extends State<MessengerPage>
             ),
           Expanded(
             child: state.loading && state.threads.isEmpty
-                ? const Center(child: CircularProgressIndicator())
+                ? const _ThreadListSkeleton()
                 : RefreshIndicator(
                     onRefresh: _cubit.refresh,
                     child: threads.isEmpty
@@ -2195,19 +2231,59 @@ class _MessengerPageState extends State<MessengerPage>
                   FriendshipStatus.accepted)
             _buildDirectFriendStrip(context, selected.otherUserId!),
           if (selected.kind == ChatKind.group)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: TextButton.icon(
-                key: const Key('important_messages_button'),
-                onPressed: state.accessRevoked ? null : _openImportant,
-                icon: const Icon(Icons.push_pin_outlined, size: 18),
-                label: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    _importantPreview(state),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+            InkWell(
+              key: const Key('important_messages_button'),
+              onTap: state.accessRevoked ? null : _openImportant,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: const BoxDecoration(
+                  color: AppColors.primarySoft,
+                  border: Border(bottom: BorderSide(color: AppColors.line)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.cardBackground,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: AppColors.line),
+                      ),
+                      child: Text(
+                        'Ghim',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _importantPreview(state),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.ink,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.chevron_right,
+                      size: 18,
+                      color: AppColors.primary,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -2333,184 +2409,286 @@ class _MessengerPageState extends State<MessengerPage>
               ),
             ),
           Expanded(
-            child: state.loadingMessages && state.messages.isEmpty
-                ? const Center(child: CircularProgressIndicator())
-                : messages.isEmpty
-                ? Center(
-                    child: Text(
-                      'Chưa có tin nhắn. Hãy bắt đầu cuộc trò chuyện.',
-                      style: const TextStyle(color: AppColors.muted),
-                    ),
-                  )
-                : Builder(
-                    builder: (context) {
-                      final lastReadIdx = selected.kind == ChatKind.direct
-                          ? _lastReadMessageIndex(messages)
-                          : -1;
-                      final matchIndices = _computeMatchIndices(messages);
-                      final safeMatchIdx = matchIndices.isEmpty
-                          ? -1
-                          : _currentSearchMatch.clamp(
-                              0,
-                              matchIndices.length - 1,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: state.loadingMessages && state.messages.isEmpty
+                      ? const _MessageStreamSkeleton()
+                      : messages.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'Chưa có tin nhắn. Hãy bắt đầu cuộc trò chuyện.',
+                            style: TextStyle(color: AppColors.muted),
+                          ),
+                        )
+                      : Builder(
+                          builder: (context) {
+                            final lastReadIdx = selected.kind == ChatKind.direct
+                                ? _lastReadMessageIndex(messages)
+                                : -1;
+                            final matchIndices = _computeMatchIndices(messages);
+                            final safeMatchIdx = matchIndices.isEmpty
+                                ? -1
+                                : _currentSearchMatch.clamp(
+                                    0,
+                                    matchIndices.length - 1,
+                                  );
+                            final memberAvatars = <int, String?>{
+                              for (final m in state.members)
+                                m.userId: m.avatarUrl,
+                            };
+                            return ListView.builder(
+                              controller: _scrollController,
+                              reverse: true,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              itemCount:
+                                  messages.length + (state.hasOlder ? 1 : 0),
+                              itemBuilder: (context, index) {
+                                if (state.hasOlder &&
+                                    index == messages.length) {
+                                  return Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Center(
+                                      child: OutlinedButton(
+                                        onPressed: state.loadingOlder
+                                            ? null
+                                            : () =>
+                                                  unawaited(_cubit.loadOlder()),
+                                        child: Text(
+                                          state.loadingOlder
+                                              ? 'Đang tải…'
+                                              : 'Tải tin nhắn trước',
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                                final msgIndex = messages.length - 1 - index;
+                                final msg = messages[msgIndex];
+                                final showReceipt =
+                                    selected.kind == ChatKind.direct &&
+                                    msgIndex == lastReadIdx;
+                                final showSep = _showTimeSeparator(
+                                  messages,
+                                  msgIndex,
+                                );
+                                final isFirstInCluster =
+                                    showSep ||
+                                    !_isSameMessageCluster(
+                                      messages,
+                                      msgIndex - 1,
+                                      msgIndex,
+                                    );
+                                final nextHasSep =
+                                    msgIndex + 1 < messages.length &&
+                                    _showTimeSeparator(messages, msgIndex + 1);
+                                final isLastInCluster =
+                                    nextHasSep ||
+                                    !_isSameMessageCluster(
+                                      messages,
+                                      msgIndex,
+                                      msgIndex + 1,
+                                    );
+                                final isIncomingText =
+                                    msg.senderUserId != widget.userId &&
+                                    msg.type == ChatMessageType.text;
+                                final senderAvatarUrl =
+                                    selected.kind == ChatKind.direct
+                                    ? selected.avatarUrl
+                                    : memberAvatars[msg.senderUserId];
+                                final tileKey = _msgKeys[msg.id] ??=
+                                    GlobalKey();
+                                final isActiveMatch =
+                                    safeMatchIdx >= 0 &&
+                                    matchIndices[safeMatchIdx] == msgIndex;
+                                return Column(
+                                  key: tileKey,
+                                  children: [
+                                    if (showSep)
+                                      _buildSeparator(
+                                        context,
+                                        msg.createdAtUtc,
+                                      ),
+                                    GestureDetector(
+                                      behavior: HitTestBehavior.translucent,
+                                      onLongPress: cannotSend
+                                          ? null
+                                          : () => _openMessageActions(
+                                              selected,
+                                              msg,
+                                            ),
+                                      child: ChatMessageContext(
+                                        key: ValueKey(
+                                          '${selected.key}:${msg.id}:${_reactionVersions['${selected.key}:${msg.id}'] ?? 0}',
+                                        ),
+                                        thread: selected,
+                                        id: msg.id,
+                                        content: msg.content,
+                                        own: msg.senderUserId == widget.userId,
+                                        onJump: (id) {
+                                          final target =
+                                              _msgKeys[id]?.currentContext;
+                                          if (target != null) {
+                                            unawaited(
+                                              Scrollable.ensureVisible(
+                                                target,
+                                                alignment: .5,
+                                                duration: const Duration(
+                                                  milliseconds: 250,
+                                                ),
+                                              ),
+                                            );
+                                            return true;
+                                          }
+                                          final idx = messages.indexWhere(
+                                            (item) => item.id == id,
+                                          );
+                                          if (idx < 0 ||
+                                              !_scrollController.hasClients) {
+                                            return false;
+                                          }
+                                          final fraction = messages.length <= 1
+                                              ? 0.0
+                                              : 1.0 -
+                                                    (idx /
+                                                        (messages.length - 1));
+                                          unawaited(
+                                            _scrollController.animateTo(
+                                              _scrollController
+                                                      .position
+                                                      .maxScrollExtent *
+                                                  fraction,
+                                              duration: const Duration(
+                                                milliseconds: 300,
+                                              ),
+                                              curve: Curves.easeInOut,
+                                            ),
+                                          );
+                                          return true;
+                                        },
+                                        child: (reactions, details) =>
+                                            MessagingMessageTile(
+                                              reactions: reactions,
+                                              presentation: details,
+                                              onActions: cannotSend
+                                                  ? null
+                                                  : () => _openMessageActions(
+                                                      selected,
+                                                      msg,
+                                                    ),
+                                              message: msg,
+                                              onEdit: _openCardEditor,
+                                              onVoters: _openVoters,
+                                              onOpenLocationMap: () => unawaited(
+                                                _openConversationLocationMap(
+                                                  selected,
+                                                ),
+                                              ),
+                                              thread: selected,
+                                              userId: widget.userId,
+                                              busy: state.busy || state.blocked,
+                                              showReadReceiptAvatar:
+                                                  showReceipt,
+                                              otherAvatarUrl:
+                                                  selected.avatarUrl,
+                                              senderAvatarUrl: senderAvatarUrl,
+                                              showSenderName: isFirstInCluster,
+                                              showSenderAvatar:
+                                                  isIncomingText &&
+                                                  isLastInCluster,
+                                              reserveSenderAvatarSpace:
+                                                  isIncomingText,
+                                              isFirstInCluster:
+                                                  isFirstInCluster,
+                                              isLastInCluster: isLastInCluster,
+                                              searchQuery: _messageQuery.trim(),
+                                              isActiveSearchMatch:
+                                                  isActiveMatch,
+                                              onOpenQr: (m) => _openVietQrSheet(
+                                                m,
+                                                selected.isReadOnly,
+                                              ),
+                                              onInteract: (action, optionIndex) async {
+                                                final ok = await _cubit
+                                                    .interact(
+                                                      msg,
+                                                      action,
+                                                      optionIndex: optionIndex,
+                                                      isPaid:
+                                                          action ==
+                                                              ChatInteraction
+                                                                  .togglePayment
+                                                          ? true
+                                                          : null,
+                                                    );
+                                                if (ok) return null;
+                                                return _cubit.state.error ??
+                                                    'Không thể hoàn tất thao tác.';
+                                              },
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
                             );
-                      final memberAvatars = <int, String?>{
-                        for (final m in state.members) m.userId: m.avatarUrl,
-                      };
-                      return ListView.builder(
-                        controller: _scrollController,
-                        reverse: true,
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        itemCount: messages.length + (state.hasOlder ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (state.hasOlder && index == messages.length) {
-                            return Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: Center(
-                                child: OutlinedButton(
-                                  onPressed: state.loadingOlder
-                                      ? null
-                                      : () => unawaited(_cubit.loadOlder()),
-                                  child: Text(
-                                    state.loadingOlder
-                                        ? 'Đang tải…'
-                                        : 'Tải tin nhắn trước',
-                                  ),
-                                ),
+                          },
+                        ),
+                ),
+                if (_showScrollToBottom)
+                  Positioned(
+                    right: 14,
+                    bottom: 12,
+                    child: Material(
+                      color: AppColors.cardBackground,
+                      elevation: 3,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        side: const BorderSide(color: AppColors.line),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: () {
+                          if (_scrollController.hasClients) {
+                            unawaited(
+                              _scrollController.animateTo(
+                                0,
+                                duration: const Duration(milliseconds: 250),
+                                curve: Curves.easeOut,
                               ),
                             );
                           }
-                          final msgIndex = messages.length - 1 - index;
-                          final msg = messages[msgIndex];
-                          final showReceipt =
-                              selected.kind == ChatKind.direct &&
-                              msgIndex == lastReadIdx;
-                          final showSep = _showTimeSeparator(
-                            messages,
-                            msgIndex,
-                          );
-                          final isFirstInCluster =
-                              showSep ||
-                              !_isSameMessageCluster(
-                                messages,
-                                msgIndex - 1,
-                                msgIndex,
-                              );
-                          final nextHasSep =
-                              msgIndex + 1 < messages.length &&
-                              _showTimeSeparator(messages, msgIndex + 1);
-                          final isLastInCluster =
-                              nextHasSep ||
-                              !_isSameMessageCluster(
-                                messages,
-                                msgIndex,
-                                msgIndex + 1,
-                              );
-                          final isIncomingText =
-                              msg.senderUserId != widget.userId &&
-                              msg.type == ChatMessageType.text;
-                          final senderAvatarUrl =
-                              selected.kind == ChatKind.direct
-                              ? selected.avatarUrl
-                              : memberAvatars[msg.senderUserId];
-                          final tileKey = _msgKeys[msg.id] ??= GlobalKey();
-                          final isActiveMatch =
-                              safeMatchIdx >= 0 &&
-                              matchIndices[safeMatchIdx] == msgIndex;
-                          return Column(
-                            key: tileKey,
-                            children: [
-                              if (showSep)
-                                _buildSeparator(context, msg.createdAtUtc),
-                              GestureDetector(
-                                behavior: HitTestBehavior.translucent,
-                                onLongPress: cannotSend
-                                    ? null
-                                    : () => _openMessageActions(selected, msg),
-                                child: ChatMessageContext(
-                                  key: ValueKey(
-                                    '${selected.key}:${msg.id}:${_reactionVersions['${selected.key}:${msg.id}'] ?? 0}',
-                                  ),
-                                  thread: selected,
-                                  id: msg.id,
-                                  content: msg.content,
-                                  own: msg.senderUserId == widget.userId,
-                                  onJump: (id) {
-                                    final target = _msgKeys[id]?.currentContext;
-                                    if (target == null) return false;
-                                    unawaited(
-                                      Scrollable.ensureVisible(
-                                        target,
-                                        alignment: .5,
-                                        duration: const Duration(
-                                          milliseconds: 250,
-                                        ),
-                                      ),
-                                    );
-                                    return true;
-                                  },
-                                  child: (reactions, details) =>
-                                      MessagingMessageTile(
-                                        reactions: reactions,
-                                        presentation: details,
-                                        onActions: cannotSend
-                                            ? null
-                                            : () => _openMessageActions(
-                                                selected,
-                                                msg,
-                                              ),
-                                        message: msg,
-                                        onEdit: _openCardEditor,
-                                        onVoters: _openVoters,
-                                        onOpenLocationMap: () => unawaited(
-                                          _openConversationLocationMap(
-                                            selected,
-                                          ),
-                                        ),
-                                        thread: selected,
-                                        userId: widget.userId,
-                                        busy: state.busy || state.blocked,
-                                        showReadReceiptAvatar: showReceipt,
-                                        otherAvatarUrl: selected.avatarUrl,
-                                        senderAvatarUrl: senderAvatarUrl,
-                                        showSenderName: isFirstInCluster,
-                                        showSenderAvatar:
-                                            isIncomingText && isLastInCluster,
-                                        reserveSenderAvatarSpace:
-                                            isIncomingText,
-                                        isFirstInCluster: isFirstInCluster,
-                                        isLastInCluster: isLastInCluster,
-                                        searchQuery: _messageQuery.trim(),
-                                        isActiveSearchMatch: isActiveMatch,
-                                        onOpenQr: (m) => _openVietQrSheet(
-                                          m,
-                                          selected.isReadOnly,
-                                        ),
-                                        onInteract: (action, optionIndex) async {
-                                          final ok = await _cubit.interact(
-                                            msg,
-                                            action,
-                                            optionIndex: optionIndex,
-                                            isPaid:
-                                                action ==
-                                                    ChatInteraction
-                                                        .togglePayment
-                                                ? true
-                                                : null,
-                                          );
-                                          if (ok) return null;
-                                          return _cubit.state.error ??
-                                              'Không thể hoàn tất thao tác.';
-                                        },
-                                      ),
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: const [
+                              Icon(
+                                Icons.arrow_downward,
+                                size: 15,
+                                color: AppColors.primary,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'Xuống cuối',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
                                 ),
                               ),
                             ],
-                          );
-                        },
-                      );
-                    },
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
+              ],
+            ),
           ),
           SafeArea(
             top: false,
@@ -2521,100 +2699,156 @@ class _MessengerPageState extends State<MessengerPage>
               ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-                child: ChatImageDraft(
-                  key: ValueKey(selected.key),
-                  thread: selected,
-                  disabled: cannotSend || state.busy || state.loadingMessages,
-                  send: (content) async {
-                    if (!mounted ||
-                        _cubit.state.selected?.key != selected.key) {
-                      return false;
-                    }
-                    return _cubit.send(ChatMessageType.text, content);
-                  },
-                  composer: (pickImage, imageCount, sendImages) => Row(
-                    children: [
-                      IconButton(
-                        key: const Key('fixed_chat_tools_button'),
-                        tooltip: 'Thêm tiện ích',
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppColors.primarySoft,
-                          foregroundColor: AppColors.primary,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_reply?.threadKey == selected.key)
+                      Container(
+                        key: const Key('reply_preview_bar'),
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
                         ),
-                        onPressed:
-                            cannotSend || state.busy || state.loadingMessages
-                            ? null
-                            : () => _openToolsMenu(state),
-                        icon: const Icon(Icons.add),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: TextField(
-                          key: const Key('chat_draft_input'),
-                          controller: _draftController,
-                          enabled: !cannotSend,
-                          maxLength: 4000,
-                          minLines: 1,
-                          maxLines: 4,
-                          decoration: InputDecoration(
-                            helperText: _reply?.threadKey == selected.key
-                                ? _reply?.quote.trim()
-                                : null,
-                            helperMaxLines: 1,
-                            prefixIcon: _reply?.threadKey == selected.key
-                                ? IconButton(
-                                    tooltip: 'Bỏ trích dẫn',
-                                    onPressed: () =>
-                                        setState(() => _reply = null),
-                                    icon: const Icon(Icons.close),
-                                  )
-                                : null,
-                            hintText: 'Nhập tin nhắn...',
-                            counterText: '',
-                            isDense: true,
-                            filled: true,
-                            fillColor: AppColors.surface,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(24),
-                              borderSide: const BorderSide(
-                                color: AppColors.line,
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(24),
-                              borderSide: const BorderSide(
-                                color: AppColors.line,
-                              ),
+                        decoration: const BoxDecoration(
+                          color: AppColors.primarySoft,
+                          borderRadius: BorderRadius.all(Radius.circular(10)),
+                          border: Border(
+                            left: BorderSide(
+                              color: AppColors.primary,
+                              width: 3,
                             ),
                           ),
-                          onChanged: _cubit.setDraft,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text(
+                                    'Đang trả lời',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  Text(
+                                    _reply!.quote.trim(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Bỏ trích dẫn',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => setState(() => _reply = null),
+                              icon: const Icon(
+                                Icons.close,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Chọn ảnh',
-                        icon: const Icon(Icons.image_outlined),
-                        color: AppColors.primary,
-                        onPressed: pickImage,
+                    ChatImageDraft(
+                      key: ValueKey(selected.key),
+                      thread: selected,
+                      disabled:
+                          cannotSend || state.busy || state.loadingMessages,
+                      send: (content) async {
+                        if (!mounted ||
+                            _cubit.state.selected?.key != selected.key) {
+                          return false;
+                        }
+                        return _cubit.send(ChatMessageType.text, content);
+                      },
+                      composer: (pickImage, imageCount, sendImages) => Row(
+                        children: [
+                          IconButton(
+                            key: const Key('fixed_chat_tools_button'),
+                            tooltip: 'Thêm tiện ích',
+                            style: IconButton.styleFrom(
+                              backgroundColor: AppColors.primarySoft,
+                              foregroundColor: AppColors.primary,
+                            ),
+                            onPressed:
+                                cannotSend ||
+                                    state.busy ||
+                                    state.loadingMessages
+                                ? null
+                                : () => _openToolsMenu(state),
+                            icon: const Icon(Icons.add),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: TextField(
+                              key: const Key('chat_draft_input'),
+                              controller: _draftController,
+                              enabled: !cannotSend,
+                              maxLength: 4000,
+                              minLines: 1,
+                              maxLines: 4,
+                              decoration: InputDecoration(
+                                hintText: 'Nhập tin nhắn...',
+                                counterText: '',
+                                isDense: true,
+                                filled: true,
+                                fillColor: AppColors.surface,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                  borderSide: const BorderSide(
+                                    color: AppColors.line,
+                                  ),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                  borderSide: const BorderSide(
+                                    color: AppColors.line,
+                                  ),
+                                ),
+                              ),
+                              onChanged: _cubit.setDraft,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Chọn ảnh',
+                            icon: const Icon(Icons.image_outlined),
+                            color: AppColors.primary,
+                            onPressed: pickImage,
+                          ),
+                          IconButton.filled(
+                            key: const Key('chat_send_button'),
+                            tooltip: imageCount > 0
+                                ? 'Gửi ảnh'
+                                : 'Gửi tin nhắn',
+                            onPressed: imageCount > 0
+                                ? sendImages
+                                : cannotSend ||
+                                      state.busy ||
+                                      state.loadingMessages ||
+                                      _draftController.text.trim().isEmpty
+                                ? null
+                                : _sendTextDraft,
+                            icon: const Icon(Icons.send),
+                          ),
+                        ],
                       ),
-                      IconButton.filled(
-                        key: const Key('chat_send_button'),
-                        tooltip: imageCount > 0 ? 'Gửi  ảnh' : 'Gửi tin nhắn',
-                        onPressed: imageCount > 0
-                            ? sendImages
-                            : cannotSend ||
-                                  state.busy ||
-                                  state.loadingMessages ||
-                                  _draftController.text.trim().isEmpty
-                            ? null
-                            : _sendTextDraft,
-                        icon: const Icon(Icons.send),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -3002,6 +3236,97 @@ class _InlineSearchFriendButtonState extends State<_InlineSearchFriendButton> {
         'Kết bạn',
         style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
       ),
+    );
+  }
+}
+
+class _ThreadListSkeleton extends StatelessWidget {
+  const _ThreadListSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final base = context.tmColors.shimmerBase;
+    return ListView.builder(
+      padding: const EdgeInsets.all(12),
+      itemCount: 5,
+      itemBuilder: (_, _) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.cardBackground,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.line),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(color: base, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 130,
+                      height: 13,
+                      decoration: BoxDecoration(
+                        color: base,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      width: 200,
+                      height: 11,
+                      decoration: BoxDecoration(
+                        color: base,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MessageStreamSkeleton extends StatelessWidget {
+  const _MessageStreamSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final base = context.tmColors.shimmerBase;
+    Widget bubble({required bool mine, required double width, double h = 38}) =>
+        Align(
+          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            width: width,
+            height: h,
+            margin: const EdgeInsets.symmetric(vertical: 5),
+            decoration: BoxDecoration(
+              color: base,
+              borderRadius: BorderRadius.circular(18),
+            ),
+          ),
+        );
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        bubble(mine: false, width: 210),
+        bubble(mine: false, width: 160),
+        bubble(mine: true, width: 190),
+        bubble(mine: false, width: 230, h: 68),
+        bubble(mine: true, width: 140),
+      ],
     );
   }
 }

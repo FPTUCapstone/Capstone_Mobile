@@ -89,4 +89,67 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'tapping a text bubble toggles timestamp and edited text keeps bubble text',
+    (tester) async {
+      final dm = const ChatThread(
+        ref: ChatThreadRef(kind: ChatKind.direct, id: 10),
+        title: 'An',
+        unreadCount: 0,
+      );
+      final mine = ChatMessage(
+        id: 200,
+        thread: dm.ref,
+        senderUserId: 57,
+        senderName: 'Bạn',
+        type: ChatMessageType.text,
+        content: 'Hẹn gặp cầu Rồng',
+        createdAtUtc: DateTime.utc(2026, 11, 24, 9, 15),
+        isReadByOther: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MessagingMessageTile(
+              message: mine,
+              thread: dm,
+              userId: 57,
+              busy: false,
+              onInteract: (_, _) async => null,
+            ),
+          ),
+        ),
+      );
+
+      // Initially timestamp inside bubble is hidden until tapped
+      expect(find.textContaining('Đã xem'), findsNothing);
+      await tester.tap(find.text('Hẹn gặp cầu Rồng'));
+      await tester.pump();
+      expect(find.textContaining('Đã xem'), findsOneWidget);
+
+      // Edited message shows edited content and subtle label inside same bubble
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MessagingMessageTile(
+              message: mine,
+              thread: dm,
+              userId: 57,
+              busy: false,
+              presentation: const {
+                'edited': true,
+                'recalled': false,
+                'content': 'Hẹn 19h30 cầu Rồng',
+              },
+              onInteract: (_, _) async => null,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Hẹn 19h30 cầu Rồng'), findsOneWidget);
+      expect(find.text('Đã chỉnh sửa'), findsOneWidget);
+    },
+  );
 }

@@ -174,7 +174,7 @@ class TravelerProfileView extends StatelessWidget {
               _ProfileTile(
                 icon: Icons.tune,
                 title: 'Sở thích du lịch',
-                subtitle: 'Tùy chỉnh phong cách & lịch trình AI',
+                subtitle: 'Cá nhân hóa gợi ý tour & lịch trình',
                 onTap: () => context.push(AppRoutes.travelerPreferences),
               ),
               const Divider(height: 1, indent: 56),

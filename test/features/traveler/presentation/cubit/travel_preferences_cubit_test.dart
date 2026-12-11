@@ -204,6 +204,40 @@ void main() {
         expect(cubit.state.preferences.travelPace, 'Moderate');
         expect(cubit.state.preferences.riskTolerance, 'Low');
         expect(cubit.state.preferences.foodPreferences, ['Vegetarian']);
+        expect(cubit.state.isDirty, isTrue);
+
+        cubit.restoreInterests(['Beach', 'culinary']);
+        expect(cubit.state.preferences.interests, ['Beach', 'culinary']);
+        expect(cubit.state.isDirty, isFalse);
+      },
+    );
+
+    test(
+      'applyPreset and resetAll update draft safely and mark dirty until save()',
+      () async {
+        final repository = _FakeRepository();
+        final cubit = TravelPreferencesCubit(repository);
+        addTearDown(cubit.close);
+        await cubit.load();
+        expect(cubit.state.isDirty, isFalse);
+
+        cubit.applyPreset(
+          interests: const ['Beach'],
+          preferredTransportMode: 'Car',
+          travelPace: 'Relaxed',
+          riskTolerance: 'Low',
+          foodPreferences: const ['NoRestriction'],
+        );
+
+        expect(cubit.state.isDirty, isTrue);
+        expect(cubit.state.preferences.preferredTransportMode, 'Car');
+        expect(cubit.state.preferences.travelPace, 'Relaxed');
+        expect(cubit.state.preferences.riskTolerance, 'Low');
+        expect(cubit.state.preferences.foodPreferences, ['NoRestriction']);
+
+        cubit.resetAll();
+        expect(cubit.state.hasAnySelection, isFalse);
+        expect(cubit.state.isDirty, isFalse);
       },
     );
   });

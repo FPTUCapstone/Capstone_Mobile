@@ -124,12 +124,43 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.widgetWithText(FilterChip, 'Biển'), findsOneWidget);
 
-      // Clear all selected interests from summary tray
+      // Clear all selected interests from summary tray triggers Undo bar
       await tester.ensureVisible(find.text('Bỏ chọn hết'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Bỏ chọn hết'));
       await tester.pumpAndSettle();
       expect(find.text('0 / 10'), findsOneWidget);
       expect(find.text('Đang chọn (1)'), findsNothing);
+      expect(find.text('Hoàn tác'), findsOneWidget);
+
+      // Undo restores cleared interests and clears dirty back to clean
+      await tester.tap(find.text('Hoàn tác'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 10'), findsOneWidget);
+      expect(find.text('Đang chọn (1)'), findsOneWidget);
+
+      // Changing a segmented control enables Save and shows dynamic description
+      await tester.scrollUntilVisible(
+        find.text('Thư thả'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Thư thả'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Thư thả: Ít điểm dừng mỗi ngày, nhiều thời gian nghỉ ngơi và tận hưởng.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Lưu sở thích'), findsOneWidget);
+
+      // Save succeeds and shows pinned post-save shortcuts
+      await tester.tap(find.text('Lưu sở thích'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã lưu sở thích!'), findsOneWidget);
+      expect(find.text('Xem tour →'), findsOneWidget);
     },
   );
 }
