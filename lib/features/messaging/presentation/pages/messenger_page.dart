@@ -23,8 +23,10 @@ import 'package:trip_mate_mobile/features/messaging/presentation/cubit/messenger
 import 'package:trip_mate_mobile/features/messaging/presentation/pages/friends_panel.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/chat_composer_sheet.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/chat_group_info_sheet.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/chat_message_actions.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/friend_action_chip.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_card_editor.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_chat_image.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/itinerary_share_sheet.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/messaging_message_tile.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/new_chat_group_sheet.dart';
@@ -1257,11 +1259,229 @@ class _MessengerPageState extends State<MessengerPage>
     );
   }
 
+  ({String threadKey, String quote, int id})? _reply;
+  final _reactionVersions = <String, int>{};
+
+  Future<void> _openMessageActions(
+    ChatThread thread,
+    ChatMessage message,
+  ) async {
+    Map<String, dynamic> details;
+    try {
+      details = await chatMessageDetails(thread, message.id);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || details['recalled'] == true) return;
+    final content = details['content'] as String? ?? message.content;
+    final editable =
+        message.type == ChatMessageType.text &&
+        !content.startsWith('tripmate:');
+    final own = message.senderUserId == widget.userId;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (own && editable)
+              ListTile(
+                title: const Text('Sửa tin'),
+                onTap: () => Navigator.pop(sheet, 'edit'),
+              ),
+            if (own)
+              ListTile(
+                title: const Text('Thu hồi'),
+                onTap: () => Navigator.pop(sheet, 'recall'),
+              ),
+            ListTile(
+              title: Text(details['pinned'] == true ? 'Bỏ ghim' : 'Ghim tin'),
+              onTap: () => Navigator.pop(
+                sheet,
+                details['pinned'] == true ? 'unpin' : 'pin',
+              ),
+            ),
+            if (editable || parseChatReply(content) != null)
+              ListTile(
+                title: const Text('Chuyển tiếp'),
+                onTap: () => Navigator.pop(sheet, 'forward'),
+              ),
+            ListTile(
+              leading: const Icon(Icons.reply),
+              title: const Text('Trả lời'),
+              onTap: () => Navigator.pop(sheet, 'reply'),
+            ),
+            Wrap(
+              children: [
+                for (final emoji in chatReactions)
+                  TextButton(
+                    onPressed: () => Navigator.pop(sheet, emoji),
+                    child: Text(emoji),
+                  ),
+              ],
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(sheet, 'remove'),
+              child: const Text('Gỡ cảm xúc'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted ||
+        action == null ||
+        _cubit.state.selected?.key != thread.key) {
+      return;
+    }
+    if (action == 'reply') {
+      final body = parseChatReply(message.content)?.body ?? message.content;
+      setState(
+        () => _reply = (
+          threadKey: thread.key,
+          id: message.id,
+          quote: formatChatMessagePreview(body),
+        ),
+      );
+      return;
+    }
+    try {
+      if (action == 'forward') {
+        final friends =
+            await _friendshipRepo?.list().catchError(
+              (Object _) => <Friendship>[],
+            ) ??
+            [];
+        if (!mounted || _cubit.state.selected?.key != thread.key) return;
+        final destinations = _cubit.state.threads
+            .where(
+              (item) =>
+                  item.key != thread.key &&
+                  !item.isReadOnly &&
+                  (thread.otherUserId == null ||
+                      item.otherUserId != thread.otherUserId),
+            )
+            .toList();
+        final extraFriends = friends.where(
+          (friend) =>
+              friend.status == FriendshipStatus.accepted &&
+              friend.userId != thread.otherUserId &&
+              !destinations.any((item) => item.otherUserId == friend.userId),
+        );
+        final recipient =
+            await showModalBottomSheet<({ChatThread? thread, int? userId})>(
+              context: context,
+              builder: (sheet) => SafeArea(
+                child: ListView(
+                  children: [
+                    const ListTile(title: Text('Chuyển tiếp đến')),
+                    if (destinations.isEmpty && extraFriends.isEmpty)
+                      const ListTile(title: Text('Chưa có người nhận phù hợp')),
+                    for (final item in destinations)
+                      ListTile(
+                        title: Text(item.title),
+                        onTap: () =>
+                            Navigator.pop(sheet, (thread: item, userId: null)),
+                      ),
+                    for (final friend in extraFriends)
+                      ListTile(
+                        title: Text(friend.displayName),
+                        onTap: () => Navigator.pop(sheet, (
+                          thread: null,
+                          userId: friend.userId,
+                        )),
+                      ),
+                  ],
+                ),
+              ),
+            );
+        if (recipient == null ||
+            !mounted ||
+            _cubit.state.selected?.key != thread.key) {
+          return;
+        }
+        final destination =
+            recipient.thread ?? await _cubit.openDirect(recipient.userId!);
+        if (destination == null || !mounted || destination.key == thread.key) {
+          return;
+        }
+        if (!await _cubit.forwardText(
+          destination,
+          parseChatReply(content)?.body ?? content,
+        )) {
+          throw StateError('Forward failed');
+        }
+      } else if (action == 'edit' || action == 'recall') {
+        var draft = content;
+        final confirm = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(
+              action == 'edit' ? 'Sửa tin nhắn' : 'Thu hồi tin nhắn?',
+            ),
+            content: action == 'edit'
+                ? TextFormField(
+                    initialValue: content,
+                    maxLength: 4000,
+                    maxLines: 4,
+                    onChanged: (value) => draft = value,
+                  )
+                : const Text(
+                    'Tin sẽ được đánh dấu đã thu hồi trong cuộc trò chuyện.',
+                  ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Hủy'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Xác nhận'),
+              ),
+            ],
+          ),
+        );
+        if (confirm != true || !mounted) return;
+        await updateChatMessage(
+          thread,
+          message.id,
+          action,
+          action == 'edit' ? draft : null,
+        );
+      } else if (action == 'pin' || action == 'unpin') {
+        await updateChatMessage(thread, message.id, action);
+      } else {
+        await setChatReaction(
+          thread,
+          message.id,
+          action == 'remove' ? null : action,
+        );
+      }
+      if (mounted) {
+        final key = '${thread.key}:${message.id}';
+        setState(
+          () => _reactionVersions[key] = (_reactionVersions[key] ?? 0) + 1,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không thực hiện được thao tác.')),
+        );
+      }
+    }
+  }
+
   Future<void> _sendTextDraft() async {
     final text = _draftController.text;
-    final ok = await _cubit.send(ChatMessageType.text, text);
+    final reply = _reply;
+    final quote = reply != null && reply.threadKey == _cubit.state.selected?.key
+        ? 'tripmate:reply:${reply.id}\n'
+        : '';
+    if (text.trim().isEmpty || quote.length + text.trim().length > 4000) return;
+    final ok = await _cubit.send(ChatMessageType.text, '$quote${text.trim()}');
     if (ok && mounted) {
       _draftController.clear();
+      if (_reply == reply) setState(() => _reply = null);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_scrollController.hasClients) return;
         unawaited(
@@ -1898,6 +2118,59 @@ class _MessengerPageState extends State<MessengerPage>
                   : () => unawaited(_openMembers(selected)),
             ),
           IconButton(
+            tooltip: 'Tin đã ghim',
+            icon: const Icon(Icons.push_pin_outlined),
+            onPressed: () async {
+              try {
+                final items = await pinnedChatMessages(selected);
+                if (!mounted) return;
+                await showModalBottomSheet<void>(
+                  context: context,
+                  builder: (sheet) => SafeArea(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        const ListTile(title: Text('Tin đã ghim')),
+                        if (items.isEmpty)
+                          const ListTile(title: Text('Chưa có tin đã ghim')),
+                        for (final item in items)
+                          ListTile(
+                            title: Text(
+                              formatChatMessagePreview(
+                                item['content'] as String?,
+                              ),
+                            ),
+                            subtitle: Text(item['senderName'] as String? ?? ''),
+                            onTap: () {
+                              Navigator.pop(sheet);
+                              final target =
+                                  _msgKeys[item['id']]?.currentContext;
+                              if (target != null) {
+                                unawaited(
+                                  Scrollable.ensureVisible(
+                                    target,
+                                    alignment: .5,
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              } catch (_) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Không tải được tin đã ghim.'),
+                    ),
+                  );
+                }
+              }
+            },
+          ),
+          IconButton(
             key: const Key('toggle_message_search_button'),
             tooltip: 'Tìm tin nhắn',
             icon: Icon(_showMessageSearch ? Icons.search_off : Icons.search),
@@ -2149,43 +2422,88 @@ class _MessengerPageState extends State<MessengerPage>
                             children: [
                               if (showSep)
                                 _buildSeparator(context, msg.createdAtUtc),
-                              MessagingMessageTile(
-                                message: msg,
-                                onEdit: _openCardEditor,
-                                onVoters: _openVoters,
-                                onOpenLocationMap: () => unawaited(
-                                  _openConversationLocationMap(selected),
+                              GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onLongPress: cannotSend
+                                    ? null
+                                    : () => _openMessageActions(selected, msg),
+                                child: ChatMessageContext(
+                                  key: ValueKey(
+                                    '${selected.key}:${msg.id}:${_reactionVersions['${selected.key}:${msg.id}'] ?? 0}',
+                                  ),
+                                  thread: selected,
+                                  id: msg.id,
+                                  content: msg.content,
+                                  own: msg.senderUserId == widget.userId,
+                                  onJump: (id) {
+                                    final target = _msgKeys[id]?.currentContext;
+                                    if (target == null) return false;
+                                    unawaited(
+                                      Scrollable.ensureVisible(
+                                        target,
+                                        alignment: .5,
+                                        duration: const Duration(
+                                          milliseconds: 250,
+                                        ),
+                                      ),
+                                    );
+                                    return true;
+                                  },
+                                  child: (reactions, details) =>
+                                      MessagingMessageTile(
+                                        reactions: reactions,
+                                        presentation: details,
+                                        onActions: cannotSend
+                                            ? null
+                                            : () => _openMessageActions(
+                                                selected,
+                                                msg,
+                                              ),
+                                        message: msg,
+                                        onEdit: _openCardEditor,
+                                        onVoters: _openVoters,
+                                        onOpenLocationMap: () => unawaited(
+                                          _openConversationLocationMap(
+                                            selected,
+                                          ),
+                                        ),
+                                        thread: selected,
+                                        userId: widget.userId,
+                                        busy: state.busy || state.blocked,
+                                        showReadReceiptAvatar: showReceipt,
+                                        otherAvatarUrl: selected.avatarUrl,
+                                        senderAvatarUrl: senderAvatarUrl,
+                                        showSenderName: isFirstInCluster,
+                                        showSenderAvatar:
+                                            isIncomingText && isLastInCluster,
+                                        reserveSenderAvatarSpace:
+                                            isIncomingText,
+                                        isFirstInCluster: isFirstInCluster,
+                                        isLastInCluster: isLastInCluster,
+                                        searchQuery: _messageQuery.trim(),
+                                        isActiveSearchMatch: isActiveMatch,
+                                        onOpenQr: (m) => _openVietQrSheet(
+                                          m,
+                                          selected.isReadOnly,
+                                        ),
+                                        onInteract: (action, optionIndex) async {
+                                          final ok = await _cubit.interact(
+                                            msg,
+                                            action,
+                                            optionIndex: optionIndex,
+                                            isPaid:
+                                                action ==
+                                                    ChatInteraction
+                                                        .togglePayment
+                                                ? true
+                                                : null,
+                                          );
+                                          if (ok) return null;
+                                          return _cubit.state.error ??
+                                              'Không thể hoàn tất thao tác.';
+                                        },
+                                      ),
                                 ),
-                                thread: selected,
-                                userId: widget.userId,
-                                busy: state.busy || state.blocked,
-                                showReadReceiptAvatar: showReceipt,
-                                otherAvatarUrl: selected.avatarUrl,
-                                senderAvatarUrl: senderAvatarUrl,
-                                showSenderName: isFirstInCluster,
-                                showSenderAvatar:
-                                    isIncomingText && isLastInCluster,
-                                reserveSenderAvatarSpace: isIncomingText,
-                                isFirstInCluster: isFirstInCluster,
-                                isLastInCluster: isLastInCluster,
-                                searchQuery: _messageQuery.trim(),
-                                isActiveSearchMatch: isActiveMatch,
-                                onOpenQr: (m) =>
-                                    _openVietQrSheet(m, selected.isReadOnly),
-                                onInteract: (action, optionIndex) async {
-                                  final ok = await _cubit.interact(
-                                    msg,
-                                    action,
-                                    optionIndex: optionIndex,
-                                    isPaid:
-                                        action == ChatInteraction.togglePayment
-                                        ? true
-                                        : null,
-                                  );
-                                  if (ok) return null;
-                                  return _cubit.state.error ??
-                                      'Không thể hoàn tất thao tác.';
-                                },
                               ),
                             ],
                           );
@@ -2203,66 +2521,100 @@ class _MessengerPageState extends State<MessengerPage>
               ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-                child: Row(
-                  children: [
-                    IconButton(
-                      key: const Key('fixed_chat_tools_button'),
-                      tooltip: 'Thêm tiện ích',
-                      style: IconButton.styleFrom(
-                        backgroundColor: AppColors.primarySoft,
-                        foregroundColor: AppColors.primary,
-                      ),
-                      onPressed:
-                          cannotSend || state.busy || state.loadingMessages
-                          ? null
-                          : () => _openToolsMenu(state),
-                      icon: const Icon(Icons.add),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextField(
-                        key: const Key('chat_draft_input'),
-                        controller: _draftController,
-                        enabled: !cannotSend,
-                        maxLength: 4000,
-                        minLines: 1,
-                        maxLines: 4,
-                        decoration: InputDecoration(
-                          hintText: 'Nhập tin nhắn...',
-                          counterText: '',
-                          isDense: true,
-                          filled: true,
-                          fillColor: AppColors.surface,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(24),
-                            borderSide: const BorderSide(color: AppColors.line),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(24),
-                            borderSide: const BorderSide(color: AppColors.line),
-                          ),
+                child: ChatImageDraft(
+                  key: ValueKey(selected.key),
+                  thread: selected,
+                  disabled: cannotSend || state.busy || state.loadingMessages,
+                  send: (content) async {
+                    if (!mounted ||
+                        _cubit.state.selected?.key != selected.key) {
+                      return false;
+                    }
+                    return _cubit.send(ChatMessageType.text, content);
+                  },
+                  composer: (pickImage, imageCount, sendImages) => Row(
+                    children: [
+                      IconButton(
+                        key: const Key('fixed_chat_tools_button'),
+                        tooltip: 'Thêm tiện ích',
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.primarySoft,
+                          foregroundColor: AppColors.primary,
                         ),
-                        onChanged: _cubit.setDraft,
+                        onPressed:
+                            cannotSend || state.busy || state.loadingMessages
+                            ? null
+                            : () => _openToolsMenu(state),
+                        icon: const Icon(Icons.add),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton.filled(
-                      key: const Key('chat_send_button'),
-                      tooltip: 'Gửi tin nhắn',
-                      onPressed:
-                          cannotSend ||
-                              state.busy ||
-                              state.loadingMessages ||
-                              _draftController.text.trim().isEmpty
-                          ? null
-                          : _sendTextDraft,
-                      icon: const Icon(Icons.send),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: TextField(
+                          key: const Key('chat_draft_input'),
+                          controller: _draftController,
+                          enabled: !cannotSend,
+                          maxLength: 4000,
+                          minLines: 1,
+                          maxLines: 4,
+                          decoration: InputDecoration(
+                            helperText: _reply?.threadKey == selected.key
+                                ? _reply?.quote.trim()
+                                : null,
+                            helperMaxLines: 1,
+                            prefixIcon: _reply?.threadKey == selected.key
+                                ? IconButton(
+                                    tooltip: 'Bỏ trích dẫn',
+                                    onPressed: () =>
+                                        setState(() => _reply = null),
+                                    icon: const Icon(Icons.close),
+                                  )
+                                : null,
+                            hintText: 'Nhập tin nhắn...',
+                            counterText: '',
+                            isDense: true,
+                            filled: true,
+                            fillColor: AppColors.surface,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(24),
+                              borderSide: const BorderSide(
+                                color: AppColors.line,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(24),
+                              borderSide: const BorderSide(
+                                color: AppColors.line,
+                              ),
+                            ),
+                          ),
+                          onChanged: _cubit.setDraft,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Chọn ảnh',
+                        icon: const Icon(Icons.image_outlined),
+                        color: AppColors.primary,
+                        onPressed: pickImage,
+                      ),
+                      IconButton.filled(
+                        key: const Key('chat_send_button'),
+                        tooltip: imageCount > 0 ? 'Gửi  ảnh' : 'Gửi tin nhắn',
+                        onPressed: imageCount > 0
+                            ? sendImages
+                            : cannotSend ||
+                                  state.busy ||
+                                  state.loadingMessages ||
+                                  _draftController.text.trim().isEmpty
+                            ? null
+                            : _sendTextDraft,
+                        icon: const Icon(Icons.send),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

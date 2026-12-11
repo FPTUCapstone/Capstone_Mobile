@@ -6,6 +6,8 @@ import 'package:trip_mate_mobile/features/messaging/domain/entities/location_sha
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/itinerary_share_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/location_share_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/chat_message_actions.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_chat_image.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/itinerary_share_sheet.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/location_share_card.dart';
 
@@ -31,6 +33,9 @@ class MessagingMessageTile extends StatelessWidget {
     this.reserveSenderAvatarSpace = false,
     this.isFirstInCluster = true,
     this.isLastInCluster = true,
+    this.presentation,
+    this.reactions = '',
+    this.onActions,
     this.searchQuery = '',
     this.isActiveSearchMatch = false,
   });
@@ -55,8 +60,27 @@ class MessagingMessageTile extends StatelessWidget {
   final bool reserveSenderAvatarSpace;
   final bool isFirstInCluster;
   final bool isLastInCluster;
+  final Map<String, dynamic>? presentation;
+  final String reactions;
+  final VoidCallback? onActions;
   final String searchQuery;
   final bool isActiveSearchMatch;
+
+  Widget _buildManagedText(BuildContext context, bool recalled, bool edited) =>
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.primarySoft,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Text(
+            recalled
+                ? 'Tin nhắn đã được thu hồi'
+                : '${presentation?['content']}\nĐã chỉnh sửa',
+          ),
+        ),
+      );
 
   bool get _isMine => message.senderUserId == userId;
 
@@ -76,20 +100,80 @@ class MessagingMessageTile extends StatelessWidget {
         showSenderName &&
         (!_isMine || isStructured || thread.kind != ChatKind.direct);
 
-    final contentWidget = ConstrainedBox(
+    final recalled = presentation?['recalled'] == true;
+    final edited = presentation?['edited'] == true;
+    final imageIds = chatImageIds(message.content);
+    final bubble = ConstrainedBox(
       constraints: BoxConstraints(
         maxWidth: isStructured
             ? 520
             : MediaQuery.sizeOf(context).width *
                   (hasAvatarGutter ? 0.68 : 0.75),
       ),
-      child: switch (message.type) {
-        ChatMessageType.text => _buildTextCard(context),
-        ChatMessageType.poll => _buildPollCard(context),
-        ChatMessageType.broadcast => _buildBroadcastCard(context),
-        ChatMessageType.rollCall => _buildRollCallCard(context),
-        ChatMessageType.splitBill => _buildSplitBillCard(context),
-      },
+      child: recalled || edited
+          ? _buildManagedText(context, recalled, edited)
+          : switch (message.type) {
+              ChatMessageType.text =>
+                imageIds.isEmpty
+                    ? _buildTextCard(context)
+                    : Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final id in imageIds)
+                            GroupChatImage(
+                              key: ValueKey(id),
+                              thread: thread,
+                              id: id,
+                            ),
+                        ],
+                      ),
+              ChatMessageType.poll => _buildPollCard(context),
+              ChatMessageType.broadcast => _buildBroadcastCard(context),
+              ChatMessageType.rollCall => _buildRollCallCard(context),
+              ChatMessageType.splitBill => _buildSplitBillCard(context),
+            },
+    );
+
+    final reactionBadge = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        bubble,
+        if (!recalled && reactions.isNotEmpty)
+          Positioned(
+            left: 3,
+            bottom: -9,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                child: Text(
+                  reactions,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    final action = recalled || onActions == null
+        ? null
+        : IconButton(
+            tooltip: 'Thao tác tin nhắn',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.add_reaction_outlined, size: 18),
+            onPressed: onActions,
+          );
+    final contentWidget = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_isMine && action != null) action,
+        Flexible(child: reactionBadge),
+        if (!_isMine && action != null) action,
+      ],
     );
 
     return Padding(
@@ -97,7 +181,7 @@ class MessagingMessageTile extends StatelessWidget {
         12,
         isFirstInCluster ? 6 : 1.5,
         12,
-        isLastInCluster ? 6 : 1.5,
+        reactions.isNotEmpty ? 11 : (isLastInCluster ? 6 : 1.5),
       ),
       child: SizedBox(
         width: double.infinity,
@@ -145,7 +229,7 @@ class MessagingMessageTile extends StatelessWidget {
               )
             else
               contentWidget,
-            if (isStructured)
+            if (isStructured && !recalled)
               Wrap(
                 spacing: 8,
                 children: [
@@ -298,13 +382,17 @@ class MessagingMessageTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: searchQuery.isEmpty
               ? Text(
-                  message.content,
+                  (parseChatReply(message.content)?.body ?? message.content),
                   softWrap: true,
                   style: Theme.of(
                     context,
                   ).textTheme.bodyMedium?.copyWith(color: fg),
                 )
-              : _buildHighlightedText(context, message.content, fg),
+              : _buildHighlightedText(
+                  context,
+                  (parseChatReply(message.content)?.body ?? message.content),
+                  fg,
+                ),
         ),
       ),
     );
@@ -325,7 +413,7 @@ class MessagingMessageTile extends StatelessWidget {
       badgeFg: AppColors.primary,
       title: meta?.title?.trim().isNotEmpty == true
           ? meta!.title!
-          : message.content,
+          : (parseChatReply(message.content)?.body ?? message.content),
       timeLabel: _formatTime(message.createdAtUtc),
       children: [
         for (var i = 0; i < options.length; i++) ...[

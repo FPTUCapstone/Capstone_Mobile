@@ -281,7 +281,14 @@ class _MetricCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        Text(value, style: AppTypography.price(AppColors.ink, fontSize: 15.5)),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: AppTypography.price(AppColors.ink, fontSize: 15.5),
+          ),
+        ),
         const SizedBox(height: 3),
         Text(
           subtitle,

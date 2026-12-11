@@ -17,6 +17,11 @@ String formatChatMessagePreview(
   String fallback = 'Chưa có tin nhắn',
 }) {
   if (rawContent == null || rawContent.isEmpty) return fallback;
+  if (RegExp(
+    r'^tripmate:chat-image:[a-fA-F0-9-]{36}(,[a-fA-F0-9-]{36}){0,4}$',
+  ).hasMatch(rawContent)) {
+    return 'Đã gửi ảnh';
+  }
   if (itineraryShareId(rawContent) != null) return 'Đã chia sẻ lịch trình';
   if (locationShareId(rawContent) != null) return 'Đã chia sẻ vị trí trực tiếp';
   return rawContent;

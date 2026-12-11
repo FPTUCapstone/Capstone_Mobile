@@ -15,13 +15,14 @@ class RevenueSummaryCards extends StatelessWidget {
       AppCard(
         backgroundColor: AppColors.primary,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text('Thực nhận', style: TextStyle(color: Colors.white)),
             const SizedBox(height: 8),
             Text(
               formatVnd(summary.netAmount),
               key: const Key('revenue-net-amount'),
+              textAlign: TextAlign.right,
               style: const TextStyle(
                 fontSize: 22,
                 color: Colors.white,
@@ -62,7 +63,7 @@ class RevenueSummaryCards extends StatelessWidget {
                       : (constraints.maxWidth - 12) / 2,
                   child: AppCard(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
                           item.$1,
@@ -71,6 +72,7 @@ class RevenueSummaryCards extends StatelessWidget {
                         const SizedBox(height: 8),
                         Text(
                           item.$2,
+                          textAlign: TextAlign.right,
                           style: const TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w700,

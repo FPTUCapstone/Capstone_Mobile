@@ -798,6 +798,25 @@ final class MessengerCubit extends Cubit<MessengerState> {
     emit(state.copyWith(draft: value));
   }
 
+  Future<bool> forwardText(ChatThread destination, String content) async {
+    if (!_active || destination.isReadOnly || content.trim().isEmpty) {
+      return false;
+    }
+    try {
+      await _useCases.send(
+        thread: destination,
+        type: ChatMessageType.text,
+        content: content,
+        clientMessageId: const Uuid().v4(),
+      );
+      await refresh();
+      return true;
+    } catch (error) {
+      _authenticationFailure(error);
+      return false;
+    }
+  }
+
   Future<bool> send(
     ChatMessageType type,
     String content, [
