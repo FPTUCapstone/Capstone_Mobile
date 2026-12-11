@@ -119,11 +119,12 @@ final class InAppInboxCubit extends Cubit<InAppInboxState> {
         !state.items.any((item) => item.id == notificationId && !item.isRead)) {
       return false;
     }
-    final generation = _loadGeneration;
     _emitWithReadStatus(notificationId, true);
     try {
       await _repository.markRead(notificationId);
-      if (isClosed || generation != _loadGeneration) return false;
+      if (isClosed) return false;
+      // Applied by id to the current list, even if it was reloaded meanwhile:
+      // the server announces this very read, which triggers such a reload.
       final current = state;
       emit(
         InAppInboxState(
@@ -147,7 +148,7 @@ final class InAppInboxCubit extends Cubit<InAppInboxState> {
       );
       return true;
     } catch (error) {
-      if (!isClosed && generation == _loadGeneration) {
+      if (!isClosed) {
         _emitWithReadStatus(
           notificationId,
           false,
