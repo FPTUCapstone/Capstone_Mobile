@@ -4,7 +4,11 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_gen
 /// One place in the ordered list the traveler sends to change an itinerary
 /// (add, replace, remove, reorder, or change the transport of a leg).
 final class ItineraryStop extends Equatable {
-  const ItineraryStop({required this.poiId, this.transportModeToNext});
+  const ItineraryStop({
+    required this.poiId,
+    this.transportModeToNext,
+    this.stayMinutes,
+  });
 
   final int poiId;
 
@@ -12,11 +16,23 @@ final class ItineraryStop extends Equatable {
   /// last stop.
   final TransportMode? transportModeToNext;
 
-  ItineraryStop withMode(TransportMode? mode) =>
-      ItineraryStop(poiId: poiId, transportModeToNext: mode);
+  /// Custom stay duration (15-600 minutes); null keeps the place's usual stay.
+  final int? stayMinutes;
+
+  ItineraryStop withMode(TransportMode? mode) => ItineraryStop(
+    poiId: poiId,
+    transportModeToNext: mode,
+    stayMinutes: stayMinutes,
+  );
+
+  ItineraryStop withStayMinutes(int? minutes) => ItineraryStop(
+    poiId: poiId,
+    transportModeToNext: transportModeToNext,
+    stayMinutes: minutes,
+  );
 
   @override
-  List<Object?> get props => [poiId, transportModeToNext];
+  List<Object?> get props => [poiId, transportModeToNext, stayMinutes];
 }
 
 /// Why the traveler removed a stop. Only [notInterested] counts against the

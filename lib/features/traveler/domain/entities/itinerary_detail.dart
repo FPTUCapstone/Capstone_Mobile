@@ -32,6 +32,7 @@ final class ItineraryDetail extends Equatable {
     this.provenance,
     this.initialLeg,
     this.returnLeg,
+    this.overflow,
   });
 
   final int itineraryId;
@@ -70,6 +71,9 @@ final class ItineraryDetail extends Equatable {
   /// Return leg (Last Stop -> End); null for legacy/manual/booked-tour trips.
   final ItineraryBoundaryLeg? returnLeg;
 
+  /// UC-10 draft overflow summary; null on older backends or non-request trips.
+  final ItineraryOverflow? overflow;
+
   /// Statuses where the itinerary has run its course and can no longer be
   /// adjusted (TM-58 P1-TM58-1): matches the Backend's `Itinerary.CompletedStatus`
   /// / `Itinerary.CancelledStatus` and the `AdjustItineraryItemsCommandHandler`
@@ -106,6 +110,7 @@ final class ItineraryDetail extends Equatable {
     provenance: provenance,
     initialLeg: initialLeg,
     returnLeg: returnLeg,
+    overflow: overflow,
   );
 
   List<ItineraryDetailItem> get visitItems => items
@@ -137,6 +142,29 @@ final class ItineraryDetail extends Equatable {
     provenance,
     initialLeg,
     returnLeg,
+    overflow,
+  ];
+}
+
+final class ItineraryOverflow extends Equatable {
+  const ItineraryOverflow({
+    required this.windowEndUtc,
+    required this.plannedReturnUtc,
+    required this.lateMinutes,
+    required this.unplacedPoiIds,
+  });
+
+  final DateTime windowEndUtc;
+  final DateTime? plannedReturnUtc;
+  final int lateMinutes;
+  final List<int> unplacedPoiIds;
+
+  @override
+  List<Object?> get props => [
+    windowEndUtc,
+    plannedReturnUtc,
+    lateMinutes,
+    unplacedPoiIds,
   ];
 }
 
@@ -217,6 +245,8 @@ final class ItineraryDetailItem extends Equatable {
     this.address,
     this.latitude,
     this.longitude,
+    this.isStayCustom = false,
+    this.addedByFill = false,
   });
 
   final int itemId;
@@ -247,6 +277,8 @@ final class ItineraryDetailItem extends Equatable {
   final String? address;
   final double? latitude;
   final double? longitude;
+  final bool isStayCustom;
+  final bool addedByFill;
 
   bool get isFood => costKind == CostKind.averageSpend;
 
@@ -274,6 +306,8 @@ final class ItineraryDetailItem extends Equatable {
         address: address,
         latitude: latitude,
         longitude: longitude,
+        isStayCustom: isStayCustom,
+        addedByFill: addedByFill,
       );
 
   @override
@@ -299,5 +333,7 @@ final class ItineraryDetailItem extends Equatable {
     address,
     latitude,
     longitude,
+    isStayCustom,
+    addedByFill,
   ];
 }

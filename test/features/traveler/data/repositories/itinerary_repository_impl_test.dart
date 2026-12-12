@@ -108,6 +108,30 @@ void main() {
     });
   });
 
+  test('updateStops sends stayMinutes when specified on stops', () async {
+    final adapter = respond(_detailJson(itineraryId: 11, version: 2));
+
+    await repository.updateStops(
+      itineraryId: 10,
+      stops: const [
+        ItineraryStop(
+          poiId: 12,
+          transportModeToNext: TransportMode.motorbike,
+          stayMinutes: 45,
+        ),
+        ItineraryStop(poiId: 35, stayMinutes: 120),
+      ],
+      idempotencyKey: 'key-stay',
+    );
+
+    expect(adapter.request?.data, {
+      'stops': [
+        {'poiId': 12, 'transportModeToNext': 'Motorbike', 'stayMinutes': 45},
+        {'poiId': 35, 'stayMinutes': 120},
+      ],
+    });
+  });
+
   test('a thumbs up is sent as a Like on the itinerary', () async {
     final adapter = respond({'eventId': 1}, statusCode: 201);
 

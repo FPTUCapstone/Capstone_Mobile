@@ -56,6 +56,7 @@ final class ItineraryDetailModel {
     provenance: _provenance(_json['provenance']),
     initialLeg: parseBoundaryLeg(_json['initialLeg']),
     returnLeg: parseBoundaryLeg(_json['returnLeg']),
+    overflow: _overflow(_json['overflow']),
   );
 
   ItineraryDetailItem _item(Map<String, dynamic> json) {
@@ -102,6 +103,37 @@ final class ItineraryDetailModel {
       address: json['address'] as String?,
       latitude: readDouble(json['latitude']),
       longitude: readDouble(json['longitude']),
+      isStayCustom: json['isStayCustom'] == true,
+      addedByFill: json['addedByFill'] == true,
+    );
+  }
+
+  ItineraryOverflow? _overflow(Object? value) {
+    if (value is! Map) return null;
+    final windowEndRaw = value['windowEndUtc'];
+    final lateRaw = value['lateMinutes'];
+    if (windowEndRaw is! String || lateRaw is! int || lateRaw < 0) return null;
+    final windowEnd = DateTime.tryParse(windowEndRaw)?.toUtc();
+    if (windowEnd == null) return null;
+    final plannedRaw = value['plannedReturnUtc'];
+    DateTime? plannedReturn;
+    if (plannedRaw != null) {
+      if (plannedRaw is! String) return null;
+      plannedReturn = DateTime.tryParse(plannedRaw)?.toUtc();
+      if (plannedReturn == null) return null;
+    }
+    final rawUnplaced = value['unplacedPoiIds'];
+    if (rawUnplaced is! List) return null;
+    final unplaced = <int>[];
+    for (final entry in rawUnplaced) {
+      if (entry is! int || entry <= 0) return null;
+      unplaced.add(entry);
+    }
+    return ItineraryOverflow(
+      windowEndUtc: windowEnd,
+      plannedReturnUtc: plannedReturn,
+      lateMinutes: lateRaw,
+      unplacedPoiIds: List.unmodifiable(unplaced),
     );
   }
 

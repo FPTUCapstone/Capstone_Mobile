@@ -79,12 +79,23 @@ void main() {
   );
 
   test(
-    'standard search still requires radiusKm when location is supplied',
+    'standard search allows location without radiusKm and rejects radiusKm without coordinates',
     () async {
-      await expectLater(
-        repository.search(latitude: 16.06, longitude: 108.22),
-        throwsFormatException,
-      );
+      final adapter = respond({
+        'items': [],
+        'page': 1,
+        'pageSize': 50,
+        'totalCount': 0,
+      });
+
+      await repository.search(latitude: 16.06, longitude: 108.22);
+
+      final uri = adapter.lastOptions!.uri;
+      expect(uri.queryParameters['latitude'], '16.06');
+      expect(uri.queryParameters['longitude'], '108.22');
+      expect(uri.queryParameters.containsKey('radiusKm'), isFalse);
+
+      await expectLater(repository.search(radiusKm: 10), throwsFormatException);
     },
   );
 }

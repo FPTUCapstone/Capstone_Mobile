@@ -205,6 +205,7 @@ final class ItineraryGenerationRequest extends Equatable {
     this.endPoiId,
     this.budgetVnd,
     this.startLocationName,
+    this.lunchBreak = false,
   });
 
   final String startAt;
@@ -222,6 +223,7 @@ final class ItineraryGenerationRequest extends Equatable {
   final List<int> mandatoryPoiIds;
   final RestPreference restPreference;
   final String? startLocationName;
+  final bool lunchBreak;
 
   List<int> get normalizedMandatoryPoiIds =>
       List.unmodifiable([...mandatoryPoiIds]..sort());
@@ -245,6 +247,7 @@ final class ItineraryGenerationRequest extends Equatable {
     'mandatoryPoiIds': normalizedMandatoryPoiIds,
     'restPreference': _restPreferenceName(restPreference),
     'startLocationName': normalizedStartLocationName,
+    'lunchBreak': lunchBreak,
   };
 
   @override
@@ -264,6 +267,7 @@ final class ItineraryGenerationRequest extends Equatable {
     normalizedMandatoryPoiIds,
     restPreference,
     normalizedStartLocationName,
+    lunchBreak,
   ];
 }
 

@@ -4,7 +4,6 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:trip_mate_mobile/core/location/device_location_service.dart';
-import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi_search_result.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/point_of_interest_repository.dart';
@@ -178,7 +177,7 @@ void main() {
   });
 
   test(
-    'searching around a place without a radius reaches the 100 km planning limit',
+    'searching around a place without a radius leaves radiusKm null for unlimited search',
     () async {
       final repository = _PoiRepository();
       final cubit = PoiSearchCubit(
@@ -191,9 +190,8 @@ void main() {
         near: const DeviceLocation(latitude: 16.0544, longitude: 108.2022),
       );
 
-      expect(repository.lastRadiusKm, maxSearchRadiusKm);
-      expect(maxSearchRadiusKm, 100);
-      expect(cubit.state.scope?.radiusKm, 100);
+      expect(repository.lastRadiusKm, isNull);
+      expect(cubit.state.scope?.radiusKm, isNull);
       expect(repository.lastExcludeFoodAndDrink, isFalse);
       await cubit.close();
     },

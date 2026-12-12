@@ -85,6 +85,7 @@ void main() {
       restPreference: RestPreference.auto,
       returnToStart: true,
       searchRadiusKm: 25,
+      lunchBreak: false,
       budgetText: '500000',
       budgetVnd: 500000,
       budgetError: null,
@@ -1122,6 +1123,150 @@ void main() {
       );
     },
   );
+
+  testWidgets('lunch break switch defaults false and submits lunchBreak true', (
+    tester,
+  ) async {
+    final store = CreateItineraryDraftStore();
+    serviceLocator.registerSingleton(store);
+    addTearDown(serviceLocator.unregister<CreateItineraryDraftStore>);
+    final completer = Completer<GeneratedItinerary>();
+    final itineraryRepository = _DeferredItineraryRepository(completer);
+
+    final router = GoRouter(
+      initialLocation: AppRoutes.createItinerary,
+      routes: [
+        GoRoute(
+          path: AppRoutes.createItinerary,
+          builder: (_, _) => MultiBlocProvider(
+            providers: [
+              BlocProvider(
+                create: (_) =>
+                    CreateItineraryCubit(repository: itineraryRepository),
+              ),
+              BlocProvider(
+                create: (_) => PoiSearchCubit(
+                  locationService: _LocationService(),
+                  repository: _SinglePoiRepository(),
+                ),
+              ),
+            ],
+            child: const CreateItineraryPage(),
+          ),
+        ),
+        GoRoute(
+          name: AppRouteNames.itineraryDetail,
+          path: AppRoutes.itineraryDetail,
+          builder: (_, state) =>
+              Text('Navigated detail ${state.pathParameters['itineraryId']}'),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Dùng vị trí hiện tại'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('explore_around_field')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tìm kiếm địa điểm'),
+      'Da Nang',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Da Nang Beach'));
+    await tester.pumpAndSettle();
+
+    final lunchSwitchFinder = find.byKey(const Key('lunch_break_switch'));
+    await tester.scrollUntilVisible(
+      lunchSwitchFinder,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Nghỉ trưa 45 phút'), findsOneWidget);
+    expect(tester.widget<Switch>(lunchSwitchFinder).value, isFalse);
+
+    await tester.tap(lunchSwitchFinder);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(lunchSwitchFinder).value, isTrue);
+    expect(store.draft?.lunchBreak, isTrue);
+
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Tạo lịch trình tối ưu'),
+    );
+    await tester.pump();
+    expect(itineraryRepository.lastRequest?.lunchBreak, isTrue);
+    completer.complete(
+      const GeneratedItinerary(
+        schedulingRequestId: 10,
+        itineraryId: 99,
+        title: 'Lịch trình vượt giờ',
+        status: 'Draft',
+        totalEstimatedCost: 0,
+        totalDurationMinutes: 600,
+        items: [],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Navigated detail 99'), findsOneWidget);
+  });
+
+  testWidgets(
+    'mandatory POI search omits radiusKm and renders distance in km',
+    (tester) async {
+      final poiRepository = _RecordingSearchParamsPoiRepository();
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider(
+              create: (_) =>
+                  CreateItineraryCubit(repository: _ItineraryRepository()),
+            ),
+            BlocProvider(
+              create: (_) => PoiSearchCubit(
+                locationService: _LocationService(),
+                repository: poiRepository,
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: CreateItineraryPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Dùng vị trí hiện tại'));
+      await tester.pumpAndSettle();
+
+      final addMandatory = find.text('Thêm điểm nhất định ghé');
+      await tester.scrollUntilVisible(
+        addMandatory,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(addMandatory);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Tìm kiếm địa điểm'),
+        'Far',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+
+      expect(poiRepository.calls.length, 1);
+      expect(poiRepository.calls.single.latitude, 16.0);
+      expect(poiRepository.calls.single.longitude, 108.2);
+      expect(poiRepository.calls.single.radiusKm, isNull);
+      expect(find.textContaining('Đèo Hải Vân · '), findsOneWidget);
+      expect(find.textContaining('km'), findsAtLeastNWidgets(2));
+    },
+  );
 }
 
 final class _ItineraryRepository implements ItineraryRepository {
@@ -1319,6 +1464,41 @@ final class _ScopedPoiRepository implements PointOfInterestRepository {
         SelectablePoi(
           id: 2,
           name: 'POI in Scope B',
+          latitude: 16.05,
+          longitude: 108.25,
+          averageVisitDurationMinutes: 60,
+          openingHoursKnown: true,
+          hasShelter: false,
+        ),
+      ],
+      totalCount: 1,
+    );
+  }
+}
+
+final class _RecordingSearchParamsPoiRepository
+    implements PointOfInterestRepository {
+  final calls = <({double? latitude, double? longitude, int? radiusKm})>[];
+
+  @override
+  Future<SelectablePoiSearchResult> search({
+    double? latitude,
+    double? longitude,
+    int? radiusKm,
+    String? query,
+    int page = 1,
+    int pageSize = 50,
+    bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
+    bool favoritesOnly = false,
+  }) async {
+    calls.add((latitude: latitude, longitude: longitude, radiusKm: radiusKm));
+    return const SelectablePoiSearchResult(
+      items: [
+        SelectablePoi(
+          id: 77,
+          name: 'Distant Waterfall',
+          address: 'Đèo Hải Vân',
           latitude: 16.05,
           longitude: 108.25,
           averageVisitDurationMinutes: 60,

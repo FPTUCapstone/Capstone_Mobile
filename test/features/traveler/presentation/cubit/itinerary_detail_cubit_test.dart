@@ -373,6 +373,38 @@ void main() {
       expect(repository.sentRemovalReasons, everyElement(isEmpty));
     });
   });
+
+  test(
+    'rescheduleWithStayMinutes sends stayMinutes and uses a new idempotency key when minutes change',
+    () async {
+      final repository = _Repository(loaded: _twoStops)
+        ..updatedDetails.add(_twoStops);
+      final cubit = ItineraryDetailCubit(repository: repository);
+      addTearDown(cubit.close);
+
+      await cubit.load(10);
+      await cubit.rescheduleWithStayMinutes({201: 45});
+      await cubit.rescheduleWithStayMinutes({201: 90});
+
+      expect(repository.sentStops.length, 2);
+      expect(repository.sentStops[0][0].stayMinutes, 45);
+      expect(repository.sentStops[0][1].stayMinutes, isNull);
+      expect(repository.sentStops[1][0].stayMinutes, 90);
+      expect(repository.keys[0], isNot(repository.keys[1]));
+    },
+  );
+
+  test('dismissFillStop removes stop without sending removalReasons', () async {
+    final repository = _Repository(loaded: _twoStops);
+    final cubit = ItineraryDetailCubit(repository: repository);
+    addTearDown(cubit.close);
+
+    await cubit.load(10);
+    await cubit.dismissFillStop(202);
+
+    expect(repository.sentStops.single.map((s) => s.poiId), [201]);
+    expect(repository.sentRemovalReasons.single, isEmpty);
+  });
 }
 
 ItineraryDetailItem _visit(

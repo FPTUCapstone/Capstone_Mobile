@@ -11,6 +11,7 @@ import 'package:trip_mate_mobile/app/theme/app_typography.dart';
 import 'package:trip_mate_mobile/app/theme/coastal_palette.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/utils/trip_time_format.dart';
+import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_repository.dart';
 import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
 import 'package:trip_mate_mobile/features/stays/presentation/stay_pages.dart';
 import 'package:trip_mate_mobile/features/support_chat/domain/entities/support_chat.dart';
@@ -57,6 +58,7 @@ final class ItineraryDetailPage extends StatefulWidget {
     this.weatherTipsRepository,
     this.preTripCheckRepository,
     this.directionsRepository,
+    this.poiRepository,
     this.useMapbox,
     super.key,
   });
@@ -70,6 +72,7 @@ final class ItineraryDetailPage extends StatefulWidget {
 
   /// Routes the map legs; defaults to the registered Mapbox Directions.
   final RouteDirectionsRepository? directionsRepository;
+  final PoiRepository? poiRepository;
 
   /// Defaults to whether a Mapbox token is configured (else a drawn map).
   final bool? useMapbox;
@@ -113,6 +116,79 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
   );
   final _mapKey = GlobalKey<TripMapState>();
   final _rowKeys = <int, GlobalKey>{};
+  late final _poiRepository =
+      widget.poiRepository ?? locateOptional<PoiRepository>();
+  final _stayDrafts = <int, String>{};
+  String? _stayError;
+  int? _lastItineraryId;
+  int? _lastVersion;
+  final _unplacedNames = <int, String>{};
+  final _fetchingUnplaced = <int>{};
+  final _unplacedAttempts = <int, int>{};
+
+  void _syncUnplacedNames(ItineraryDetail detail) {
+    final overflow = detail.overflow;
+    final repo = _poiRepository;
+    if (overflow == null || repo == null) return;
+    for (final poiId in overflow.unplacedPoiIds) {
+      if (_unplacedNames.containsKey(poiId) || !_fetchingUnplaced.add(poiId)) {
+        continue;
+      }
+      unawaited(
+        repo
+            .getPoiDetail(poiId)
+            .then((poi) {
+              if (!mounted) return;
+              setState(() => _unplacedNames[poiId] = poi.name);
+            })
+            .catchError((_) {
+              // Try once more on the next refresh; after that the banner
+              // names the place generically.
+              final attempts = (_unplacedAttempts[poiId] ?? 0) + 1;
+              _unplacedAttempts[poiId] = attempts;
+              if (attempts < 2) _fetchingUnplaced.remove(poiId);
+            }),
+      );
+    }
+  }
+
+  void _handleRescheduleStays(BuildContext context, ItineraryDetail detail) {
+    final overrides = <int, int>{};
+    for (final item in detail.visitItems) {
+      final poiId = item.poiId;
+      if (poiId == null) continue;
+      final edited = _stayDrafts[item.itemId];
+      if (edited == null) continue;
+      final parsed = int.tryParse(edited.trim());
+      if (parsed == null || parsed < 15 || parsed > 600) {
+        setState(() {
+          _stayError = 'Thời gian dừng tại mỗi điểm phải từ 15 đến 600 phút.';
+        });
+        return;
+      }
+      overrides[poiId] = parsed;
+    }
+    setState(() => _stayError = null);
+    if (overrides.isEmpty) {
+      final fallback = <int, int>{};
+      for (final item in detail.visitItems) {
+        final poiId = item.poiId;
+        if (poiId != null && item.isStayCustom) {
+          fallback[poiId] = item.stayDurationMinutes;
+        }
+      }
+      unawaited(
+        context.read<ItineraryDetailCubit>().rescheduleWithStayMinutes(
+          fallback,
+        ),
+      );
+      return;
+    }
+    unawaited(
+      context.read<ItineraryDetailCubit>().rescheduleWithStayMinutes(overrides),
+    );
+  }
+
   int? _highlightedItemId;
 
   @override
@@ -204,6 +280,16 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
           unawaited(_weatherCubit.load(detail.itineraryId));
           // TM-234: risks of a trip today or tomorrow, again for each version.
           unawaited(_preTripCubit.load(detail));
+          _syncUnplacedNames(detail);
+          if (_lastItineraryId != detail.itineraryId ||
+              _lastVersion != detail.version) {
+            _lastItineraryId = detail.itineraryId;
+            _lastVersion = detail.version;
+            setState(() {
+              _stayDrafts.clear();
+              _stayError = null;
+            });
+          }
         }
         final messenger = ScaffoldMessenger.of(context);
         if (state.status == ItineraryDetailStatus.failure &&
@@ -269,6 +355,17 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
             highlightedItemId: _highlightedItemId,
             rowKeyOf: (itemId) => _rowKeys.putIfAbsent(itemId, GlobalKey.new),
             onSelectItem: _selectItem,
+            stayDrafts: _stayDrafts,
+            stayError: _stayError,
+            unplacedNames: _unplacedNames,
+            onStayMinutesChanged: (itemId, value) {
+              setState(() {
+                _stayDrafts[itemId] = value;
+                _stayError = null;
+              });
+            },
+            onRescheduleStays: () =>
+                _handleRescheduleStays(context, state.detail!),
           ),
         );
       },
@@ -288,6 +385,11 @@ final class _DetailContent extends StatelessWidget {
     this.map,
     this.highlightedItemId,
     this.preTripCheck,
+    this.stayDrafts = const {},
+    this.stayError,
+    this.unplacedNames = const {},
+    this.onStayMinutesChanged,
+    this.onRescheduleStays,
   });
 
   final ItineraryDetailState state;
@@ -302,6 +404,11 @@ final class _DetailContent extends StatelessWidget {
   final int? highlightedItemId;
   final GlobalKey Function(int itemId) rowKeyOf;
   final ValueChanged<ItineraryDetailItem> onSelectItem;
+  final Map<int, String> stayDrafts;
+  final String? stayError;
+  final Map<int, String> unplacedNames;
+  final void Function(int itemId, String value)? onStayMinutesChanged;
+  final VoidCallback? onRescheduleStays;
 
   @override
   Widget build(BuildContext context) {
@@ -645,14 +752,63 @@ final class _DetailContent extends StatelessWidget {
                     ),
                 ],
                 const SizedBox(height: 14),
-                Text(
-                  'Lộ trình tham quan chi tiết (${detail.items.length} điểm dừng)',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: palette.ink,
+                if (isDraft &&
+                    detail.overflow != null &&
+                    (detail.overflow!.lateMinutes > 0 ||
+                        detail.overflow!.unplacedPoiIds.isNotEmpty)) ...[
+                  _DraftOverflowBanner(
+                    palette: palette,
+                    overflow: detail.overflow!,
+                    unplacedNames: unplacedNames,
                   ),
+                  const SizedBox(height: 12),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Lộ trình tham quan chi tiết (${detail.items.length} điểm dừng)',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: palette.ink,
+                        ),
+                      ),
+                    ),
+                    if (detail.canEdit &&
+                        visits.isNotEmpty &&
+                        onRescheduleStays != null)
+                      OutlinedButton.icon(
+                        key: const Key('reschedule_stays_button'),
+                        onPressed: state.isBusy ? null : onRescheduleStays,
+                        icon: const Icon(Icons.schedule, size: 15),
+                        label: const Text('Xếp lại lịch'),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: AppTypography.uiFont,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
+                if (stayError != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    stayError!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: palette.error,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 6),
                 Divider(color: palette.border, height: 1),
                 if (usesMotorbike) ...[
@@ -788,6 +944,30 @@ final class _DetailContent extends StatelessWidget {
                             ? null
                             : state.shiftedArrivals[item.poiId],
                         riskText: _riskTextOf(item.itemId),
+                        isDraft: isDraft,
+                        onDismissFill:
+                            isDraft &&
+                                item.addedByFill &&
+                                state.canEditNow &&
+                                item.poiId != null
+                            ? () => cubit.dismissFillStop(item.poiId!)
+                            : null,
+                        stayMinutesText: stayDrafts[item.itemId],
+                        stayEditEnabled: state.canEditNow,
+                        onStayMinutesChanged:
+                            detail.canEdit &&
+                                item.itemKind == ItineraryItemKind.visit &&
+                                item.poiId != null &&
+                                onStayMinutesChanged != null
+                            ? (value) =>
+                                  onStayMinutesChanged!(item.itemId, value)
+                            : null,
+                        onChooseFood:
+                            ItineraryStops.isLunchBreak(item) &&
+                                canAddFood &&
+                                previousItem != null
+                            ? () => _addFood(context, previousItem)
+                            : null,
                         actions: visitIndex < 0
                             ? const {}
                             : _actionsFor(item, visits.length),
@@ -1315,7 +1495,11 @@ final class _StickyDetailBar extends StatelessWidget {
                               ),
                             ),
                             onPressed: isBusy ? null : onAccept,
-                            child: const Text('Chấp nhận lịch trình'),
+                            child: Text(
+                              (detail.overflow?.lateMinutes ?? 0) > 0
+                                  ? 'Chấp nhận (về trễ ${detail.overflow!.lateMinutes} phút)'
+                                  : 'Chấp nhận lịch trình',
+                            ),
                           ),
                         ),
                       ),
@@ -1760,4 +1944,91 @@ final class _BoundaryBufferNote extends StatelessWidget {
       ),
     );
   }
+}
+
+final class _DraftOverflowBanner extends StatelessWidget {
+  const _DraftOverflowBanner({
+    required this.palette,
+    required this.overflow,
+    required this.unplacedNames,
+  });
+
+  final CoastalPalette palette;
+  final ItineraryOverflow overflow;
+  final Map<int, String> unplacedNames;
+
+  @override
+  Widget build(BuildContext context) {
+    final plannedStr = overflow.plannedReturnUtc != null
+        ? tripClock(overflow.plannedReturnUtc!)
+        : null;
+    final windowEndStr = tripClock(overflow.windowEndUtc);
+    return Container(
+      key: const Key('draft_overflow_banner'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: palette.warningBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.warningText.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                size: 18,
+                color: palette.warningText,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  overflow.lateMinutes > 0
+                      ? 'Lịch trình hiện tại về trễ ${overflow.lateMinutes} phút'
+                      : 'Một số điểm chưa xếp được vào khung giờ',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: palette.warningText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (plannedStr != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Dự kiến về lúc $plannedStr (khung giờ kết thúc $windowEndStr).',
+              style: TextStyle(fontSize: 12, color: palette.warningText),
+            ),
+          ],
+          if (overflow.unplacedPoiIds.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Không xếp được: ${unplacedSummary(overflow.unplacedPoiIds, unplacedNames)}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: palette.warningText,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The places the draft could not fit, by name. A place whose name could not
+/// be loaded is counted instead of shown by its id.
+@visibleForTesting
+String unplacedSummary(List<int> poiIds, Map<int, String> names) {
+  final known = [for (final id in poiIds) ?names[id]];
+  final unknown = poiIds.length - known.length;
+  if (unknown == 0) return known.join(', ');
+  final rest = known.isEmpty
+      ? '$unknown điểm đã chọn'
+      : '$unknown điểm đã chọn khác';
+  return [...known, rest].join(', ');
 }
