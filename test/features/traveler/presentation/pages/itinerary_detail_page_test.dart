@@ -66,9 +66,14 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Địa điểm này hiện không hoạt động.'),
       200,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Địa điểm này hiện không hoạt động.'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('khoảng 15 phút'), 200);
+    await tester.scrollUntilVisible(
+      find.text('khoảng 15 phút'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('khoảng 15 phút'), findsOneWidget);
     expect(find.text('Chấp nhận lịch trình'), findsOneWidget);
     expect(find.byKey(const Key('reorder_stops_button')), findsOneWidget);
@@ -76,6 +81,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const Key('create_travel_group_button')),
       200,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.byKey(const Key('create_travel_group_button')), findsOneWidget);
     expect(find.text('Chấp nhận lịch trình'), findsOneWidget);
@@ -265,6 +271,7 @@ void main() {
         await tester.scrollUntilVisible(
           find.byKey(const Key('boundary_start_anchor')),
           200,
+          scrollable: find.byType(Scrollable).first,
         );
         expect(find.text('Chợ Cồn'), findsOneWidget);
         expect(find.text('08:00'), findsOneWidget);
@@ -273,6 +280,7 @@ void main() {
         await tester.scrollUntilVisible(
           find.byKey(const Key('boundary_end_anchor')),
           200,
+          scrollable: find.byType(Scrollable).first,
         );
         expect(find.text('Quay về Chợ Cồn'), findsOneWidget);
         expect(find.text('15:36'), findsOneWidget);
@@ -321,11 +329,13 @@ void main() {
         await tester.scrollUntilVisible(
           find.byKey(const Key('boundary_start_anchor')),
           200,
+          scrollable: find.byType(Scrollable).first,
         );
         expect(find.text('Chợ Cồn'), findsOneWidget);
         await tester.scrollUntilVisible(
           find.byKey(const Key('boundary_end_anchor')),
           200,
+          scrollable: find.byType(Scrollable).first,
         );
         expect(find.text('Bãi biển Mỹ Khê'), findsOneWidget);
         expect(

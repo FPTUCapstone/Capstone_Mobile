@@ -7,6 +7,13 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_sto
 /// every edit (leg transport, add, replace, remove, reorder) keeps the other
 /// legs as they are.
 abstract final class ItineraryStops {
+  static const lunchBreakLabel = 'Nghỉ ăn trưa';
+
+  static bool isLunchBreak(ItineraryDetailItem item) =>
+      item.itemKind == ItineraryItemKind.rest &&
+      item.poiId == null &&
+      item.recommendationReason?.trim() == lunchBreakLabel;
+
   /// The visit stops in order, each with its own outgoing transport: the mode
   /// of the leg that leaves it, i.e. the next item's (visit or break)
   /// `transportModeFromPrevious`, as stored per visit by the backend.
@@ -19,6 +26,9 @@ abstract final class ItineraryStops {
           poiId: visits[i].poiId!,
           transportModeToNext: i + 1 < visits.length
               ? _outgoingMode(items, visits[i])
+              : null,
+          stayMinutes: visits[i].isStayCustom
+              ? visits[i].stayDurationMinutes
               : null,
         ),
     ];
@@ -47,6 +57,14 @@ abstract final class ItineraryStops {
         i == target - 1 ? stops[i].withMode(mode) : stops[i],
     ]);
   }
+
+  static List<ItineraryStop> withStayMinutes(
+    List<ItineraryStop> stops,
+    Map<int, int> stayOverrides,
+  ) => List.unmodifiable([
+    for (final stop in stops)
+      stop.withStayMinutes(stayOverrides[stop.poiId] ?? stop.stayMinutes),
+  ]);
 
   /// Adds [poiId] right after [afterPoiId] (at the end when not found). The
   /// new stop leaves with the trip default transport.
@@ -79,8 +97,13 @@ abstract final class ItineraryStops {
           : stop,
   ]);
 
-  static List<ItineraryStop> remove(List<ItineraryStop> stops, int poiId) =>
-      List.unmodifiable(stops.where((stop) => stop.poiId != poiId));
+  static List<ItineraryStop> remove(List<ItineraryStop> stops, int poiId) {
+    final remaining = stops.where((stop) => stop.poiId != poiId).toList();
+    return List.unmodifiable([
+      for (var i = 0; i < remaining.length; i++)
+        i == remaining.length - 1 ? remaining[i].withMode(null) : remaining[i],
+    ]);
+  }
 
   /// Puts the stops in [orderedPoiIds] order (dropping the others). A stop
   /// keeps its leg transport only when it still leads to the same next stop.
@@ -95,6 +118,7 @@ abstract final class ItineraryStops {
     final modeOf = {
       for (final stop in stops) stop.poiId: stop.transportModeToNext,
     };
+    final stayOf = {for (final stop in stops) stop.poiId: stop.stayMinutes};
     return List.unmodifiable([
       for (var i = 0; i < orderedPoiIds.length; i++)
         ItineraryStop(
@@ -104,6 +128,7 @@ abstract final class ItineraryStops {
                   nextOf[orderedPoiIds[i]] == orderedPoiIds[i + 1]
               ? modeOf[orderedPoiIds[i]]
               : null,
+          stayMinutes: stayOf[orderedPoiIds[i]],
         ),
     ]);
   }
@@ -128,11 +153,15 @@ abstract final class ItineraryStops {
   }
 
   /// The visit after which a "lunch?" card belongs: the trip covers
-  /// 11:00–13:30 (Vietnam time), no restaurant is planned, and this stop's
-  /// departure is the closest to 12:00. Null when no card should be shown.
+  /// 11:00–13:30 (Vietnam time), no restaurant or planned lunch break is
+  /// present, and this stop's departure is the closest to 12:00.
   static int? lunchSlotAfterItemId(ItineraryDetail detail) {
     final visits = detail.visitItems;
-    if (visits.isEmpty || visits.any((item) => item.isFood)) return null;
+    if (visits.isEmpty ||
+        visits.any((item) => item.isFood) ||
+        detail.items.any(isLunchBreak)) {
+      return null;
+    }
     final start = detail.validFrom ?? detail.items.first.plannedArrival;
     final end = detail.validTo ?? detail.items.last.plannedDeparture;
     final noon = _coveredNoon(start, end);

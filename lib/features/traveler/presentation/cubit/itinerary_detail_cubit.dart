@@ -271,6 +271,27 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
     await updateStops(stops, removalReasons: {poiId: reason});
   }
 
+  /// UC-10 Draft Overflow: updates per-stop stay minutes and reschedules.
+  Future<void> rescheduleWithStayMinutes(Map<int, int> stayOverrides) async {
+    final detail = state.detail;
+    if (detail == null) return;
+    final stops = ItineraryStops.withStayMinutes(
+      ItineraryStops.current(detail),
+      stayOverrides,
+    );
+    if (stops.isEmpty) return;
+    await updateStops(stops);
+  }
+
+  /// UC-10 Draft Overflow: dismisses a system-suggested fill stop without asking for a removal reason.
+  Future<void> dismissFillStop(int poiId) async {
+    final detail = state.detail;
+    if (detail == null) return;
+    final stops = ItineraryStops.remove(ItineraryStops.current(detail), poiId);
+    if (stops.isEmpty) return;
+    await updateStops(stops);
+  }
+
   /// Re-sends the stops from before the last edit.
   Future<void> undo() async {
     if (isClosed) return;
@@ -301,7 +322,7 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
     }
     final pending = List<ItineraryStop>.unmodifiable(stops);
     final key = _keyFor(
-      'stops:${pending.map((stop) => '${stop.poiId}/${stop.transportModeToNext?.name}').join(',')}',
+      'stops:${pending.map((stop) => '${stop.poiId}/${stop.transportModeToNext?.name}/${stop.stayMinutes}').join(',')}',
     );
     emit(
       ItineraryDetailState(

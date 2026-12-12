@@ -79,6 +79,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
   var _restPreference = RestPreference.auto;
   var _returnToStart = true;
   var _searchRadiusKm = 10.0;
+  var _lunchBreak = false;
   double? _budgetVnd;
   String? _budgetError;
   final _budgetController = TextEditingController();
@@ -125,6 +126,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       restPreference: _restPreference,
       returnToStart: _returnToStart,
       searchRadiusKm: _searchRadiusKm,
+      lunchBreak: _lunchBreak,
       budgetText: _budgetController.text,
       budgetVnd: _budgetVnd,
       budgetError: _budgetError,
@@ -150,6 +152,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     _restPreference = draft.restPreference;
     _returnToStart = draft.returnToStart;
     _searchRadiusKm = draft.searchRadiusKm;
+    _lunchBreak = draft.lunchBreak;
     _budgetController.text = draft.budgetText;
     _budgetVnd = draft.budgetVnd;
     _budgetError = draft.budgetError;
@@ -345,6 +348,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
                         durationPresets: _durationPresets,
                         transportMode: _transportMode,
                         restPreference: _restPreference,
+                        lunchBreak: _lunchBreak,
                         budgetController: _budgetController,
                         budgetError: _budgetError,
                         hoursController: _hoursController,
@@ -359,6 +363,8 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
                             setState(() => _transportMode = value),
                         onRestChanged: (value) =>
                             setState(() => _restPreference = value),
+                        onLunchBreakChanged: (value) =>
+                            setState(() => _lunchBreak = value),
                         onBudgetChanged: _updateBudget,
                       ),
                       const SizedBox(height: 12),
@@ -606,8 +612,8 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
             ),
             _ => _startLocation,
           },
-          radiusKm: target == _PoiTarget.mandatory
-              ? _searchRadiusKm.round()
+          radiusKm: target == _PoiTarget.exploration && _startLocation != null
+              ? maxSearchRadiusKm
               : null,
           isExploration: isExploration,
           excludeAccommodation: target != _PoiTarget.end,
@@ -703,6 +709,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
         searchRadiusKm: _searchRadiusKm,
         mandatoryPoiIds: _mandatoryPois.map((poi) => poi.id).toList(),
         restPreference: _restPreference,
+        lunchBreak: _lunchBreak,
         budgetVnd: _budgetVnd,
         startLocationName: normalizeStartLocationName(_startLabel),
       ),
@@ -1718,6 +1725,7 @@ final class _SettingsCard extends StatelessWidget {
     required this.durationPresets,
     required this.transportMode,
     required this.restPreference,
+    required this.lunchBreak,
     required this.budgetController,
     required this.budgetError,
     required this.hoursController,
@@ -1730,6 +1738,7 @@ final class _SettingsCard extends StatelessWidget {
     required this.onDurationChanged,
     required this.onTransportChanged,
     required this.onRestChanged,
+    required this.onLunchBreakChanged,
     required this.onBudgetChanged,
   });
 
@@ -1742,6 +1751,7 @@ final class _SettingsCard extends StatelessWidget {
   final String? durationError;
   final TransportMode transportMode;
   final RestPreference restPreference;
+  final bool lunchBreak;
   final TextEditingController budgetController;
   final String? budgetError;
   final bool enabled;
@@ -1751,6 +1761,7 @@ final class _SettingsCard extends StatelessWidget {
   final ValueChanged<String> onDurationChanged;
   final ValueChanged<TransportMode> onTransportChanged;
   final ValueChanged<RestPreference> onRestChanged;
+  final ValueChanged<bool> onLunchBreakChanged;
   final ValueChanged<String> onBudgetChanged;
 
   static const _supportedTransportModes = [
@@ -2115,6 +2126,37 @@ final class _SettingsCard extends StatelessWidget {
               prefixText: '₫ ',
             ),
             onChanged: enabled ? onBudgetChanged : null,
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Nghỉ trưa 45 phút',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: palette.ink,
+                      ),
+                    ),
+                    Text(
+                      'Tự động chèn khoảng nghỉ trưa 45 phút nếu lịch trình qua buổi trưa',
+                      style: TextStyle(fontSize: 11, color: palette.secondary),
+                    ),
+                  ],
+                ),
+              ),
+              Switch.adaptive(
+                key: const Key('lunch_break_switch'),
+                value: lunchBreak,
+                activeThumbColor: Colors.white,
+                activeTrackColor: palette.primary,
+                onChanged: enabled ? onLunchBreakChanged : null,
+              ),
+            ],
           ),
         ],
       ),
@@ -2669,10 +2711,15 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
                 );
               }
               final poi = state.results[index];
+              final kmLabel = widget.near != null
+                  ? '${_haversineDistanceKm(widget.near!.latitude, widget.near!.longitude, poi.latitude, poi.longitude).toStringAsFixed(1)} km'
+                  : null;
+              final baseSubtitle =
+                  poi.address ?? poi.categoryName ?? 'Điểm tham quan';
               return ListTile(
                 title: Text(poi.name),
                 subtitle: Text(
-                  poi.address ?? poi.categoryName ?? 'Điểm tham quan',
+                  kmLabel == null ? baseSubtitle : '$baseSubtitle · $kmLabel',
                 ),
                 onTap: () =>
                     Navigator.of(context).pop(_PoiPickerResult.single(poi)),

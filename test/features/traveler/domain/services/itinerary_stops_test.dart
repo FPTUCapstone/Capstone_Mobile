@@ -183,5 +183,116 @@ void main() {
       ], to: vn(11, 30));
       expect(ItineraryStops.lunchSlotAfterItemId(morning), isNull);
     });
+
+    test('no card when a planned lunch break rest item is present', () {
+      final day = detail([
+        visit(1, 11, arrival: vn(8), stay: 120),
+        ItineraryDetailItem(
+          itemId: 9,
+          sequenceNo: 2,
+          poiId: null,
+          poiName: null,
+          category: null,
+          itemKind: ItineraryItemKind.rest,
+          plannedArrival: vn(12),
+          plannedDeparture: vn(12, 45),
+          travelDurationFromPreviousMinutes: 10,
+          stayDurationMinutes: 45,
+          estimatedCost: null,
+          isMandatory: false,
+          recommendationReason: 'Nghỉ ăn trưa',
+          isUnavailable: false,
+        ),
+        visit(3, 33, arrival: vn(13, 30)),
+      ]);
+      expect(ItineraryStops.lunchSlotAfterItemId(day), isNull);
+    });
+  });
+
+  group('custom stayMinutes', () {
+    test(
+      'preserves stayMinutes for custom stays across all stop operations',
+      () {
+        final customPlan = detail([
+          ItineraryDetailItem(
+            itemId: 1,
+            sequenceNo: 1,
+            poiId: 11,
+            poiName: 'A',
+            category: null,
+            itemKind: ItineraryItemKind.visit,
+            plannedArrival: vn(8),
+            plannedDeparture: vn(8, 45),
+            travelDurationFromPreviousMinutes: null,
+            stayDurationMinutes: 45,
+            estimatedCost: null,
+            isMandatory: true,
+            recommendationReason: null,
+            isUnavailable: false,
+            isStayCustom: true,
+          ),
+          visit(
+            2,
+            22,
+            arrival: vn(9),
+            stay: 60,
+            modeFromPrevious: TransportMode.motorbike,
+          ),
+          ItineraryDetailItem(
+            itemId: 3,
+            sequenceNo: 3,
+            poiId: 33,
+            poiName: 'C',
+            category: null,
+            itemKind: ItineraryItemKind.visit,
+            plannedArrival: vn(10, 30),
+            plannedDeparture: vn(12, 30),
+            travelDurationFromPreviousMinutes: 15,
+            stayDurationMinutes: 120,
+            estimatedCost: null,
+            isMandatory: false,
+            recommendationReason: null,
+            isUnavailable: false,
+            transportModeFromPrevious: TransportMode.car,
+            isStayCustom: true,
+          ),
+        ]);
+
+        final stops = ItineraryStops.current(customPlan);
+        expect(stops, const [
+          ItineraryStop(
+            poiId: 11,
+            transportModeToNext: TransportMode.motorbike,
+            stayMinutes: 45,
+          ),
+          ItineraryStop(poiId: 22, transportModeToNext: TransportMode.car),
+          ItineraryStop(poiId: 33, stayMinutes: 120),
+        ]);
+
+        expect(ItineraryStops.reorder(stops, [33, 11, 22]), const [
+          ItineraryStop(poiId: 33, stayMinutes: 120),
+          ItineraryStop(
+            poiId: 11,
+            transportModeToNext: TransportMode.motorbike,
+            stayMinutes: 45,
+          ),
+          ItineraryStop(poiId: 22),
+        ]);
+
+        expect(ItineraryStops.withStayMinutes(stops, {22: 30}), const [
+          ItineraryStop(
+            poiId: 11,
+            transportModeToNext: TransportMode.motorbike,
+            stayMinutes: 45,
+          ),
+          ItineraryStop(
+            poiId: 22,
+            transportModeToNext: TransportMode.car,
+            stayMinutes: 30,
+          ),
+          ItineraryStop(poiId: 33, stayMinutes: 120),
+        ]);
+      },
+    );
   });
 }

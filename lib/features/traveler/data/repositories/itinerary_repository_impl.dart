@@ -187,6 +187,7 @@ final class ItineraryRepositoryImpl
                 'poiId': stop.poiId,
                 if (stop.transportModeToNext case final mode?)
                   'transportModeToNext': transportModeApiName(mode),
+                'stayMinutes': ?stop.stayMinutes,
               },
           ],
           if (removalReasons.isNotEmpty)

@@ -18,6 +18,7 @@ typedef CreateItineraryDraft = ({
   RestPreference restPreference,
   bool returnToStart,
   double searchRadiusKm,
+  bool lunchBreak,
   String budgetText,
   double? budgetVnd,
   String? budgetError,

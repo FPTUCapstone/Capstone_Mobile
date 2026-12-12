@@ -32,14 +32,10 @@ final class PointOfInterestRepositoryImpl implements PointOfInterestRepository {
         'Location searches require both latitude and longitude.',
       );
     }
-    if (!favoritesOnly) {
-      final hasCompleteLocation = hasCoordinates && radiusKm != null;
-      if ((latitude != null || longitude != null || radiusKm != null) &&
-          !hasCompleteLocation) {
-        throw const FormatException(
-          'Location searches require latitude, longitude, and a radius.',
-        );
-      }
+    if (radiusKm != null && !hasCoordinates) {
+      throw const FormatException(
+        'Location searches with radiusKm require both latitude and longitude.',
+      );
     }
 
     try {

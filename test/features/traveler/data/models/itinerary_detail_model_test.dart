@@ -417,4 +417,85 @@ void main() {
       expect(malformed.returnLeg, isNull);
     },
   );
+
+  test(
+    'parses UC-10 draft overflow, isStayCustom, and addedByFill and preserves them in copies',
+    () {
+      final detail = ItineraryDetailModel.fromJson({
+        'itineraryId': 10,
+        'schedulingRequestId': 20,
+        'version': 1,
+        'status': 'Draft',
+        'canManage': true,
+        'totalDurationMinutes': 570,
+        'overflow': {
+          'windowEndUtc': '2026-12-12T07:00:00+00:00',
+          'plannedReturnUtc': '2026-12-12T08:30:00+00:00',
+          'lateMinutes': 90,
+          'unplacedPoiIds': [3801, 3802],
+        },
+        'items': [
+          {
+            'itemId': 1,
+            'sequenceNo': 1,
+            'poiId': 101,
+            'poiName': 'Cầu Vàng',
+            'kind': 'Visit',
+            'plannedArrival': '2026-12-12T00:00:00Z',
+            'plannedDeparture': '2026-12-12T00:45:00Z',
+            'stayDurationMinutes': 45,
+            'isMandatory': true,
+            'isUnavailable': false,
+            'isStayCustom': true,
+            'addedByFill': false,
+          },
+          {
+            'itemId': 2,
+            'sequenceNo': 2,
+            'poiId': 102,
+            'poiName': 'Chùa Linh Ứng',
+            'kind': 'Visit',
+            'plannedArrival': '2026-12-12T01:00:00Z',
+            'plannedDeparture': '2026-12-12T01:30:00Z',
+            'stayDurationMinutes': 30,
+            'isMandatory': false,
+            'isUnavailable': false,
+            'isStayCustom': false,
+            'addedByFill': true,
+          },
+        ],
+      }).toEntity();
+
+      expect(
+        detail.overflow,
+        ItineraryOverflow(
+          windowEndUtc: DateTime.utc(2026, 12, 12, 7),
+          plannedReturnUtc: DateTime.utc(2026, 12, 12, 8, 30),
+          lateMinutes: 90,
+          unplacedPoiIds: const [3801, 3802],
+        ),
+      );
+      expect(detail.items[0].isStayCustom, isTrue);
+      expect(detail.items[0].addedByFill, isFalse);
+      expect(detail.items[1].isStayCustom, isFalse);
+      expect(detail.items[1].addedByFill, isTrue);
+
+      final refreshed = detail.withItems([
+        detail.items[0].withFriendlyExplanation('Mới'),
+      ]);
+      expect(refreshed.overflow, detail.overflow);
+      expect(refreshed.items.single.isStayCustom, isTrue);
+
+      final legacy = ItineraryDetailModel.fromJson({
+        'itineraryId': 10,
+        'schedulingRequestId': 20,
+        'version': 1,
+        'status': 'Draft',
+        'canManage': true,
+        'totalDurationMinutes': 60,
+        'items': <Object>[],
+      }).toEntity();
+      expect(legacy.overflow, isNull);
+    },
+  );
 }
