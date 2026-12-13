@@ -77,9 +77,8 @@ void main() {
       endPoi: null,
       mandatoryPois: const [],
       startAt: DateTime.utc(2020, 1, 1, 9, 30),
+      endTime: const TimeOfDay(hour: 14, minute: 30),
       availableMinutes: 300,
-      hoursText: '5',
-      minutesText: '0',
       durationError: null,
       transportMode: TransportMode.car,
       restPreference: RestPreference.auto,
@@ -362,7 +361,7 @@ void main() {
   });
 
   group('time available', () {
-    Future<void> showDurationFields(WidgetTester tester) async {
+    Future<void> showTimeSection(WidgetTester tester) async {
       await tester.pumpWidget(buildPage());
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -370,88 +369,140 @@ void main() {
         300,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.pumpAndSettle();
     }
 
     String helperText(WidgetTester tester) => tester
         .widget<Text>(find.byKey(const Key('available_time_helper')))
         .data!;
 
-    testWidgets('duration preset updates hours and minutes fields', (
+    String fieldValue(WidgetTester tester, Key fieldKey) => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(fieldKey),
+            matching: find.byType(Text),
+          ),
+        )
+        .data!;
+
+    Future<void> pickEndTime(
+      WidgetTester tester, {
+      required int hour,
+      int minute = 0,
+    }) async {
+      await tester.ensureVisible(find.byKey(const Key('end_time_field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('end_time_field')));
+      await tester.pumpAndSettle();
+      final hourWheel = tester.widget<ListWheelScrollView>(
+        find.byKey(const Key('hour_wheel')),
+      );
+      final minuteWheel = tester.widget<ListWheelScrollView>(
+        find.byKey(const Key('minute_wheel')),
+      );
+      (hourWheel.controller! as FixedExtentScrollController).jumpToItem(hour);
+      (minuteWheel.controller! as FixedExtentScrollController).jumpToItem(
+        minute ~/ 5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xác nhận giờ'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pickStartTime(
+      WidgetTester tester, {
+      required int hour,
+      int minute = 0,
+    }) async {
+      await tester.ensureVisible(find.byKey(const Key('start_time_field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('start_time_field')));
+      await tester.pumpAndSettle();
+      final hourWheel = tester.widget<ListWheelScrollView>(
+        find.byKey(const Key('hour_wheel')),
+      );
+      final minuteWheel = tester.widget<ListWheelScrollView>(
+        find.byKey(const Key('minute_wheel')),
+      );
+      (hourWheel.controller! as FixedExtentScrollController).jumpToItem(hour);
+      (minuteWheel.controller! as FixedExtentScrollController).jumpToItem(
+        minute ~/ 5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xác nhận giờ'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('session preset updates start and end time fields', (
       tester,
     ) async {
       await tester.binding.setSurfaceSize(const Size(412, 915));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(buildPage());
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('available_hours_field')),
-        200,
-        scrollable: find.byType(Scrollable).first,
+      await showTimeSection(tester);
+      await tester.ensureVisible(
+        find.byKey(const Key('session_preset_morning')),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('start_date_field')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('4 giờ'));
+      await tester.tap(find.byKey(const Key('session_preset_morning')));
       await tester.pump();
 
-      final hoursField = tester.widget<TextField>(
-        find.byKey(const Key('available_hours_field')),
-      );
-      final minutesField = tester.widget<TextField>(
-        find.byKey(const Key('available_minutes_field')),
-      );
-      expect(hoursField.controller?.text, '4');
-      expect(minutesField.controller?.text, '0');
+      expect(fieldValue(tester, const Key('start_time_field')), '08:00');
+      expect(fieldValue(tester, const Key('end_time_field')), '12:00');
+      expect(helperText(tester), contains('Thời lượng 4 giờ'));
     });
 
-    testWidgets('accepts any hours and minutes up to 16 hours', (tester) async {
-      await showDurationFields(tester);
+    testWidgets(
+      'accepts start and end range up to 16 hours including overnight',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(412, 915));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await showTimeSection(tester);
 
-      await tester.enterText(
-        find.byKey(const Key('available_hours_field')),
-        '15',
+        await tester.ensureVisible(
+          find.byKey(const Key('session_preset_evening')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('session_preset_evening')));
+        await tester.pump();
+
+        // 17:30 -> 08:45 next day = 15h15m (<= 16h)
+        await pickEndTime(tester, hour: 8, minute: 45);
+
+        expect(
+          helperText(tester),
+          startsWith('Từ 1 giờ đến 16 giờ. Thời lượng 15 giờ 15 phút'),
+        );
+      },
+    );
+
+    testWidgets('rejects range less than one hour', (tester) async {
+      await showTimeSection(tester);
+      await tester.ensureVisible(
+        find.byKey(const Key('session_preset_morning')),
       );
-      await tester.enterText(
-        find.byKey(const Key('available_minutes_field')),
-        '15',
-      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('session_preset_morning')));
       await tester.pump();
 
-      expect(
-        helperText(tester),
-        startsWith('Từ 1 giờ đến 16 giờ. Kết thúc lúc '),
-      );
-    });
-
-    testWidgets('rejects less than one hour', (tester) async {
-      await showDurationFields(tester);
-
-      await tester.enterText(
-        find.byKey(const Key('available_hours_field')),
-        '0',
-      );
-      await tester.enterText(
-        find.byKey(const Key('available_minutes_field')),
-        '45',
-      );
-      await tester.pump();
+      // 08:00 -> 08:45 = 45m
+      await pickEndTime(tester, hour: 8, minute: 45);
 
       expect(helperText(tester), 'Thời lượng tối thiểu là 1 giờ.');
     });
 
     testWidgets('accepts a trip of exactly 16 hours', (tester) async {
-      await showDurationFields(tester);
-
-      await tester.enterText(
-        find.byKey(const Key('available_hours_field')),
-        '16',
+      await showTimeSection(tester);
+      await tester.ensureVisible(
+        find.byKey(const Key('session_preset_morning')),
       );
-      await tester.enterText(
-        find.byKey(const Key('available_minutes_field')),
-        '0',
-      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('session_preset_morning')));
       await tester.pump();
 
+      // 08:00 -> 00:00 next day = 16h
+      await pickEndTime(tester, hour: 0, minute: 0);
+
+      expect(helperText(tester), contains('Thời lượng 16 giờ'));
       expect(
         helperText(tester),
         isNot('Lịch trình tối đa 16 giờ trong một ngày.'),
@@ -459,38 +510,50 @@ void main() {
     });
 
     testWidgets('rejects more than 16 hours', (tester) async {
-      await showDurationFields(tester);
-
-      await tester.enterText(
-        find.byKey(const Key('available_hours_field')),
-        '16',
+      await showTimeSection(tester);
+      await tester.ensureVisible(
+        find.byKey(const Key('session_preset_morning')),
       );
-      await tester.enterText(
-        find.byKey(const Key('available_minutes_field')),
-        '1',
-      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('session_preset_morning')));
       await tester.pump();
+
+      // 08:00 -> 00:05 next day = 16h05m
+      await pickEndTime(tester, hour: 0, minute: 5);
 
       expect(helperText(tester), 'Lịch trình tối đa 16 giờ trong một ngày.');
     });
 
-    testWidgets('offers no multi-day preset', (tester) async {
-      await showDurationFields(tester);
+    testWidgets(
+      'auto-shifts end time forward when moving start time invalidates old range',
+      (tester) async {
+        await showTimeSection(tester);
+        await tester.ensureVisible(
+          find.byKey(const Key('session_preset_morning')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('session_preset_morning')));
+        await tester.pump();
 
-      expect(find.text('12 giờ'), findsOneWidget);
+        // Morning was 08:00 -> 12:00 (4h). Move start to 19:30 -> end becomes 23:30 (4h).
+        await pickStartTime(tester, hour: 19, minute: 30);
+
+        expect(fieldValue(tester, const Key('start_time_field')), '19:30');
+        expect(fieldValue(tester, const Key('end_time_field')), '23:30');
+        expect(helperText(tester), contains('Thời lượng 4 giờ'));
+      },
+    );
+
+    testWidgets('offers session presets and no multi-day preset', (
+      tester,
+    ) async {
+      await showTimeSection(tester);
+
+      expect(find.byKey(const Key('session_preset_morning')), findsOneWidget);
+      expect(find.byKey(const Key('session_preset_afternoon')), findsOneWidget);
+      expect(find.byKey(const Key('session_preset_full_day')), findsOneWidget);
+      expect(find.byKey(const Key('session_preset_evening')), findsOneWidget);
       expect(find.text('2 ngày'), findsNothing);
-    });
-
-    testWidgets('rejects more than 59 minutes', (tester) async {
-      await showDurationFields(tester);
-
-      await tester.enterText(
-        find.byKey(const Key('available_minutes_field')),
-        '75',
-      );
-      await tester.pump();
-
-      expect(helperText(tester), 'Nhập số giờ nguyên và 0–59 phút.');
     });
 
     testWidgets('opens Vietnamese Coastal date and wheel time bottom sheets', (
@@ -498,14 +561,7 @@ void main() {
     ) async {
       await tester.binding.setSurfaceSize(const Size(412, 915));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(buildPage());
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('available_hours_field')),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
+      await showTimeSection(tester);
       await tester.ensureVisible(find.byKey(const Key('start_date_field')));
       await tester.pumpAndSettle();
 
@@ -532,7 +588,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Xác nhận giờ'));
       await tester.pumpAndSettle();
-      expect(find.text('08:00'), findsOneWidget);
+      expect(fieldValue(tester, const Key('start_time_field')), '08:00');
     });
   });
 
@@ -1093,20 +1149,16 @@ void main() {
       await tester.tap(walkingChip);
       await tester.pumpAndSettle();
 
-      // Set available duration to 1 hour
-      final hoursField = find.byKey(const Key('available_hours_field'));
+      // Set time range to 4 hours via Morning preset ("Sáng" 08:00–12:00)
+      final morningChip = find.byKey(const Key('session_preset_morning'));
       await tester.scrollUntilVisible(
-        hoursField,
+        morningChip,
         -200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.ensureVisible(hoursField);
+      await tester.ensureVisible(morningChip);
       await tester.pumpAndSettle();
-      await tester.enterText(hoursField, '1');
-      await tester.enterText(
-        find.byKey(const Key('available_minutes_field')),
-        '0',
-      );
+      await tester.tap(morningChip);
       await tester.pumpAndSettle();
 
       // Scroll up to check feasibility warning alert

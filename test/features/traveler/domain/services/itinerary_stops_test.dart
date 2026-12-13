@@ -144,6 +144,45 @@ void main() {
         ItineraryStop(poiId: 11),
       ]);
     });
+
+    test(
+      'insertFillSuggestions inserts at descending indices and dedupes existing POIs',
+      () {
+        const base = [
+          ItineraryStop(
+            poiId: 11,
+            transportModeToNext: TransportMode.motorbike,
+            stayMinutes: 45,
+          ),
+          ItineraryStop(poiId: 22),
+        ];
+
+        final updated = ItineraryStops.insertFillSuggestions(base, const [
+          (poiId: 11, insertIndex: 0), // already in stops -> skipped
+          (poiId: 77, insertIndex: 1),
+          (poiId: 88, insertIndex: 1), // tie at 1 -> 77 before 88
+          (poiId: 66, insertIndex: 0),
+        ]);
+
+        expect(updated, const [
+          ItineraryStop(poiId: 66),
+          ItineraryStop(
+            poiId: 11,
+            transportModeToNext: TransportMode.motorbike,
+            stayMinutes: 45,
+          ),
+          ItineraryStop(
+            poiId: 77,
+            transportModeToNext: TransportMode.motorbike,
+          ),
+          ItineraryStop(
+            poiId: 88,
+            transportModeToNext: TransportMode.motorbike,
+          ),
+          ItineraryStop(poiId: 22),
+        ]);
+      },
+    );
   });
 
   test('arrival shifts list stops whose time moved, in minutes', () {

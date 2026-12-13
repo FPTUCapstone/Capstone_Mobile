@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart' show LocationPermission;
 import 'package:go_router/go_router.dart';
@@ -53,10 +52,42 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     'Cầu Rồng',
     'Mỹ Khê',
   ];
-  static const _durationPresets = <(String, int)>[
-    ('4 giờ', 240),
-    ('8 giờ', 480),
-    ('12 giờ', 720),
+  static const _sessionPresets = <(String, String, TimeOfDay, TimeOfDay)>[
+    (
+      'morning',
+      'Sáng',
+      TimeOfDay(hour: 8, minute: 0),
+      TimeOfDay(hour: 12, minute: 0),
+    ),
+    (
+      'afternoon',
+      'Chiều',
+      TimeOfDay(hour: 13, minute: 30),
+      TimeOfDay(hour: 17, minute: 30),
+    ),
+    (
+      'full_day',
+      'Cả ngày',
+      TimeOfDay(hour: 8, minute: 0),
+      TimeOfDay(hour: 17, minute: 0),
+    ),
+    (
+      'evening',
+      'Tối',
+      TimeOfDay(hour: 17, minute: 30),
+      TimeOfDay(hour: 21, minute: 30),
+    ),
+  ];
+  static const _endQuickTimes = <(int, int)>[
+    (11, 30),
+    (12, 0),
+    (16, 0),
+    (17, 0),
+    (17, 30),
+    (18, 0),
+    (20, 0),
+    (21, 30),
+    (22, 0),
   ];
 
   late final bool _useMapbox =
@@ -71,9 +102,9 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
   SelectablePoi? get _explorationPoi => _poiSelection.explorationPoi;
   List<SelectablePoi> get _mandatoryPois => _poiSelection.mandatoryPois;
   late DateTime _startAt;
+  late TimeOfDay _endTime;
   int? _availableMinutes = 480;
-  final _hoursController = TextEditingController(text: '8');
-  final _minutesController = TextEditingController(text: '0');
+  int _lastValidMinutes = 480;
   String? _durationError;
   var _transportMode = TransportMode.motorbike;
   var _restPreference = RestPreference.auto;
@@ -91,6 +122,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
   void initState() {
     super.initState();
     _startAt = planningWallClockNow().add(const Duration(minutes: 30));
+    _endTime = TimeOfDay.fromDateTime(_startAt.add(const Duration(hours: 8)));
     _restoreDraft();
     // A stay passed to this page wins over the drafted start point.
     final stay = widget.initialStay;
@@ -118,9 +150,8 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       endPoi: _endPoi,
       mandatoryPois: List.of(_mandatoryPois),
       startAt: _startAt,
+      endTime: _endTime,
       availableMinutes: _availableMinutes,
-      hoursText: _hoursController.text,
-      minutesText: _minutesController.text,
       durationError: _durationError,
       transportMode: _transportMode,
       restPreference: _restPreference,
@@ -144,9 +175,11 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       mandatoryPois: List.of(draft.mandatoryPois),
     );
     _startAt = _upcomingStart(draft.startAt);
+    _endTime = draft.endTime;
     _availableMinutes = draft.availableMinutes;
-    _hoursController.text = draft.hoursText;
-    _minutesController.text = draft.minutesText;
+    if (draft.availableMinutes case final mins?) {
+      _lastValidMinutes = mins;
+    }
     _durationError = draft.durationError;
     _transportMode = draft.transportMode;
     _restPreference = draft.restPreference;
@@ -181,8 +214,6 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
   @override
   void dispose() {
     _budgetController.dispose();
-    _hoursController.dispose();
-    _minutesController.dispose();
     super.dispose();
   }
 
@@ -344,21 +375,20 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
                       _SettingsCard(
                         palette: palette,
                         startAt: _startAt,
+                        endTime: _endTime,
                         availableMinutes: _availableMinutes,
-                        durationPresets: _durationPresets,
+                        sessionPresets: _sessionPresets,
                         transportMode: _transportMode,
                         restPreference: _restPreference,
                         lunchBreak: _lunchBreak,
                         budgetController: _budgetController,
                         budgetError: _budgetError,
-                        hoursController: _hoursController,
-                        minutesController: _minutesController,
                         durationError: _durationError,
                         enabled: !isGenerating,
                         onPickDate: _pickStartDate,
-                        onPickTime: _pickStartTimeOnly,
-                        onPresetDuration: _applyDurationPreset,
-                        onDurationChanged: (_) => _updateDuration(),
+                        onPickStartTime: _pickStartTimeOnly,
+                        onPickEndTime: _pickEndTimeOnly,
+                        onSessionPresetTap: _applySessionPreset,
                         onTransportChanged: (value) =>
                             setState(() => _transportMode = value),
                         onRestChanged: (value) =>
@@ -417,14 +447,24 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     context.read<PoiSearchCubit>().useCurrentLocation();
   }
 
-  void _applyDurationPreset(int totalMinutes) {
-    final hours = totalMinutes ~/ 60;
-    final minutes = totalMinutes % 60;
-    _hoursController.text = '$hours';
-    _minutesController.text = '$minutes';
+  void _applySessionPreset(TimeOfDay start, TimeOfDay end) {
+    final nextStart = DateTime(
+      _startAt.year,
+      _startAt.month,
+      _startAt.day,
+      start.hour,
+      start.minute,
+    );
+    final evaluated = _evaluateTimeRange(start, end);
     setState(() {
-      _availableMinutes = totalMinutes;
-      _durationError = null;
+      _formError = null;
+      _startAt = nextStart;
+      _endTime = end;
+      _availableMinutes = evaluated.minutes;
+      _durationError = evaluated.error;
+      if (evaluated.minutes case final mins?) {
+        _lastValidMinutes = mins;
+      }
     });
   }
 
@@ -466,34 +506,46 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     return null;
   }
 
-  /// Time available is typed freely (hours + minutes): one hour up to three
-  /// days, and the trip may run past midnight.
-  void _updateDuration() {
-    int? parse(TextEditingController controller) {
-      final text = controller.text.trim();
-      return text.isEmpty ? 0 : int.tryParse(text);
+  static ({int? minutes, bool nextDay, String? error}) _evaluateTimeRange(
+    TimeOfDay start,
+    TimeOfDay end,
+  ) {
+    final startTotal = start.hour * 60 + start.minute;
+    final endTotal = end.hour * 60 + end.minute;
+    final nextDay = endTotal <= startTotal;
+    final total = nextDay
+        ? 1440 - startTotal + endTotal
+        : endTotal - startTotal;
+    if (total < minAvailableMinutes) {
+      return (
+        minutes: null,
+        nextDay: nextDay,
+        error: 'Thời lượng tối thiểu là 1 giờ.',
+      );
     }
+    if (total > maxAvailableMinutes) {
+      return (
+        minutes: null,
+        nextDay: nextDay,
+        error: 'Lịch trình tối đa 16 giờ trong một ngày.',
+      );
+    }
+    return (minutes: total, nextDay: nextDay, error: null);
+  }
 
-    final hours = parse(_hoursController);
-    final minutes = parse(_minutesController);
-    setState(() {
-      if (hours == null || minutes == null || minutes > 59) {
-        _availableMinutes = null;
-        _durationError = 'Nhập số giờ nguyên và 0–59 phút.';
-        return;
-      }
-      final total = hours * 60 + minutes;
-      if (total < minAvailableMinutes) {
-        _availableMinutes = null;
-        _durationError = 'Thời lượng tối thiểu là 1 giờ.';
-      } else if (total > maxAvailableMinutes) {
-        _availableMinutes = null;
-        _durationError = 'Lịch trình tối đa 16 giờ trong một ngày.';
-      } else {
-        _availableMinutes = total;
-        _durationError = null;
-      }
-    });
+  static TimeOfDay _shiftTimeOfDay(TimeOfDay start, int deltaMinutes) {
+    final total =
+        (((start.hour * 60 + start.minute + deltaMinutes) % 1440) + 1440) %
+        1440;
+    return TimeOfDay(hour: total ~/ 60, minute: total % 60);
+  }
+
+  static String _formatDurationVi(int minutes) {
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    if (m == 0) return '$h giờ';
+    if (h == 0) return '$m phút';
+    return '$h giờ $m phút';
   }
 
   void _updateBudget(String text) {
@@ -545,7 +597,14 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       availableMinutes: _availableMinutes,
     );
     if (time == null || !mounted) return;
+    var nextEnd = _endTime;
+    var evaluated = _evaluateTimeRange(time, nextEnd);
+    if (evaluated.error != null) {
+      nextEnd = _shiftTimeOfDay(time, _lastValidMinutes);
+      evaluated = _evaluateTimeRange(time, nextEnd);
+    }
     setState(() {
+      _formError = null;
       _startAt = DateTime(
         _startAt.year,
         _startAt.month,
@@ -553,6 +612,41 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
         time.hour,
         time.minute,
       );
+      _endTime = nextEnd;
+      _availableMinutes = evaluated.minutes;
+      _durationError = evaluated.error;
+      if (evaluated.minutes case final mins?) {
+        _lastValidMinutes = mins;
+      }
+    });
+  }
+
+  Future<void> _pickEndTimeOnly() async {
+    final startClock = TimeOfDay.fromDateTime(_startAt);
+    final time = await showCoastalTimePickerSheet(
+      context: context,
+      title: 'Chọn giờ kết thúc',
+      initialTime: _endTime,
+      selectedDate: _startAt,
+      quickTimes: _endQuickTimes,
+      previewBuilder: (selected) {
+        final res = _evaluateTimeRange(startClock, selected);
+        if (res.error != null) return res.error;
+        final mins = res.minutes!;
+        final dayNote = res.nextDay ? 'sang ngày hôm sau' : 'cùng ngày';
+        return 'Thời lượng ${_formatDurationVi(mins)} ($dayNote)';
+      },
+    );
+    if (time == null || !mounted) return;
+    final evaluated = _evaluateTimeRange(startClock, time);
+    setState(() {
+      _formError = null;
+      _endTime = time;
+      _availableMinutes = evaluated.minutes;
+      _durationError = evaluated.error;
+      if (evaluated.minutes case final mins?) {
+        _lastValidMinutes = mins;
+      }
     });
   }
 
@@ -1721,21 +1815,20 @@ final class _SettingsCard extends StatelessWidget {
   const _SettingsCard({
     required this.palette,
     required this.startAt,
+    required this.endTime,
     required this.availableMinutes,
-    required this.durationPresets,
+    required this.sessionPresets,
     required this.transportMode,
     required this.restPreference,
     required this.lunchBreak,
     required this.budgetController,
     required this.budgetError,
-    required this.hoursController,
-    required this.minutesController,
     required this.durationError,
     required this.enabled,
     required this.onPickDate,
-    required this.onPickTime,
-    required this.onPresetDuration,
-    required this.onDurationChanged,
+    required this.onPickStartTime,
+    required this.onPickEndTime,
+    required this.onSessionPresetTap,
     required this.onTransportChanged,
     required this.onRestChanged,
     required this.onLunchBreakChanged,
@@ -1744,10 +1837,9 @@ final class _SettingsCard extends StatelessWidget {
 
   final CoastalPalette palette;
   final DateTime startAt;
+  final TimeOfDay endTime;
   final int? availableMinutes;
-  final List<(String, int)> durationPresets;
-  final TextEditingController hoursController;
-  final TextEditingController minutesController;
+  final List<(String, String, TimeOfDay, TimeOfDay)> sessionPresets;
   final String? durationError;
   final TransportMode transportMode;
   final RestPreference restPreference;
@@ -1756,9 +1848,9 @@ final class _SettingsCard extends StatelessWidget {
   final String? budgetError;
   final bool enabled;
   final VoidCallback onPickDate;
-  final VoidCallback onPickTime;
-  final ValueChanged<int> onPresetDuration;
-  final ValueChanged<String> onDurationChanged;
+  final VoidCallback onPickStartTime;
+  final VoidCallback onPickEndTime;
+  final void Function(TimeOfDay start, TimeOfDay end) onSessionPresetTap;
   final ValueChanged<TransportMode> onTransportChanged;
   final ValueChanged<RestPreference> onRestChanged;
   final ValueChanged<bool> onLunchBreakChanged;
@@ -1782,35 +1874,35 @@ final class _SettingsCard extends StatelessWidget {
     return '$dd/$mm/${startAt.year}';
   }
 
-  String _timeLabel(DateTime dt) {
-    final hh = dt.hour.toString().padLeft(2, '0');
-    final mm = dt.minute.toString().padLeft(2, '0');
+  String _clockLabel(int hour, int minute) {
+    final hh = hour.toString().padLeft(2, '0');
+    final mm = minute.toString().padLeft(2, '0');
     return '$hh:$mm';
   }
 
   String _endBadgeLabel() {
     final minutes = availableMinutes;
     if (minutes == null) return '';
+    final durationLabel = _CreateItineraryPageState._formatDurationVi(minutes);
     final end = startAt.add(Duration(minutes: minutes));
     final sameDay =
         end.year == startAt.year &&
         end.month == startAt.month &&
         end.day == startAt.day;
-    if (sameDay) {
-      return '${_timeLabel(startAt)} → ${_timeLabel(end)} (cùng ngày)';
-    }
-    final dd = end.day.toString().padLeft(2, '0');
-    final mm = end.month.toString().padLeft(2, '0');
-    return '${_timeLabel(startAt)} → ${_timeLabel(end)} ($dd/$mm)';
+    final daySuffix = sameDay
+        ? 'cùng ngày'
+        : 'sang ngày ${end.day.toString().padLeft(2, '0')}/${end.month.toString().padLeft(2, '0')}';
+    return '$durationLabel · $daySuffix';
   }
 
   String _endHelperLabel() {
     final minutes = availableMinutes;
     if (minutes == null) return '';
+    final durationLabel = _CreateItineraryPageState._formatDurationVi(minutes);
     final end = startAt.add(Duration(minutes: minutes));
     final dd = end.day.toString().padLeft(2, '0');
     final mm = end.month.toString().padLeft(2, '0');
-    return 'Từ 1 giờ đến 16 giờ. Kết thúc lúc ${_timeLabel(end)} ngày $dd/$mm/${end.year}.';
+    return 'Từ 1 giờ đến 16 giờ. Thời lượng $durationLabel (kết thúc ${_clockLabel(end.hour, end.minute)} ngày $dd/$mm/${end.year}).';
   }
 
   @override
@@ -1839,32 +1931,133 @@ final class _SettingsCard extends StatelessWidget {
             style: TextStyle(fontSize: 11.5, color: palette.secondary),
           ),
           const SizedBox(height: 12),
+          _MiniTapField(
+            fieldKey: const Key('start_date_field'),
+            palette: palette,
+            label: 'Ngày bắt đầu',
+            value: _dateLabel(),
+            icon: Icons.calendar_today_outlined,
+            onTap: enabled ? onPickDate : null,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Khung giờ nhanh',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: palette.ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (var i = 0; i < sessionPresets.length; i += 2) ...[
+            if (i > 0) const SizedBox(height: 8),
+            Row(
+              children: [
+                for (
+                  var j = i;
+                  j < i + 2 && j < sessionPresets.length;
+                  j++
+                ) ...[
+                  if (j > i) const SizedBox(width: 8),
+                  Expanded(
+                    child: Builder(
+                      builder: (context) {
+                        final (keyId, label, presetStart, presetEnd) =
+                            sessionPresets[j];
+                        final selected =
+                            startAt.hour == presetStart.hour &&
+                            startAt.minute == presetStart.minute &&
+                            endTime.hour == presetEnd.hour &&
+                            endTime.minute == presetEnd.minute;
+                        final rangeText =
+                            '${_clockLabel(presetStart.hour, presetStart.minute)}–${_clockLabel(presetEnd.hour, presetEnd.minute)}';
+                        return InkWell(
+                          key: Key('session_preset_$keyId'),
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: enabled
+                              ? () => onSessionPresetTap(presetStart, presetEnd)
+                              : null,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? palette.primary
+                                  : palette.surface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: selected
+                                    ? palette.primary
+                                    : palette.border,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: selected
+                                        ? palette.onPrimary
+                                        : palette.ink,
+                                  ),
+                                ),
+                                Text(
+                                  rangeText,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: selected
+                                        ? palette.onPrimary.withValues(
+                                            alpha: 0.85,
+                                          )
+                                        : palette.secondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(
-                child: _MiniTapField(
-                  fieldKey: const Key('start_date_field'),
-                  palette: palette,
-                  label: 'Ngày bắt đầu',
-                  value: _dateLabel(),
-                  icon: Icons.calendar_today_outlined,
-                  onTap: enabled ? onPickDate : null,
-                ),
-              ),
-              const SizedBox(width: 10),
               Expanded(
                 child: _MiniTapField(
                   fieldKey: const Key('start_time_field'),
                   palette: palette,
                   label: 'Giờ xuất phát',
-                  value: _timeLabel(startAt),
+                  value: _clockLabel(startAt.hour, startAt.minute),
                   icon: Icons.schedule_outlined,
-                  onTap: enabled ? onPickTime : null,
+                  onTap: enabled ? onPickStartTime : null,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _MiniTapField(
+                  fieldKey: const Key('end_time_field'),
+                  palette: palette,
+                  label: 'Giờ kết thúc',
+                  value: _clockLabel(endTime.hour, endTime.minute),
+                  icon: Icons.schedule_outlined,
+                  onTap: enabled ? onPickEndTime : null,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
             child: Wrap(
@@ -1902,89 +2095,6 @@ final class _SettingsCard extends StatelessWidget {
                   ),
               ],
             ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (final (label, mins) in durationPresets) ...[
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: enabled ? () => onPresetDuration(mins) : null,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 140),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: availableMinutes == mins
-                            ? palette.primary
-                            : palette.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: availableMinutes == mins
-                              ? palette.primary
-                              : palette.border,
-                        ),
-                      ),
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: availableMinutes == mins
-                              ? palette.onPrimary
-                              : palette.ink,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (mins != durationPresets.last.$2) const SizedBox(width: 6),
-              ],
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('available_hours_field'),
-                  controller: hoursController,
-                  enabled: enabled,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(2),
-                  ],
-                  decoration: const InputDecoration(
-                    labelText: 'Giờ',
-                    suffixText: 'g',
-                    isDense: true,
-                  ),
-                  onChanged: enabled ? onDurationChanged : null,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: TextField(
-                  key: const Key('available_minutes_field'),
-                  controller: minutesController,
-                  enabled: enabled,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(2),
-                  ],
-                  decoration: const InputDecoration(
-                    labelText: 'Phút',
-                    suffixText: 'ph',
-                    isDense: true,
-                  ),
-                  onChanged: enabled ? onDurationChanged : null,
-                ),
-              ),
-            ],
           ),
           Padding(
             padding: const EdgeInsets.only(top: 5),

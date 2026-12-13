@@ -2,8 +2,9 @@ import 'package:equatable/equatable.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/cost_kind.dart';
 
 /// `Food`: restaurants to add after a stop. `Replace`: places of the same
-/// category to swap in for a stop.
-enum SuggestionKind { food, replace }
+/// category to swap in for a stop. `Fill`: opt-in corridor places to fill
+/// spare time on a Draft itinerary.
+enum SuggestionKind { food, replace, fill }
 
 final class ItinerarySuggestions extends Equatable {
   const ItinerarySuggestions({
@@ -11,15 +12,23 @@ final class ItinerarySuggestions extends Equatable {
     required this.kind,
     required this.searchRadiusKm,
     required this.items,
+    this.spareMinutes,
   });
 
   final int itineraryId;
   final SuggestionKind kind;
   final double searchRadiusKm;
   final List<ItinerarySuggestion> items;
+  final int? spareMinutes;
 
   @override
-  List<Object?> get props => [itineraryId, kind, searchRadiusKm, items];
+  List<Object?> get props => [
+    itineraryId,
+    kind,
+    searchRadiusKm,
+    items,
+    spareMinutes,
+  ];
 }
 
 /// A place the traveler could add or swap in, already checked (not saved)
@@ -45,6 +54,8 @@ final class ItinerarySuggestion extends Equatable {
     this.overflowMinutes,
     this.overflowVnd,
     this.tripadvisor,
+    this.insertIndex,
+    this.stayDurationMinutes,
   });
 
   final int poiId;
@@ -76,6 +87,8 @@ final class ItinerarySuggestion extends Equatable {
   final int? overflowMinutes;
   final double? overflowVnd;
   final TripadvisorRating? tripadvisor;
+  final int? insertIndex;
+  final int? stayDurationMinutes;
 
   /// Whether this place fits only by extending the itinerary end time by a
   /// known positive number of minutes (ADR 0001).
@@ -122,6 +135,8 @@ final class ItinerarySuggestion extends Equatable {
     overflowMinutes,
     overflowVnd,
     tripadvisor,
+    insertIndex,
+    stayDurationMinutes,
   ];
 }
 

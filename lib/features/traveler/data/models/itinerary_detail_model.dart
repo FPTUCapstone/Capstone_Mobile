@@ -105,6 +105,7 @@ final class ItineraryDetailModel {
       longitude: readDouble(json['longitude']),
       isStayCustom: json['isStayCustom'] == true,
       addedByFill: json['addedByFill'] == true,
+      thumbnailUrl: json['thumbnailUrl'] as String?,
     );
   }
 

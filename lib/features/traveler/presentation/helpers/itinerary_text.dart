@@ -192,3 +192,35 @@ String? stopExplanationText({
   final reason = recommendationReason?.trim();
   return reason == null || reason.isEmpty ? null : reason;
 }
+
+const _poiCategoryViMap = <String, String>{
+  'nature': 'Thiên nhiên',
+  'natural attraction': 'Thiên nhiên',
+  'beach': 'Bãi biển',
+  'culture': 'Văn hóa',
+  'heritage': 'Di sản',
+  'culture & museum': 'Bảo tàng & Văn hóa',
+  'culture & heritage': 'Văn hóa & Di sản',
+  'museum': 'Bảo tàng',
+  'shopping': 'Mua sắm',
+  'entertainment': 'Giải trí',
+  'viewpoint': 'Điểm ngắm cảnh',
+  'relaxation': 'Thư giãn',
+  'architecture': 'Kiến trúc',
+  'food & drink': 'Ẩm thực',
+  'restaurant': 'Ẩm thực',
+  'cafe': 'Cà phê',
+  'theme park': 'Công viên giải trí',
+  'water park': 'Công viên nước',
+  'park': 'Công viên',
+  'religious': 'Tâm linh',
+  'landmark': 'Danh thắng',
+  'nightlife': 'Giải trí đêm',
+};
+
+/// Maps common English POI category names to Vietnamese; keeps localized labels.
+String? formatPoiCategoryVi(String? category) {
+  final trimmed = category?.trim();
+  if (trimmed == null || trimmed.isEmpty) return null;
+  return _poiCategoryViMap[trimmed.toLowerCase()] ?? trimmed;
+}

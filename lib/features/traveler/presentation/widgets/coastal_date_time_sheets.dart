@@ -34,6 +34,9 @@ Future<TimeOfDay?> showCoastalTimePickerSheet({
   required TimeOfDay initialTime,
   required DateTime selectedDate,
   int? availableMinutes,
+  String title = 'Chọn giờ xuất phát',
+  List<(int, int)>? quickTimes,
+  String? Function(TimeOfDay selected)? previewBuilder,
 }) {
   final palette = CoastalPalette.of(context);
   return showModalBottomSheet<TimeOfDay>(
@@ -48,6 +51,9 @@ Future<TimeOfDay?> showCoastalTimePickerSheet({
       initialTime: initialTime,
       selectedDate: _dateOnly(selectedDate),
       availableMinutes: availableMinutes,
+      title: title,
+      quickTimes: quickTimes,
+      previewBuilder: previewBuilder,
     ),
   );
 }
@@ -382,11 +388,17 @@ final class _CoastalTimePickerSheet extends StatefulWidget {
     required this.initialTime,
     required this.selectedDate,
     this.availableMinutes,
+    this.title = 'Chọn giờ xuất phát',
+    this.quickTimes,
+    this.previewBuilder,
   });
 
   final TimeOfDay initialTime;
   final DateTime selectedDate;
   final int? availableMinutes;
+  final String title;
+  final List<(int, int)>? quickTimes;
+  final String? Function(TimeOfDay selected)? previewBuilder;
 
   @override
   State<_CoastalTimePickerSheet> createState() =>
@@ -481,7 +493,10 @@ final class _CoastalTimePickerSheetState
   @override
   Widget build(BuildContext context) {
     final palette = CoastalPalette.of(context);
-    final preview = _endPreviewLabel();
+    final preview =
+        widget.previewBuilder?.call(TimeOfDay(hour: _hour, minute: _minute)) ??
+        _endPreviewLabel();
+    final quickTimes = widget.quickTimes ?? _quickTimes;
 
     return SafeArea(
       top: false,
@@ -495,7 +510,7 @@ final class _CoastalTimePickerSheetState
               children: [
                 Expanded(
                   child: Text(
-                    'Chọn giờ xuất phát',
+                    widget.title,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontFamily: AppTypography.displayFont,
                       fontSize: 17,
@@ -531,14 +546,14 @@ final class _CoastalTimePickerSheetState
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  for (final (h, m) in _quickTimes) ...[
+                  for (final (h, m) in quickTimes) ...[
                     _QuickPillChip(
                       palette: palette,
                       label: _hhmm(h, m),
                       selected: _hour == h && _minute == m,
                       onTap: () => _selectPreset(h, m),
                     ),
-                    if (h != _quickTimes.last.$1) const SizedBox(width: 8),
+                    if (h != quickTimes.last.$1) const SizedBox(width: 8),
                   ],
                 ],
               ),
