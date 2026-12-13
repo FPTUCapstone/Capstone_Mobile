@@ -194,7 +194,10 @@ class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
           if (!session.isAuthenticated ||
               session.operation == AuthSessionOperation.signOut) {
             locateOptional<ItineraryShareRetryStore>()?.clear();
-            locateOptional<CreateItineraryDraftStore>()?.clear();
+            if (!session.isOfflineReadOnly ||
+                session.operation == AuthSessionOperation.signOut) {
+              locateOptional<CreateItineraryDraftStore>()?.clear();
+            }
           }
           applySessionToRouter(_router, session);
           _syncGroupLocations();

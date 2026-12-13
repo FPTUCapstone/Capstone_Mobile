@@ -382,8 +382,11 @@ Future<void> configureDependencies({AppConfig? config}) async {
       () => ConnectivityNetworkInfo(serviceLocator()),
     )
     ..registerLazySingleton<SessionCoordinator>(SessionCoordinator.new)
-    ..registerLazySingleton<CreateItineraryDraftStore>(
-      CreateItineraryDraftStore.new,
+    ..registerSingleton<CreateItineraryDraftStore>(
+      await CreateItineraryDraftStore.open(
+        serviceLocator<SecureStorageService>(),
+        serviceLocator<OfflineAccessIdentity>().currentSessionKey,
+      ),
     )
     ..registerLazySingleton<DeviceLocationService>(
       GeolocatorDeviceLocationService.new,
