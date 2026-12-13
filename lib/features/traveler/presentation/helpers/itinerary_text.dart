@@ -1,6 +1,61 @@
+import 'dart:convert';
+
 import 'package:trip_mate_mobile/core/utils/trip_time_format.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
+
+const _cp1252Reverse = <int, int>{
+  0x20AC: 0x80,
+  0x201A: 0x82,
+  0x0192: 0x83,
+  0x201E: 0x84,
+  0x2026: 0x85,
+  0x2020: 0x86,
+  0x2021: 0x87,
+  0x02C6: 0x88,
+  0x2030: 0x89,
+  0x0160: 0x8A,
+  0x2039: 0x8B,
+  0x0152: 0x8C,
+  0x017D: 0x8E,
+  0x2018: 0x91,
+  0x2019: 0x92,
+  0x201C: 0x93,
+  0x201D: 0x94,
+  0x2022: 0x95,
+  0x2013: 0x96,
+  0x2014: 0x97,
+  0x02DC: 0x98,
+  0x2122: 0x99,
+  0x0161: 0x9A,
+  0x203A: 0x9B,
+  0x0153: 0x9C,
+  0x017E: 0x9E,
+  0x0178: 0x9F,
+};
+
+final _mojibakeHintPattern = RegExp(r'(?:Ã|Ä|Æ|á»|áº|Â[^\s])');
+
+/// Repairs legacy double-encoded UTF-8 text (stored as Latin-1 / Windows-1252)
+/// into proper Vietnamese Unicode without altering already-valid text.
+String repairVietnameseMojibake(String text) {
+  if (!_mojibakeHintPattern.hasMatch(text)) return text;
+  final bytes = <int>[];
+  for (final code in text.runes) {
+    if (code <= 0xFF) {
+      bytes.add(code);
+    } else if (_cp1252Reverse[code] case final mapped?) {
+      bytes.add(mapped);
+    } else {
+      return text;
+    }
+  }
+  try {
+    return utf8.decode(bytes, allowMalformed: false);
+  } on FormatException {
+    return text;
+  }
+}
 
 /// Vietnamese wording for itinerary titles, legs, and feasibility (Review 2).
 
@@ -17,7 +72,7 @@ String formatTripDisplayTitle({
   DateTime? validFrom,
   String fallback = 'Lịch trình chưa đặt tên',
 }) {
-  final trimmed = title?.trim();
+  final trimmed = title == null ? null : repairVietnameseMojibake(title).trim();
   final isGeneric =
       trimmed != null && _genericGeneratedTitlePattern.hasMatch(trimmed);
   if (trimmed != null && trimmed.isNotEmpty && !isGeneric) {
@@ -25,7 +80,7 @@ String formatTripDisplayTitle({
   }
 
   final stops = previewStopNames
-      .map((name) => name.trim())
+      .map((name) => repairVietnameseMojibake(name).trim())
       .where((name) => name.isNotEmpty)
       .take(3)
       .toList(growable: false);
@@ -187,9 +242,13 @@ String? stopExplanationText({
   String? friendlyExplanation,
   String? recommendationReason,
 }) {
-  final friendly = friendlyExplanation?.trim();
+  final friendly = friendlyExplanation == null
+      ? null
+      : repairVietnameseMojibake(friendlyExplanation).trim();
   if (friendly != null && friendly.isNotEmpty) return friendly;
-  final reason = recommendationReason?.trim();
+  final reason = recommendationReason == null
+      ? null
+      : repairVietnameseMojibake(recommendationReason).trim();
   return reason == null || reason.isEmpty ? null : reason;
 }
 

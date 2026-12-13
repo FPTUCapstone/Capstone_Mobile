@@ -8,6 +8,7 @@ import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
 import 'package:trip_mate_mobile/features/stays/presentation/stay_cubits.dart';
 import 'package:trip_mate_mobile/features/stays/presentation/stay_widgets.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_coastal_app_bar.dart';
+import 'package:trip_mate_mobile/shared/widgets/poi_cover_image.dart';
 
 final class StayDetailPage extends StatelessWidget {
   const StayDetailPage({
@@ -114,6 +115,23 @@ final class _FacilityInformation extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: SizedBox(
+            height: 164,
+            width: double.infinity,
+            child: PoiCoverImage(
+              name: facility.name,
+              extraContext: address,
+              imageUrl: facility.imageUrl,
+              fallback: const PoiCoverPlaceholder(
+                icon: Icons.hotel_outlined,
+                iconSize: 42,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
         Text(facility.name, style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: AppSpacing.xs),
         if (address != null && address.isNotEmpty) ...[

@@ -81,4 +81,29 @@ void main() {
     expect(find.text('Free rest time'), findsOneWidget);
     expect(find.text('AI sentence'), findsNothing);
   });
+
+  testWidgets('repairs legacy Vietnamese mojibake in explanation text', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _item(
+        reason:
+            'Tham quan BÃ¡o tÃ\u00A0ng QuÃ¢n khu 5 vÃ\u00A0 khu nhÃ\u00A0 sÃ\u00A0n BÃ¡c Há»“.',
+      ),
+    );
+
+    expect(
+      find.text('Tham quan Báo tàng Quân khu 5 và khu nhà sàn Bác Hồ.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('renders bundled landmark photo when matched by POI name', (
+    tester,
+  ) async {
+    await _pump(tester, _item(poiName: 'Marble Mountains - Thuy Son Peak'));
+
+    expect(find.byType(Image), findsOneWidget);
+  });
 }

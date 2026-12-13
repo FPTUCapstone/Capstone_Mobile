@@ -3,12 +3,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
+import 'package:trip_mate_mobile/app/theme/coastal_palette.dart';
 import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
 import 'package:trip_mate_mobile/features/stays/presentation/stay_cubits.dart';
 import 'package:trip_mate_mobile/features/stays/presentation/stay_widgets.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_coastal_app_bar.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_empty_state.dart';
+import 'package:trip_mate_mobile/shared/widgets/poi_cover_image.dart';
 
 export 'stay_detail_page.dart';
 
@@ -79,7 +81,12 @@ final class _StayCatalogViewState extends State<_StayCatalogView> {
         child: RefreshIndicator(
           onRefresh: () => cubit.refresh(query: _activeQuery),
           child: ListView(
-            padding: const EdgeInsets.all(AppSpacing.md),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.xl,
+            ),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
               TextField(
@@ -88,8 +95,26 @@ final class _StayCatalogViewState extends State<_StayCatalogView> {
                 textInputAction: TextInputAction.search,
                 onSubmitted: _applyQuery,
                 decoration: InputDecoration(
-                  labelText: 'Tìm nơi ở theo tên hoặc khu vực',
+                  hintText: 'Tìm nơi ở theo tên hoặc khu vực',
                   counterText: '',
+                  filled: true,
+                  fillColor: CoastalPalette.of(context).surface,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color: CoastalPalette.of(context).border,
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color: CoastalPalette.of(context).border,
+                    ),
+                  ),
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.search),
                     tooltip: 'Tìm nơi ở',
@@ -97,16 +122,18 @@ final class _StayCatalogViewState extends State<_StayCatalogView> {
                   ),
                 ),
               ),
+              const SizedBox(height: AppSpacing.xs),
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton.icon(
+                child: FilledButton.tonalIcon(
                   onPressed: () => context.push(
                     AppRoutes.stayRequests(itineraryId: widget.itineraryId),
                   ),
-                  icon: const Icon(Icons.receipt_long_outlined),
+                  icon: const Icon(Icons.receipt_long_outlined, size: 17),
                   label: const Text('Yêu cầu lưu trú của tôi'),
                 ),
               ),
+              const SizedBox(height: AppSpacing.sm),
               _ListFeedback(
                 loading: state.loading,
                 error: state.error,
@@ -405,7 +432,22 @@ final class _ItineraryStaysView extends StatelessWidget {
               for (final facility in facilities)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.bed_outlined),
+                  leading: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: PoiCoverImage(
+                        name: facility.name,
+                        extraContext: facility.address,
+                        imageUrl: facility.imageUrl,
+                        fallback: const PoiCoverPlaceholder(
+                          icon: Icons.bed_outlined,
+                          iconSize: 20,
+                        ),
+                      ),
+                    ),
+                  ),
                   title: Text(facility.name),
                   subtitle: Text(
                     facility.acceptingRequests
@@ -450,29 +492,125 @@ final class _StayFacilityCard extends StatelessWidget {
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    child: Material(
-      type: MaterialType.transparency,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.bed_outlined),
-            title: Text(facility.name),
-            subtitle: (facility.address?.trim().isNotEmpty ?? false)
-                ? Text(facility.address!)
-                : null,
-            trailing: const Icon(Icons.chevron_right),
-            onTap: onOpen,
+  Widget build(BuildContext context) {
+    final palette = CoastalPalette.of(context);
+    final address = facility.address?.trim();
+    final description = facility.description?.trim();
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: palette.ink.withValues(alpha: 0.06),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
           ),
-          StayAvailabilityBadge(accepting: facility.acceptingRequests),
-          const SizedBox(height: AppSpacing.xs),
-          StayStartingPointButton(facility: facility),
         ],
       ),
-    ),
-  );
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onOpen,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 124,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    PoiCoverImage(
+                      name: facility.name,
+                      extraContext: address,
+                      imageUrl: facility.imageUrl,
+                      fallback: const PoiCoverPlaceholder(
+                        icon: Icons.hotel_outlined,
+                      ),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.24),
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: 0.42),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 10,
+                      top: 10,
+                      child: StayAvailabilityBadge(
+                        accepting: facility.acceptingRequests,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                facility.name,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              if (address != null && address.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  address,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: palette.secondary),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right, color: palette.secondary),
+                      ],
+                    ),
+                    if (description != null && description.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: palette.secondary,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                    if (facility.startPoint != null) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: StayStartingPointButton(facility: facility),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 final class _ListFeedback extends StatelessWidget {

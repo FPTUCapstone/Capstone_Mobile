@@ -19,6 +19,7 @@ final class StayFacility {
     required this.acceptingRequests,
     this.address,
     this.description,
+    this.imageUrl,
   });
 
   final int poiId;
@@ -28,6 +29,7 @@ final class StayFacility {
   final double? longitude;
   final String? description;
   final bool acceptingRequests;
+  final String? imageUrl;
 
   ({double latitude, double longitude})? get startPoint {
     final lat = latitude;
@@ -52,6 +54,7 @@ final class StayFacility {
     longitude: longitude,
     description: description,
     acceptingRequests: false,
+    imageUrl: imageUrl,
   );
 }
 

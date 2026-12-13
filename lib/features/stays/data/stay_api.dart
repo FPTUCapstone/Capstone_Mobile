@@ -161,6 +161,7 @@ final class StayApi implements StayRepository {
     longitude: _readCoordinate(data['longitude']),
     description: data['description'] as String?,
     acceptingRequests: data['acceptingRequests'] as bool,
+    imageUrl: data['imageUrl'] as String?,
   );
 
   static double? _readCoordinate(Object? data) =>

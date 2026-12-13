@@ -246,6 +246,41 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
     });
   }
 
+  final _poiPhotos = <int, String?>{};
+  final _fetchingPoiPhotos = <int>{};
+
+  void _syncStopPhotos(ItineraryDetail detail) {
+    final repo = _poiRepository;
+    if (repo == null) return;
+    for (final item in detail.visitItems) {
+      final poiId = item.poiId;
+      if (poiId == null ||
+          (item.thumbnailUrl?.trim().isNotEmpty ?? false) ||
+          _poiPhotos.containsKey(poiId) ||
+          !_fetchingPoiPhotos.add(poiId)) {
+        continue;
+      }
+      unawaited(
+        repo
+            .getPoiDetail(poiId)
+            .then((poi) {
+              if (!mounted) return;
+              final photos = [...poi.photos]
+                ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+              final firstUrl = photos
+                  .map((p) => p.url.trim())
+                  .firstWhere((u) => u.isNotEmpty, orElse: () => '');
+              setState(
+                () => _poiPhotos[poiId] = firstUrl.isEmpty ? null : firstUrl,
+              );
+            })
+            .catchError((_) {
+              _fetchingPoiPhotos.remove(poiId);
+            }),
+      );
+    }
+  }
+
   void _syncUnplacedNames(ItineraryDetail detail) {
     final overflow = detail.overflow;
     final repo = _poiRepository;
@@ -402,6 +437,7 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
           unawaited(_preTripCubit.load(detail));
           _syncUnplacedNames(detail);
           _syncFillSuggestions(detail);
+          _syncStopPhotos(detail);
           if (_lastItineraryId != detail.itineraryId ||
               _lastVersion != detail.version) {
             _lastItineraryId = detail.itineraryId;
@@ -488,6 +524,7 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
                 _acceptFillSuggestions(context, state.detail!),
             onDismissFillSuggestions: () =>
                 _dismissFillSuggestions(state.detail!),
+            poiPhotos: _poiPhotos,
             onStayMinutesChanged: (itemId, value) {
               setState(() {
                 _stayDrafts[itemId] = value;
@@ -524,6 +561,7 @@ final class _DetailContent extends StatelessWidget {
     this.onToggleFillPoi,
     this.onAcceptFillSuggestions,
     this.onDismissFillSuggestions,
+    this.poiPhotos = const {},
     this.onStayMinutesChanged,
     this.onRescheduleStays,
   });
@@ -549,6 +587,7 @@ final class _DetailContent extends StatelessWidget {
   final void Function(int poiId, bool selected)? onToggleFillPoi;
   final VoidCallback? onAcceptFillSuggestions;
   final VoidCallback? onDismissFillSuggestions;
+  final Map<int, String?> poiPhotos;
   final void Function(int itemId, String value)? onStayMinutesChanged;
   final VoidCallback? onRescheduleStays;
 
@@ -655,13 +694,23 @@ final class _DetailContent extends StatelessWidget {
                 AppSpacing.xl,
               ),
               children: [
-                // Coastal Heritage header card
+                // Editorial Coastal Gradient header card
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: palette.border),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [palette.primary, palette.primaryHover],
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: palette.primary.withValues(alpha: 0.20),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -678,72 +727,101 @@ final class _DetailContent extends StatelessWidget {
                                 _HeaderPill(
                                   label: _statusLabel(detail.status),
                                   bg: isDraft
-                                      ? palette.warningBg
-                                      : palette.softAccent,
-                                  fg: isDraft
-                                      ? palette.warningText
-                                      : palette.primary,
+                                      ? palette.accent
+                                      : palette.success,
+                                  fg: palette.onPrimary,
                                 ),
                                 Text(
                                   '#${detail.itineraryId} · v${detail.version}',
                                   style: TextStyle(
                                     fontSize: 11,
-                                    color: palette.secondary,
+                                    color: palette.onPrimary.withValues(
+                                      alpha: 0.78,
+                                    ),
                                   ),
                                 ),
                                 if (_provenanceLabel(detail.provenance)
                                     case final provenance?)
                                   _HeaderPill(
                                     label: provenance,
-                                    bg: palette.softAccent,
-                                    fg: palette.primary,
+                                    bg: palette.onPrimary.withValues(
+                                      alpha: 0.16,
+                                    ),
+                                    fg: palette.onPrimary,
                                   ),
                               ],
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            detail.canManage
-                                ? 'Chủ lịch trình'
-                                : 'Chỉ xem (thành viên nhóm)',
-                            textAlign: TextAlign.end,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: palette.secondary,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.onPrimary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              detail.canManage
+                                  ? 'Chủ lịch trình'
+                                  : 'Chỉ xem (thành viên nhóm)',
+                              textAlign: TextAlign.end,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: palette.onPrimary,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       Text(
                         displayTitle,
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontFamily: AppTypography.displayFont,
-                          fontSize: 19,
+                          fontSize: 20,
                           height: 1.24,
                           fontWeight: FontWeight.w700,
-                          color: palette.ink,
+                          color: palette.onPrimary,
                         ),
                       ),
                       if (subMeta.isNotEmpty) ...[
-                        const SizedBox(height: 5),
-                        Text(
-                          subMeta.join(' · '),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: palette.secondary,
-                          ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.calendar_today_outlined,
+                              size: 13,
+                              color: palette.onPrimary.withValues(alpha: 0.84),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                subMeta.join(' · '),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: palette.onPrimary.withValues(
+                                    alpha: 0.88,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                       if (detail.canEdit) ...[
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
                         Wrap(
                           spacing: 6,
                           runSpacing: 6,
                           children: [
                             _HeaderActionPill(
                               palette: palette,
+                              heroStyle: true,
+                              icon: Icons.swap_vert_rounded,
                               label: 'Chỉnh sửa thứ tự',
                               onTap: state.isBusy
                                   ? null
@@ -753,6 +831,8 @@ final class _DetailContent extends StatelessWidget {
                               message: 'Tạo lại lịch trình',
                               child: _HeaderActionPill(
                                 palette: palette,
+                                heroStyle: true,
+                                icon: Icons.refresh_rounded,
                                 label: 'Tạo lại lịch trình',
                                 onTap: state.isBusy
                                     ? null
@@ -761,6 +841,8 @@ final class _DetailContent extends StatelessWidget {
                             ),
                             _HeaderActionPill(
                               palette: palette,
+                              heroStyle: true,
+                              icon: Icons.tune_rounded,
                               label: 'Tùy chỉnh lại',
                               onTap: state.isBusy
                                   ? null
@@ -829,22 +911,34 @@ final class _DetailContent extends StatelessWidget {
                   },
                 ),
                 if (map case final map?) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: palette.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: palette.border),
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color: palette.ink.withValues(alpha: 0.06),
+                          blurRadius: 14,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
                     child: Column(
                       children: [
                         Row(
                           children: [
+                            Icon(
+                              Icons.map_outlined,
+                              size: 16,
+                              color: palette.primary,
+                            ),
+                            const SizedBox(width: 6),
                             Text(
                               'Bản đồ lộ trình',
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
                                 color: palette.ink,
                               ),
@@ -857,8 +951,11 @@ final class _DetailContent extends StatelessWidget {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        map,
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: map,
+                        ),
                       ],
                     ),
                   ),
@@ -1053,10 +1150,38 @@ final class _DetailContent extends StatelessWidget {
                           top: AppSpacing.sm,
                           bottom: AppSpacing.xs,
                         ),
-                        child: Text(
-                          tripDate(item.plannedArrival),
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(color: palette.primary),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.softAccent,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.today_outlined,
+                                  size: 13,
+                                  color: palette.primary,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  tripDate(item.plannedArrival),
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: palette.primary,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     if (travelMinutes != null && entry.key > 0)
@@ -1083,6 +1208,12 @@ final class _DetailContent extends StatelessWidget {
                       child: ItineraryStopCard(
                         key: rowKeyOf(item.itemId),
                         item: item,
+                        thumbnailUrl:
+                            (item.thumbnailUrl?.trim().isNotEmpty ?? false)
+                            ? item.thumbnailUrl
+                            : (item.poiId == null
+                                  ? null
+                                  : poiPhotos[item.poiId]),
                         isHighlighted: item.itemId == highlightedItemId,
                         showTimelineConnector:
                             hasNext || detail.returnLeg != null,
@@ -1141,10 +1272,29 @@ final class _DetailContent extends StatelessWidget {
                           key: const Key('lunch_card'),
                           decoration: BoxDecoration(
                             color: palette.surface,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: palette.border),
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: palette.ink.withValues(alpha: 0.05),
+                                blurRadius: 12,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
                           ),
                           child: ListTile(
+                            leading: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: palette.warningBg,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                Icons.restaurant_outlined,
+                                size: 19,
+                                color: palette.accent,
+                              ),
+                            ),
                             title: const Text('🍜 Bữa trưa?'),
                             subtitle: const Text(
                               'Thêm một quán ăn gần chặng này.',
@@ -1496,29 +1646,53 @@ final class _HeaderActionPill extends StatelessWidget {
     required this.palette,
     required this.label,
     required this.onTap,
+    this.icon,
+    this.heroStyle = false,
   });
 
   final CoastalPalette palette;
   final String label;
   final VoidCallback? onTap;
+  final IconData? icon;
+  final bool heroStyle;
 
   @override
   Widget build(BuildContext context) {
+    final bg = heroStyle
+        ? palette.onPrimary.withValues(alpha: 0.14)
+        : palette.surface;
+    final fg = heroStyle
+        ? (onTap == null
+              ? palette.onPrimary.withValues(alpha: 0.5)
+              : palette.onPrimary)
+        : (onTap == null ? palette.secondary : palette.ink);
+    final sideColor = heroStyle
+        ? palette.onPrimary.withValues(alpha: 0.24)
+        : palette.border;
     return Material(
-      color: palette.surface,
-      shape: StadiumBorder(side: BorderSide(color: palette.border)),
+      color: bg,
+      shape: StadiumBorder(side: BorderSide(color: sideColor)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: onTap == null ? palette.secondary : palette.ink,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon case final iconData?) ...[
+                Icon(iconData, size: 13, color: fg),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: fg,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1577,7 +1751,16 @@ final class _StickyDetailBar extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: palette.surface,
-        border: Border(top: BorderSide(color: palette.border)),
+        border: Border(
+          top: BorderSide(color: palette.border.withValues(alpha: 0.7)),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: palette.ink.withValues(alpha: 0.06),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
+          ),
+        ],
       ),
       child: SafeArea(
         top: false,
@@ -1606,11 +1789,16 @@ final class _StickyDetailBar extends StatelessWidget {
                         child: OutlinedButton.icon(
                           key: const Key('reorder_stops_button'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: palette.ink,
-                            side: BorderSide(color: palette.border),
+                            backgroundColor: palette.softAccent.withValues(
+                              alpha: 0.55,
+                            ),
+                            foregroundColor: palette.primary,
+                            side: BorderSide(
+                              color: palette.primary.withValues(alpha: 0.25),
+                            ),
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(11),
+                              borderRadius: BorderRadius.circular(14),
                             ),
                           ),
                           onPressed: isBusy ? null : onOpenEditor,
@@ -1626,10 +1814,10 @@ final class _StickyDetailBar extends StatelessWidget {
                           height: 44,
                           child: FilledButton.icon(
                             style: FilledButton.styleFrom(
-                              backgroundColor: palette.primary,
+                              backgroundColor: palette.accent,
                               foregroundColor: palette.onPrimary,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(11),
+                                borderRadius: BorderRadius.circular(14),
                               ),
                             ),
                             onPressed: isBusy ? null : onStartNavigation,
@@ -1647,10 +1835,10 @@ final class _StickyDetailBar extends StatelessWidget {
                           height: 44,
                           child: FilledButton(
                             style: FilledButton.styleFrom(
-                              backgroundColor: palette.primary,
+                              backgroundColor: palette.accent,
                               foregroundColor: palette.onPrimary,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(11),
+                                borderRadius: BorderRadius.circular(14),
                               ),
                             ),
                             onPressed: isBusy ? null : onAccept,

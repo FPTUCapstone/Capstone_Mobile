@@ -7,6 +7,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_gen
 import 'package:trip_mate_mobile/features/traveler/domain/services/itinerary_stops.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_text.dart';
 import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
+import 'package:trip_mate_mobile/shared/widgets/poi_cover_image.dart';
 
 enum ItineraryStopAction { replace, remove, reviews }
 
@@ -32,6 +33,7 @@ final class ItineraryStopCard extends StatelessWidget {
     this.stayEditEnabled = true,
     this.onStayMinutesChanged,
     this.onChooseFood,
+    this.thumbnailUrl,
     super.key,
   });
 
@@ -58,6 +60,7 @@ final class ItineraryStopCard extends StatelessWidget {
   final bool stayEditEnabled;
   final ValueChanged<String>? onStayMinutesChanged;
   final VoidCallback? onChooseFood;
+  final String? thumbnailUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -69,359 +72,50 @@ final class ItineraryStopCard extends StatelessWidget {
 
     final markerColor = isRest
         ? palette.secondary
-        : (item.isFood ? palette.accent : palette.primary);
+        : (isHighlighted || stopNumber == 1
+              ? palette.accent
+              : (item.isFood ? palette.accent : palette.primary));
 
-    final card = Material(
-      color: isHighlighted ? palette.softAccent : palette.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(15),
-        side: BorderSide(
-          color: isHighlighted ? palette.primary : palette.border,
-          width: isHighlighted ? 1.5 : 1,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 8, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              tripClock(item.plannedArrival),
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: palette.ink,
-                              ),
-                            ),
-                            Text(
-                              ' – ${tripClock(item.plannedDeparture)}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: palette.secondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (item.isMandatory)
-                          _StopPill(
-                            label: 'Điểm bắt buộc',
-                            bg: palette.softAccent,
-                            fg: palette.primary,
-                          )
-                        else if (!isRest)
-                          _StopPill(
-                            label: item.isFood ? 'Ẩm thực' : 'Điểm tham quan',
-                            bg: item.isFood
-                                ? palette.warningBg
-                                : palette.softAccent,
-                            fg: item.isFood
-                                ? palette.warningText
-                                : palette.primary,
-                          )
-                        else
-                          _StopPill(
-                            label: isLunchBreak
-                                ? 'Nghỉ trưa — chưa chọn quán'
-                                : 'Dừng nghỉ',
-                            bg: palette.canvas,
-                            fg: palette.secondary,
-                          ),
-                        if (isDraft && item.addedByFill)
-                          _DismissibleNewPill(
-                            itemId: item.itemId,
-                            bg: palette.softAccent,
-                            fg: palette.primary,
-                            onDismiss: onDismissFill,
-                          ),
-                        if (formatPoiCategoryVi(item.category)
-                            case final category?)
-                          _StopPill(
-                            label: category,
-                            bg: palette.canvas,
-                            fg: palette.secondary,
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (actions.isNotEmpty && onAction != null)
-                    PopupMenuButton<ItineraryStopAction>(
-                      tooltip: 'Tùy chọn cho ${item.poiName ?? 'địa điểm này'}',
-                      icon: Icon(
-                        Icons.more_horiz,
-                        size: 20,
-                        color: palette.secondary,
-                      ),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 32,
-                        minHeight: 32,
-                      ),
-                      onSelected: onAction,
-                      itemBuilder: (_) => [
-                        for (final action in ItineraryStopAction.values)
-                          if (actions.contains(action))
-                            PopupMenuItem(
-                              value: action,
-                              child: Text(switch (action) {
-                                ItineraryStopAction.replace => 'Thay địa điểm',
-                                ItineraryStopAction.remove => 'Bỏ khỏi lịch',
-                                ItineraryStopAction.reviews => 'Xem đánh giá',
-                              }),
-                            ),
-                      ],
-                    ),
-                ],
-              ),
-              const SizedBox(height: 5),
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (item.poiId != null &&
-                            (item.thumbnailUrl?.trim().isNotEmpty ?? false))
-                          Image.network(
-                            item.thumbnailUrl!.trim(),
-                            key: Key('stop_thumbnail_${item.itemId}'),
-                            width: 52,
-                            height: 52,
-                            fit: BoxFit.cover,
-                            frameBuilder: (context, child, frame, _) => Padding(
-                              padding: const EdgeInsets.only(right: 10),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: child,
-                              ),
-                            ),
-                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                          ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isLunchBreak
-                                    ? 'Nghỉ ăn trưa'
-                                    : (isRest
-                                          ? 'Nghỉ ngơi'
-                                          : (item.poiName ?? 'Điểm tham quan')),
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: palette.ink,
-                                    ),
-                              ),
-                              const SizedBox(height: 6),
-                              Container(
-                                padding: const EdgeInsets.only(left: 8),
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                    left: BorderSide(
-                                      color: palette.border,
-                                      width: 2,
-                                    ),
-                                  ),
-                                ),
-                                child: Text(
-                                  isLunchBreak
-                                      ? 'Khoảng nghỉ ăn trưa dự kiến — chọn quán ăn gần đây nếu muốn'
-                                      : isRest
-                                      ? (item.poiName ??
-                                            item.recommendationReason ??
-                                            'Thời gian nghỉ')
-                                      : (stopExplanationText(
-                                              friendlyExplanation:
-                                                  item.friendlyExplanation,
-                                              recommendationReason:
-                                                  item.recommendationReason,
-                                            ) ??
-                                            'Địa điểm gợi ý'),
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: palette.secondary,
-                                        height: 1.38,
-                                      ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (item.isUnavailable) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Địa điểm này hiện không hoạt động.',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: palette.error,
-                        ),
-                      ),
-                    ],
-                    if (riskText case final risk?) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Cần xem lại: $risk',
-                        key: const Key('stop_pre_trip_risk'),
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: palette.warningText,
-                        ),
-                      ),
-                    ],
-                    if (isLunchBreak && onChooseFood != null) ...[
-                      const SizedBox(height: 6),
-                      OutlinedButton.icon(
-                        key: Key('choose_food_${item.itemId}'),
-                        onPressed: onChooseFood,
-                        icon: const Icon(Icons.restaurant_menu, size: 15),
-                        label: const Text('Chọn quán'),
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          textStyle: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (shift != null && shift != 0)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        // The "⟲" glyph is decoration: screen readers hear
-                        // "Giờ đến lùi 25 phút".
-                        child: Semantics(
-                          container: true,
-                          label: shift > 0
-                              ? 'Giờ đến lùi ${vietnameseDuration(shift)}'
-                              : 'Giờ đến sớm ${vietnameseDuration(shift)}',
-                          excludeSemantics: true,
-                          child: Text(
-                            shift > 0
-                                ? '⟲ lùi ${vietnameseDuration(shift)}'
-                                : '⟲ sớm ${vietnameseDuration(shift)}',
-                            key: ValueKey('shift_badge_${item.itemId}'),
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: palette.accent,
-                            ),
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 10),
-                    Divider(color: palette.border, height: 1),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          'Thời gian dừng:',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: palette.secondary,
-                          ),
-                        ),
-                        Text(
-                          '${item.stayDurationMinutes} phút',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: palette.ink,
-                          ),
-                        ),
-                        if (!isRest && onStayMinutesChanged != null)
-                          _StayMinutesField(
-                            fieldKey: Key('stay_minutes_input_${item.itemId}'),
-                            value:
-                                stayMinutesText ??
-                                '${item.stayDurationMinutes}',
-                            enabled: stayEditEnabled,
-                            palette: palette,
-                            onChanged: onStayMinutesChanged!,
-                          ),
-                        if (!isRest && provenanceTag != null)
-                          _StopPill(
-                            label: provenanceTag!,
-                            bg: palette.softAccent,
-                            fg: palette.primary,
-                          ),
-                      ],
-                    ),
-                    if (!isRest) ...[
-                      const SizedBox(height: 5),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              visitPriceLabel(
-                                item.estimatedCost,
-                                item.costKind,
-                              ),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: palette.secondary,
-                              ),
-                            ),
-                          ),
-                          if (onOpenDetail != null) ...[
-                            const SizedBox(width: 8),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(6),
-                              onTap: onOpenDetail,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 2,
-                                ),
-                                child: Text(
-                                  'Chi tiết địa điểm →',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: palette.primary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+    final card = Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: (isHighlighted ? palette.accent : palette.ink).withValues(
+              alpha: isHighlighted ? 0.14 : 0.06,
+            ),
+            blurRadius: isHighlighted ? 16 : 12,
+            offset: const Offset(0, 4),
           ),
+        ],
+      ),
+      child: Material(
+        color: isHighlighted
+            ? palette.accent.withValues(alpha: 0.06)
+            : palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: isHighlighted
+              ? BorderSide(color: palette.accent, width: 1.5)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: isRest
+              ? _buildCompactRestCard(
+                  context: context,
+                  palette: palette,
+                  isLunchBreak: isLunchBreak,
+                  shift: shift,
+                  onAction: onAction,
+                )
+              : _buildPhotoVisitCard(
+                  context: context,
+                  palette: palette,
+                  shift: shift,
+                  onAction: onAction,
+                ),
         ),
       ),
     );
@@ -478,6 +172,518 @@ final class ItineraryStopCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Widget _buildPhotoVisitCard({
+    required BuildContext context,
+    required CoastalPalette palette,
+    required int? shift,
+    required ValueChanged<ItineraryStopAction>? onAction,
+  }) {
+    final categoryIcon = _categoryIcon(
+      isLunchBreak: false,
+      isRest: false,
+      isFood: item.isFood,
+      category: item.category,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 132,
+          width: double.infinity,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              PoiCoverImage(
+                key:
+                    (item.poiId != null &&
+                        (item.thumbnailUrl?.trim().isNotEmpty ?? false))
+                    ? Key('stop_thumbnail_${item.itemId}')
+                    : null,
+                name: item.poiName,
+                extraContext: item.category,
+                imageUrl: item.thumbnailUrl?.trim().isNotEmpty == true
+                    ? item.thumbnailUrl
+                    : thumbnailUrl,
+                fallback: PoiCoverPlaceholder(
+                  icon: categoryIcon,
+                  bgColor: item.isFood ? palette.warningBg : palette.softAccent,
+                  iconColor: item.isFood ? palette.accent : palette.primary,
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.42),
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.56),
+                    ],
+                    stops: const [0.0, 0.46, 1.0],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.94),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    tripClock(item.plannedArrival),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: isHighlighted
+                                          ? palette.accent
+                                          : palette.primary,
+                                    ),
+                                  ),
+                                  Text(
+                                    ' – ${tripClock(item.plannedDeparture)}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.secondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (actions.isNotEmpty && onAction != null)
+                          Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.48),
+                              shape: BoxShape.circle,
+                            ),
+                            child: _stopActionsMenu(
+                              iconColor: Colors.white,
+                              onAction: onAction,
+                            ),
+                          ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 4,
+                      children: [
+                        if (item.isMandatory)
+                          _StopPill(
+                            label: 'Điểm bắt buộc',
+                            bg: palette.accent,
+                            fg: Colors.white,
+                          )
+                        else
+                          _StopPill(
+                            label: item.isFood ? 'Ẩm thực' : 'Điểm tham quan',
+                            bg: Colors.black.withValues(alpha: 0.62),
+                            fg: Colors.white,
+                          ),
+                        if (formatPoiCategoryVi(
+                              item.category == null
+                                  ? null
+                                  : repairVietnameseMojibake(item.category!),
+                            )
+                            case final category?)
+                          _StopPill(
+                            label: category,
+                            bg: Colors.black.withValues(alpha: 0.62),
+                            fg: Colors.white,
+                          ),
+                        if (isDraft && item.addedByFill)
+                          _DismissibleNewPill(
+                            itemId: item.itemId,
+                            bg: Colors.white.withValues(alpha: 0.92),
+                            fg: palette.primary,
+                            onDismiss: onDismissFill,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                repairVietnameseMojibake(item.poiName ?? 'Điểm tham quan'),
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: palette.ink,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                stopExplanationText(
+                      friendlyExplanation: item.friendlyExplanation,
+                      recommendationReason: item.recommendationReason,
+                    ) ??
+                    'Địa điểm gợi ý',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: palette.secondary,
+                  height: 1.38,
+                ),
+              ),
+              if (item.isUnavailable) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Địa điểm này hiện không hoạt động.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: palette.error,
+                  ),
+                ),
+              ],
+              if (riskText case final risk?) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Cần xem lại: $risk',
+                  key: const Key('stop_pre_trip_risk'),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: palette.warningText,
+                  ),
+                ),
+              ],
+              if (shift != null && shift != 0) _buildShiftBadge(palette, shift),
+              const SizedBox(height: 10),
+              Divider(color: palette.border, height: 1),
+              const SizedBox(height: 8),
+              _buildStayMinutesRow(palette, isRest: false),
+              const SizedBox(height: 5),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Text(
+                      visitPriceLabel(item.estimatedCost, item.costKind),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: palette.secondary,
+                      ),
+                    ),
+                  ),
+                  if (onOpenDetail != null) ...[
+                    const SizedBox(width: 8),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: onOpenDetail,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          'Chi tiết địa điểm →',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCompactRestCard({
+    required BuildContext context,
+    required CoastalPalette palette,
+    required bool isLunchBreak,
+    required int? shift,
+    required ValueChanged<ItineraryStopAction>? onAction,
+  }) {
+    final categoryIcon = _categoryIcon(
+      isLunchBreak: isLunchBreak,
+      isRest: true,
+      isFood: item.isFood,
+      category: item.category,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 11, 10, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.softAccent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${tripClock(item.plannedArrival)} – ${tripClock(item.plannedDeparture)}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: palette.primary,
+                        ),
+                      ),
+                    ),
+                    _StopPill(
+                      label: isLunchBreak
+                          ? 'Nghỉ trưa — chưa chọn quán'
+                          : 'Dừng nghỉ',
+                      bg: palette.canvas,
+                      fg: palette.secondary,
+                    ),
+                  ],
+                ),
+              ),
+              if (actions.isNotEmpty && onAction != null)
+                _stopActionsMenu(
+                  iconColor: palette.secondary,
+                  onAction: onAction,
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: isLunchBreak ? palette.warningBg : palette.canvas,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  categoryIcon,
+                  size: 22,
+                  color: isLunchBreak ? palette.accent : palette.secondary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isLunchBreak ? 'Nghỉ ăn trưa' : 'Nghỉ ngơi',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: palette.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      isLunchBreak
+                          ? 'Khoảng nghỉ ăn trưa dự kiến — chọn quán ăn gần đây nếu muốn'
+                          : repairVietnameseMojibake(
+                              item.poiName ??
+                                  item.recommendationReason ??
+                                  'Thời gian nghỉ',
+                            ),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: palette.secondary,
+                        height: 1.38,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (isLunchBreak && onChooseFood != null) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: Key('choose_food_${item.itemId}'),
+              onPressed: onChooseFood,
+              icon: const Icon(Icons.restaurant_menu, size: 15),
+              label: const Text('Chọn quán'),
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+          if (shift != null && shift != 0) _buildShiftBadge(palette, shift),
+          const SizedBox(height: 10),
+          Divider(color: palette.border, height: 1),
+          const SizedBox(height: 8),
+          _buildStayMinutesRow(palette, isRest: true),
+        ],
+      ),
+    );
+  }
+
+  Widget _stopActionsMenu({
+    required Color iconColor,
+    required ValueChanged<ItineraryStopAction> onAction,
+  }) => PopupMenuButton<ItineraryStopAction>(
+    tooltip: 'Tùy chọn cho ${item.poiName ?? 'địa điểm này'}',
+    icon: Icon(Icons.more_horiz, size: 20, color: iconColor),
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+    onSelected: onAction,
+    itemBuilder: (_) => [
+      for (final action in ItineraryStopAction.values)
+        if (actions.contains(action))
+          PopupMenuItem(
+            value: action,
+            child: Text(switch (action) {
+              ItineraryStopAction.replace => 'Thay địa điểm',
+              ItineraryStopAction.remove => 'Bỏ khỏi lịch',
+              ItineraryStopAction.reviews => 'Xem đánh giá',
+            }),
+          ),
+    ],
+  );
+
+  Widget _buildShiftBadge(CoastalPalette palette, int shift) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    // The "⟲" glyph is decoration: screen readers hear "Giờ đến lùi 25 phút".
+    child: Semantics(
+      container: true,
+      label: shift > 0
+          ? 'Giờ đến lùi ${vietnameseDuration(shift)}'
+          : 'Giờ đến sớm ${vietnameseDuration(shift)}',
+      excludeSemantics: true,
+      child: Text(
+        shift > 0
+            ? '⟲ lùi ${vietnameseDuration(shift)}'
+            : '⟲ sớm ${vietnameseDuration(shift)}',
+        key: ValueKey('shift_badge_${item.itemId}'),
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: palette.accent,
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildStayMinutesRow(CoastalPalette palette, {required bool isRest}) =>
+      Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            'Thời gian dừng:',
+            style: TextStyle(fontSize: 11, color: palette.secondary),
+          ),
+          Text(
+            '${item.stayDurationMinutes} phút',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: palette.ink,
+            ),
+          ),
+          if (!isRest && onStayMinutesChanged != null)
+            _StayMinutesField(
+              fieldKey: Key('stay_minutes_input_${item.itemId}'),
+              value: stayMinutesText ?? '${item.stayDurationMinutes}',
+              enabled: stayEditEnabled,
+              palette: palette,
+              onChanged: onStayMinutesChanged!,
+            ),
+          if (!isRest && provenanceTag != null)
+            _StopPill(
+              label: provenanceTag!,
+              bg: palette.softAccent,
+              fg: palette.primary,
+            ),
+        ],
+      );
+
+  static IconData _categoryIcon({
+    required bool isLunchBreak,
+    required bool isRest,
+    required bool isFood,
+    required String? category,
+  }) {
+    if (isLunchBreak || isFood) return Icons.restaurant_rounded;
+    if (isRest) return Icons.coffee_rounded;
+    final lower = (category ?? '').toLowerCase();
+    if (lower.contains('beach') ||
+        lower.contains('sea') ||
+        lower.contains('biển')) {
+      return Icons.beach_access_rounded;
+    }
+    if (lower.contains('museum') ||
+        lower.contains('bảo tàng') ||
+        lower.contains('art')) {
+      return Icons.museum_rounded;
+    }
+    if (lower.contains('nature') ||
+        lower.contains('natural') ||
+        lower.contains('mountain') ||
+        lower.contains('cave') ||
+        lower.contains('park') ||
+        lower.contains('thiên') ||
+        lower.contains('động')) {
+      return Icons.landscape_rounded;
+    }
+    if (lower.contains('culture') ||
+        lower.contains('temple') ||
+        lower.contains('pagoda') ||
+        lower.contains('chùa') ||
+        lower.contains('di sản')) {
+      return Icons.temple_buddhist_rounded;
+    }
+    return Icons.place_rounded;
   }
 }
 
