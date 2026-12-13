@@ -82,6 +82,49 @@ abstract final class ItineraryStops {
     ]);
   }
 
+  /// Inserts opt-in corridor fill suggestions at their recommended indices,
+  /// processing highest index first so earlier insertions stay aligned.
+  static List<ItineraryStop> insertFillSuggestions(
+    List<ItineraryStop> stops,
+    List<({int poiId, int? insertIndex})> additions,
+  ) {
+    final existingIds = {for (final stop in stops) stop.poiId};
+    final seen = <int>{};
+    final pending = <({int poiId, int index, int order})>[];
+    for (var i = 0; i < additions.length; i++) {
+      final entry = additions[i];
+      if (existingIds.contains(entry.poiId) || !seen.add(entry.poiId)) {
+        continue;
+      }
+      final clamped = (entry.insertIndex ?? stops.length).clamp(
+        0,
+        stops.length,
+      );
+      pending.add((poiId: entry.poiId, index: clamped, order: i));
+    }
+
+    pending.sort((a, b) {
+      final byIndex = b.index.compareTo(a.index);
+      return byIndex != 0 ? byIndex : b.order.compareTo(a.order);
+    });
+
+    final next = List<ItineraryStop>.from(stops);
+    for (final item in pending) {
+      final legMode = item.index > 0
+          ? next[item.index - 1].transportModeToNext
+          : null;
+      next.insert(
+        item.index,
+        ItineraryStop(poiId: item.poiId, transportModeToNext: legMode),
+      );
+    }
+
+    return List.unmodifiable([
+      for (var i = 0; i < next.length; i++)
+        i == next.length - 1 ? next[i].withMode(null) : next[i],
+    ]);
+  }
+
   /// Swaps [oldPoiId] for [newPoiId] at the same position and leg transport.
   static List<ItineraryStop> replace(
     List<ItineraryStop> stops, {

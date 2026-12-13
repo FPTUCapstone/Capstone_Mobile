@@ -46,6 +46,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/widgets/itinerar
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/pre_trip_check_banner.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/trip_map.dart';
 import 'package:trip_mate_mobile/features/trip_history/utils/trip_formatters.dart';
+import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
 import 'package:trip_mate_mobile/shared/widgets/error_view.dart';
 
 final class ItineraryDetailPage extends StatefulWidget {
@@ -118,6 +119,9 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
   final _rowKeys = <int, GlobalKey>{};
   late final _poiRepository =
       widget.poiRepository ?? locateOptional<PoiRepository>();
+  late final _suggestionRepository =
+      widget.suggestionRepository ??
+      locateOptional<ItinerarySuggestionRepository>();
   final _stayDrafts = <int, String>{};
   String? _stayError;
   int? _lastItineraryId;
@@ -125,6 +129,122 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
   final _unplacedNames = <int, String>{};
   final _fetchingUnplaced = <int>{};
   final _unplacedAttempts = <int, int>{};
+  List<ItinerarySuggestion> _fillSuggestions = const [];
+  int? _fillSpareMinutes;
+  final _selectedFillPoiIds = <int>{};
+  final _dismissedFillKeys = <String>{};
+  String? _loadedFillKey;
+  int _fillRequestId = 0;
+
+  static int _spareMinutesOf(ItineraryDetail detail) {
+    final overflow = detail.overflow;
+    if (detail.status != 'Draft' ||
+        !detail.canManage ||
+        detail.isNavigationInProgress ||
+        overflow == null ||
+        overflow.lateMinutes > 0 ||
+        overflow.plannedReturnUtc == null) {
+      return 0;
+    }
+    final diff = overflow.windowEndUtc
+        .difference(overflow.plannedReturnUtc!)
+        .inMinutes;
+    return diff > 0 ? diff : 0;
+  }
+
+  void _syncFillSuggestions(ItineraryDetail detail) {
+    final spare = _spareMinutesOf(detail);
+    final key = '${detail.itineraryId}:v${detail.version}';
+    final repo = _suggestionRepository;
+    if (spare < 60 || _dismissedFillKeys.contains(key) || repo == null) {
+      if (_fillSuggestions.isNotEmpty || _loadedFillKey != null) {
+        _fillRequestId++;
+        setState(() {
+          _fillSuggestions = const [];
+          _fillSpareMinutes = null;
+          _selectedFillPoiIds.clear();
+          _loadedFillKey = null;
+        });
+      }
+      return;
+    }
+    if (_loadedFillKey == key) return;
+    _loadedFillKey = key;
+    final requestId = ++_fillRequestId;
+    unawaited(
+      repo
+          .getSuggestions(
+            itineraryId: detail.itineraryId,
+            kind: SuggestionKind.fill,
+            itemId: 0,
+          )
+          .then((result) {
+            if (!mounted ||
+                requestId != _fillRequestId ||
+                _loadedFillKey != key) {
+              return;
+            }
+            setState(() {
+              _fillSuggestions = result.items;
+              _fillSpareMinutes = result.spareMinutes;
+              _selectedFillPoiIds
+                ..clear()
+                ..addAll(result.items.map((item) => item.poiId));
+            });
+          })
+          .catchError((_) {
+            if (!mounted || requestId != _fillRequestId) return;
+            setState(() {
+              _fillSuggestions = const [];
+              _fillSpareMinutes = null;
+              _selectedFillPoiIds.clear();
+            });
+          }),
+    );
+  }
+
+  void _toggleFillSuggestion(int poiId, bool selected) {
+    setState(() {
+      if (selected) {
+        _selectedFillPoiIds.add(poiId);
+      } else {
+        _selectedFillPoiIds.remove(poiId);
+      }
+    });
+  }
+
+  void _acceptFillSuggestions(BuildContext context, ItineraryDetail detail) {
+    final chosen = [
+      for (final item in _fillSuggestions)
+        if (_selectedFillPoiIds.contains(item.poiId))
+          (poiId: item.poiId, insertIndex: item.insertIndex),
+    ];
+    if (chosen.isEmpty) return;
+    final updated = ItineraryStops.insertFillSuggestions(
+      ItineraryStops.current(detail),
+      chosen,
+    );
+    unawaited(
+      context.read<ItineraryDetailCubit>().updateStops(
+        updated,
+        newPlaceNames: {
+          for (final item in _fillSuggestions)
+            if (_selectedFillPoiIds.contains(item.poiId)) item.poiId: item.name,
+        },
+      ),
+    );
+  }
+
+  void _dismissFillSuggestions(ItineraryDetail detail) {
+    final key = '${detail.itineraryId}:v${detail.version}';
+    setState(() {
+      _dismissedFillKeys.add(key);
+      _fillSuggestions = const [];
+      _fillSpareMinutes = null;
+      _selectedFillPoiIds.clear();
+      _loadedFillKey = null;
+    });
+  }
 
   void _syncUnplacedNames(ItineraryDetail detail) {
     final overflow = detail.overflow;
@@ -281,6 +401,7 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
           // TM-234: risks of a trip today or tomorrow, again for each version.
           unawaited(_preTripCubit.load(detail));
           _syncUnplacedNames(detail);
+          _syncFillSuggestions(detail);
           if (_lastItineraryId != detail.itineraryId ||
               _lastVersion != detail.version) {
             _lastItineraryId = detail.itineraryId;
@@ -358,6 +479,15 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
             stayDrafts: _stayDrafts,
             stayError: _stayError,
             unplacedNames: _unplacedNames,
+            fillSuggestions: _fillSuggestions,
+            fillSpareMinutes:
+                _fillSpareMinutes ?? _spareMinutesOf(state.detail!),
+            selectedFillPoiIds: _selectedFillPoiIds,
+            onToggleFillPoi: _toggleFillSuggestion,
+            onAcceptFillSuggestions: () =>
+                _acceptFillSuggestions(context, state.detail!),
+            onDismissFillSuggestions: () =>
+                _dismissFillSuggestions(state.detail!),
             onStayMinutesChanged: (itemId, value) {
               setState(() {
                 _stayDrafts[itemId] = value;
@@ -388,6 +518,12 @@ final class _DetailContent extends StatelessWidget {
     this.stayDrafts = const {},
     this.stayError,
     this.unplacedNames = const {},
+    this.fillSuggestions = const [],
+    this.fillSpareMinutes = 0,
+    this.selectedFillPoiIds = const {},
+    this.onToggleFillPoi,
+    this.onAcceptFillSuggestions,
+    this.onDismissFillSuggestions,
     this.onStayMinutesChanged,
     this.onRescheduleStays,
   });
@@ -407,6 +543,12 @@ final class _DetailContent extends StatelessWidget {
   final Map<int, String> stayDrafts;
   final String? stayError;
   final Map<int, String> unplacedNames;
+  final List<ItinerarySuggestion> fillSuggestions;
+  final int fillSpareMinutes;
+  final Set<int> selectedFillPoiIds;
+  final void Function(int poiId, bool selected)? onToggleFillPoi;
+  final VoidCallback? onAcceptFillSuggestions;
+  final VoidCallback? onDismissFillSuggestions;
   final void Function(int itemId, String value)? onStayMinutesChanged;
   final VoidCallback? onRescheduleStays;
 
@@ -760,6 +902,23 @@ final class _DetailContent extends StatelessWidget {
                     palette: palette,
                     overflow: detail.overflow!,
                     unplacedNames: unplacedNames,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (isDraft &&
+                    detail.overflow != null &&
+                    detail.overflow!.lateMinutes == 0 &&
+                    fillSuggestions.isNotEmpty) ...[
+                  _SpareTimeFillBanner(
+                    palette: palette,
+                    windowEndUtc: detail.overflow!.windowEndUtc,
+                    spareMinutes: fillSpareMinutes,
+                    suggestions: fillSuggestions,
+                    selectedPoiIds: selectedFillPoiIds,
+                    busy: state.isBusy,
+                    onTogglePoi: onToggleFillPoi,
+                    onAccept: onAcceptFillSuggestions,
+                    onDismiss: onDismissFillSuggestions,
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -2031,4 +2190,232 @@ String unplacedSummary(List<int> poiIds, Map<int, String> names) {
       ? '$unknown điểm đã chọn'
       : '$unknown điểm đã chọn khác';
   return [...known, rest].join(', ');
+}
+
+final class _SpareTimeFillBanner extends StatelessWidget {
+  const _SpareTimeFillBanner({
+    required this.palette,
+    required this.windowEndUtc,
+    required this.spareMinutes,
+    required this.suggestions,
+    required this.selectedPoiIds,
+    required this.busy,
+    this.onTogglePoi,
+    this.onAccept,
+    this.onDismiss,
+  });
+
+  final CoastalPalette palette;
+  final DateTime windowEndUtc;
+  final int spareMinutes;
+  final List<ItinerarySuggestion> suggestions;
+  final Set<int> selectedPoiIds;
+  final bool busy;
+  final void Function(int poiId, bool selected)? onTogglePoi;
+  final VoidCallback? onAccept;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final windowEndStr = tripClock(windowEndUtc);
+    final durationLabel = vietnameseCompactDuration(spareMinutes);
+    final selectedCount = selectedPoiIds.length;
+    return Container(
+      key: const Key('spare_time_fill_banner'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.primary.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Thời gian còn nhiều · dư $durationLabel (trước $windowEndStr)',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: palette.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Gợi ý thêm điểm tiện đường:',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: palette.secondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              InkWell(
+                key: const Key('close_fill_suggestions_button'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: busy ? null : onDismiss,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(Icons.close, size: 16, color: palette.secondary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final item in suggestions) ...[
+            Builder(
+              builder: (context) {
+                final checked = selectedPoiIds.contains(item.poiId);
+                final thumbUrl = item.thumbnailUrl?.trim();
+                final categoryLabel = formatPoiCategoryVi(item.category);
+                final subtitle = [
+                  ?categoryLabel,
+                  if (item.stayDurationMinutes case final mins?) '${mins}p',
+                  if (item.estimatedCost case final cost?)
+                    cost <= 0 ? 'Miễn phí' : formatVnd(cost),
+                ].join(' · ');
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Material(
+                    color: checked
+                        ? palette.softAccent.withValues(alpha: 0.45)
+                        : palette.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: checked ? palette.primary : palette.border,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: Key('fill_suggestion_checkbox_${item.poiId}'),
+                      onTap: busy
+                          ? null
+                          : () => onTogglePoi?.call(item.poiId, !checked),
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 18,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                color: checked
+                                    ? palette.primary
+                                    : palette.surface,
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(
+                                  color: checked
+                                      ? palette.primary
+                                      : palette.border,
+                                ),
+                              ),
+                              child: checked
+                                  ? const Icon(
+                                      Icons.check,
+                                      size: 13,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: 8),
+                            if (thumbUrl != null && thumbUrl.isNotEmpty)
+                              Image.network(
+                                thumbUrl,
+                                key: Key('fill_thumbnail_${item.poiId}'),
+                                width: 40,
+                                height: 40,
+                                fit: BoxFit.cover,
+                                frameBuilder: (context, child, frame, _) =>
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 8),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: child,
+                                      ),
+                                    ),
+                                errorBuilder: (_, _, _) =>
+                                    const SizedBox.shrink(),
+                              ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: palette.ink,
+                                    ),
+                                  ),
+                                  if (subtitle.isNotEmpty)
+                                    Text(
+                                      subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: palette.secondary,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: OutlinedButton(
+                  key: const Key('dismiss_fill_suggestions_button'),
+                  onPressed: busy ? null : onDismiss,
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                  ),
+                  child: const Text('Giữ nguyên'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 3,
+                child: FilledButton(
+                  key: const Key('accept_fill_suggestions_button'),
+                  onPressed: busy || selectedPoiIds.isEmpty ? null : onAccept,
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                  ),
+                  child: Text(
+                    selectedCount > 0
+                        ? 'Thêm $selectedCount điểm'
+                        : 'Thêm vào lịch',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

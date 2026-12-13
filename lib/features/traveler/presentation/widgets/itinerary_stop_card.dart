@@ -149,7 +149,8 @@ final class ItineraryStopCard extends StatelessWidget {
                             fg: palette.primary,
                             onDismiss: onDismissFill,
                           ),
-                        if (item.category case final category?)
+                        if (formatPoiCategoryVi(item.category)
+                            case final category?)
                           _StopPill(
                             label: category,
                             bg: palette.canvas,
@@ -193,45 +194,79 @@ final class ItineraryStopCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      isLunchBreak
-                          ? 'Nghỉ ăn trưa'
-                          : (isRest
-                                ? 'Nghỉ ngơi'
-                                : (item.poiName ?? 'Điểm tham quan')),
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: palette.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.only(left: 8),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          left: BorderSide(color: palette.border, width: 2),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (item.poiId != null &&
+                            (item.thumbnailUrl?.trim().isNotEmpty ?? false))
+                          Image.network(
+                            item.thumbnailUrl!.trim(),
+                            key: Key('stop_thumbnail_${item.itemId}'),
+                            width: 52,
+                            height: 52,
+                            fit: BoxFit.cover,
+                            frameBuilder: (context, child, frame, _) => Padding(
+                              padding: const EdgeInsets.only(right: 10),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: child,
+                              ),
+                            ),
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isLunchBreak
+                                    ? 'Nghỉ ăn trưa'
+                                    : (isRest
+                                          ? 'Nghỉ ngơi'
+                                          : (item.poiName ?? 'Điểm tham quan')),
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: palette.ink,
+                                    ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.only(left: 8),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    left: BorderSide(
+                                      color: palette.border,
+                                      width: 2,
+                                    ),
+                                  ),
+                                ),
+                                child: Text(
+                                  isLunchBreak
+                                      ? 'Khoảng nghỉ ăn trưa dự kiến — chọn quán ăn gần đây nếu muốn'
+                                      : isRest
+                                      ? (item.poiName ??
+                                            item.recommendationReason ??
+                                            'Thời gian nghỉ')
+                                      : (stopExplanationText(
+                                              friendlyExplanation:
+                                                  item.friendlyExplanation,
+                                              recommendationReason:
+                                                  item.recommendationReason,
+                                            ) ??
+                                            'Địa điểm gợi ý'),
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: palette.secondary,
+                                        height: 1.38,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      child: Text(
-                        isLunchBreak
-                            ? 'Khoảng nghỉ ăn trưa dự kiến — chọn quán ăn gần đây nếu muốn'
-                            : isRest
-                            ? (item.poiName ??
-                                  item.recommendationReason ??
-                                  'Thời gian nghỉ')
-                            : (stopExplanationText(
-                                    friendlyExplanation:
-                                        item.friendlyExplanation,
-                                    recommendationReason:
-                                        item.recommendationReason,
-                                  ) ??
-                                  'Địa điểm gợi ý'),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: palette.secondary,
-                          height: 1.38,
-                        ),
-                      ),
+                      ],
                     ),
                     if (item.isUnavailable) ...[
                       const SizedBox(height: 6),

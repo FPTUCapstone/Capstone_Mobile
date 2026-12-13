@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show TimeOfDay;
 import 'package:trip_mate_mobile/core/location/device_location_service.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
@@ -10,9 +11,8 @@ typedef CreateItineraryDraft = ({
   SelectablePoi? endPoi,
   List<SelectablePoi> mandatoryPois,
   DateTime startAt,
+  TimeOfDay endTime,
   int? availableMinutes,
-  String hoursText,
-  String minutesText,
   String? durationError,
   TransportMode transportMode,
   RestPreference restPreference,

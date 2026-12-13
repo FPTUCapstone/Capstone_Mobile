@@ -222,6 +222,7 @@ final class ItineraryRepositoryImpl
             'replaceItemId': itemId,
             if (indoorOnly) 'indoorOnly': true,
           },
+          SuggestionKind.fill => {'kind': 'Fill'},
         },
       );
       final data = response.data;

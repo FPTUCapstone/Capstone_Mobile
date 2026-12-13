@@ -20,13 +20,16 @@ final class ItinerarySuggestionsModel {
 
   ItinerarySuggestions toEntity() => ItinerarySuggestions(
     itineraryId: _json['itineraryId'] as int,
-    kind: _json['kind'] == 'Replace'
-        ? SuggestionKind.replace
-        : SuggestionKind.food,
+    kind: switch (_json['kind']) {
+      'Replace' => SuggestionKind.replace,
+      'Fill' => SuggestionKind.fill,
+      _ => SuggestionKind.food,
+    },
     searchRadiusKm: (_json['searchRadiusKm'] as num).toDouble(),
     items: (_json['items'] as List)
         .map((item) => _item(Map<String, dynamic>.from(item as Map)))
         .toList(growable: false),
+    spareMinutes: readInt(_json['spareMinutes']),
   );
 
   static ItinerarySuggestion _item(Map<String, dynamic> json) {
@@ -58,6 +61,8 @@ final class ItinerarySuggestionsModel {
       overflowMinutes: readInt(json['overflowMinutes']),
       overflowVnd: readDouble(json['overflowVnd']),
       tripadvisor: tripadvisorRatingFromJson(json['tripadvisor']),
+      insertIndex: readInt(json['insertIndex']),
+      stayDurationMinutes: readInt(json['stayDurationMinutes']),
     );
   }
 }

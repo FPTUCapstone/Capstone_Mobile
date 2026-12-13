@@ -6,6 +6,7 @@ import 'package:trip_mate_mobile/features/poi/domain/entities/paged_poi_result.d
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_detail.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_query.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_detail_model.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_stop.dart';
@@ -248,6 +249,210 @@ void main() {
       expect(find.byKey(const Key('lunch_card')), findsNothing);
     },
   );
+
+  testWidgets(
+    'shows spare-time fill banner on Draft with >= 60m spare and adds selected POIs on confirmation',
+    (tester) async {
+      final repo = _FakeItineraryRepository(
+        makeDraftDetail(
+          overflow: ItineraryOverflow(
+            lateMinutes: 0,
+            plannedReturnUtc: DateTime.utc(2026, 12, 12, 3, 30), // 10:30 ICT
+            windowEndUtc: DateTime.utc(
+              2026,
+              12,
+              12,
+              5,
+              0,
+            ), // 12:00 ICT (90m spare)
+            unplacedPoiIds: const [],
+          ),
+          items: [makeDraftDetail().items.first],
+        ),
+      );
+      final suggestionsRepo = _FakeSuggestionRepository(
+        fillResult: const ItinerarySuggestions(
+          itineraryId: 10,
+          kind: SuggestionKind.fill,
+          searchRadiusKm: 10,
+          spareMinutes: 90,
+          items: [
+            ItinerarySuggestion(
+              poiId: 301,
+              name: 'Bãi Tắm Tân Trà',
+              category: 'Beach',
+              insertIndex: 1,
+              stayDurationMinutes: 45,
+              estimatedCost: 0,
+            ),
+            ItinerarySuggestion(
+              poiId: 302,
+              name: 'Công viên Biển Đông',
+              category: 'Thiên nhiên',
+              insertIndex: 0,
+              stayDurationMinutes: 30,
+              estimatedCost: 0,
+            ),
+          ],
+        ),
+      );
+
+      await pumpDetailPage(
+        tester,
+        itineraryRepository: repo,
+        suggestionRepository: suggestionsRepo,
+      );
+
+      expect(find.byKey(const Key('spare_time_fill_banner')), findsOneWidget);
+      expect(find.textContaining('Thời gian còn nhiều'), findsOneWidget);
+      expect(find.textContaining('Gợi ý thêm điểm tiện đường'), findsOneWidget);
+      expect(find.text('Bãi Tắm Tân Trà'), findsOneWidget);
+      expect(find.textContaining('Bãi biển'), findsAtLeastNWidgets(1));
+      expect(find.text('Công viên Biển Đông'), findsOneWidget);
+      expect(find.text('Thêm 2 điểm'), findsOneWidget);
+
+      // Uncheck the second POI, then accept.
+      await tester.tap(find.byKey(const Key('fill_suggestion_checkbox_302')));
+      await tester.pumpAndSettle();
+      expect(find.text('Thêm 1 điểm'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('accept_fill_suggestions_button')));
+      await tester.pumpAndSettle();
+
+      expect(repo.sentStops, hasLength(1));
+      expect(repo.sentStops.single, const [
+        ItineraryStop(poiId: 101, stayMinutes: 60),
+        ItineraryStop(poiId: 301),
+      ]);
+    },
+  );
+
+  testWidgets(
+    'dismisses spare-time fill banner without updating stops when user declines',
+    (tester) async {
+      final repo = _FakeItineraryRepository(
+        makeDraftDetail(
+          overflow: ItineraryOverflow(
+            lateMinutes: 0,
+            plannedReturnUtc: DateTime.utc(2026, 12, 12, 3, 30),
+            windowEndUtc: DateTime.utc(2026, 12, 12, 5, 0),
+            unplacedPoiIds: const [],
+          ),
+          items: [makeDraftDetail().items.first],
+        ),
+      );
+      final suggestionsRepo = _FakeSuggestionRepository(
+        fillResult: const ItinerarySuggestions(
+          itineraryId: 10,
+          kind: SuggestionKind.fill,
+          searchRadiusKm: 10,
+          spareMinutes: 90,
+          items: [
+            ItinerarySuggestion(
+              poiId: 301,
+              name: 'Bãi Tắm Tân Trà',
+              category: 'Bãi biển',
+              insertIndex: 1,
+              stayDurationMinutes: 45,
+            ),
+          ],
+        ),
+      );
+
+      await pumpDetailPage(
+        tester,
+        itineraryRepository: repo,
+        suggestionRepository: suggestionsRepo,
+      );
+
+      expect(find.byKey(const Key('spare_time_fill_banner')), findsOneWidget);
+      await tester.tap(
+        find.byKey(const Key('dismiss_fill_suggestions_button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('spare_time_fill_banner')), findsNothing);
+      expect(repo.sentStops, isEmpty);
+    },
+  );
+
+  test('ItineraryDetailModel parses item thumbnailUrl and handles null', () {
+    final model = ItineraryDetailModel.fromJson({
+      'itineraryId': 10,
+      'schedulingRequestId': 20,
+      'title': 'Test',
+      'version': 1,
+      'status': 'Draft',
+      'canManage': true,
+      'totalEstimatedCost': 0,
+      'totalDurationMinutes': 60,
+      'items': [
+        {
+          'itemId': 1,
+          'sequenceNo': 1,
+          'poiId': 101,
+          'poiName': 'Cầu Rồng',
+          'category': 'Landmark',
+          'kind': 'Visit',
+          'plannedArrival': '2026-12-12T01:00:00Z',
+          'plannedDeparture': '2026-12-12T02:00:00Z',
+          'stayDurationMinutes': 60,
+          'isMandatory': false,
+          'isUnavailable': false,
+          'thumbnailUrl': 'https://cdn.example.com/dragon.jpg',
+        },
+        {
+          'itemId': 2,
+          'sequenceNo': 2,
+          'poiId': 102,
+          'poiName': 'Chợ Hàn',
+          'category': 'Shopping',
+          'kind': 'Visit',
+          'plannedArrival': '2026-12-12T02:15:00Z',
+          'plannedDeparture': '2026-12-12T03:00:00Z',
+          'stayDurationMinutes': 45,
+          'isMandatory': false,
+          'isUnavailable': false,
+        },
+      ],
+    });
+
+    final entity = model.toEntity();
+    expect(entity.items[0].thumbnailUrl, 'https://cdn.example.com/dragon.jpg');
+    expect(entity.items[1].thumbnailUrl, isNull);
+  });
+
+  testWidgets(
+    'renders compact thumbnail on timeline stop only when thumbnailUrl is present',
+    (tester) async {
+      final base = makeDraftDetail();
+      final withPhoto = ItineraryDetailItem(
+        itemId: base.items[0].itemId,
+        sequenceNo: base.items[0].sequenceNo,
+        poiId: base.items[0].poiId,
+        poiName: base.items[0].poiName,
+        category: base.items[0].category,
+        itemKind: base.items[0].itemKind,
+        plannedArrival: base.items[0].plannedArrival,
+        plannedDeparture: base.items[0].plannedDeparture,
+        travelDurationFromPreviousMinutes:
+            base.items[0].travelDurationFromPreviousMinutes,
+        stayDurationMinutes: base.items[0].stayDurationMinutes,
+        estimatedCost: base.items[0].estimatedCost,
+        isMandatory: base.items[0].isMandatory,
+        recommendationReason: base.items[0].recommendationReason,
+        isUnavailable: base.items[0].isUnavailable,
+        thumbnailUrl: 'https://cdn.example.com/nhs.jpg',
+      );
+      final repo = _FakeItineraryRepository(
+        makeDraftDetail(items: [withPhoto, base.items[1]]),
+      );
+
+      await pumpDetailPage(tester, itineraryRepository: repo);
+
+      expect(find.byKey(const Key('stop_thumbnail_1')), findsOneWidget);
+      expect(find.byKey(const Key('stop_thumbnail_2')), findsNothing);
+    },
+  );
 }
 
 final class _FakeItineraryRepository implements ItineraryRepository {
@@ -325,16 +530,25 @@ final class _FakePoiRepository implements PoiRepository {
 }
 
 final class _FakeSuggestionRepository implements ItinerarySuggestionRepository {
+  _FakeSuggestionRepository({this.fillResult});
+
+  final ItinerarySuggestions? fillResult;
+
   @override
   Future<ItinerarySuggestions> getSuggestions({
     required int itineraryId,
     required SuggestionKind kind,
     required int itemId,
     bool indoorOnly = false,
-  }) async => const ItinerarySuggestions(
-    itineraryId: 10,
-    kind: SuggestionKind.food,
-    searchRadiusKm: 5,
-    items: [],
-  );
+  }) async {
+    if (kind == SuggestionKind.fill && fillResult != null) {
+      return fillResult!;
+    }
+    return ItinerarySuggestions(
+      itineraryId: itineraryId,
+      kind: kind,
+      searchRadiusKm: 5,
+      items: const [],
+    );
+  }
 }

@@ -247,6 +247,7 @@ final class ItineraryDetailItem extends Equatable {
     this.longitude,
     this.isStayCustom = false,
     this.addedByFill = false,
+    this.thumbnailUrl,
   });
 
   final int itemId;
@@ -279,6 +280,7 @@ final class ItineraryDetailItem extends Equatable {
   final double? longitude;
   final bool isStayCustom;
   final bool addedByFill;
+  final String? thumbnailUrl;
 
   bool get isFood => costKind == CostKind.averageSpend;
 
@@ -308,6 +310,7 @@ final class ItineraryDetailItem extends Equatable {
         longitude: longitude,
         isStayCustom: isStayCustom,
         addedByFill: addedByFill,
+        thumbnailUrl: thumbnailUrl,
       );
 
   @override
@@ -335,5 +338,6 @@ final class ItineraryDetailItem extends Equatable {
     longitude,
     isStayCustom,
     addedByFill,
+    thumbnailUrl,
   ];
 }

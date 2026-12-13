@@ -85,6 +85,31 @@ void main() {
     expect(closed.tripadvisor, isNull);
   });
 
+  test(
+    'parses Fill suggestions with spareMinutes, insertIndex, and stayDurationMinutes',
+    () {
+      final result = ItinerarySuggestionsModel.fromJson({
+        'itineraryId': 10,
+        'kind': 'Fill',
+        'searchRadiusKm': 10,
+        'spareMinutes': 95,
+        'items': [
+          {
+            ...suggestionJson(poiId: 601, name: 'Bãi Tắm Tân Trà'),
+            'category': 'Bãi biển',
+            'insertIndex': 1,
+            'stayDurationMinutes': 45,
+          },
+        ],
+      }).toEntity();
+
+      expect(result.kind, SuggestionKind.fill);
+      expect(result.spareMinutes, 95);
+      expect(result.items.single.insertIndex, 1);
+      expect(result.items.single.stayDurationMinutes, 45);
+    },
+  );
+
   test('reads whether Tripadvisor has recent reviews to show', () {
     Map<String, Object?> rating([Map<String, Object?> extra = const {}]) => {
       'locationId': 123,
