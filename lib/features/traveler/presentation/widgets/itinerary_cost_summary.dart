@@ -65,8 +65,14 @@ final class ItineraryCostSummary extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: palette.border),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: palette.ink.withValues(alpha: 0.06),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         children: [
@@ -80,7 +86,24 @@ final class ItineraryCostSummary extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Tổng thời lượng', style: labelStyle),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.schedule_outlined,
+                              size: 13,
+                              color: palette.primary,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'Tổng thời lượng',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: labelStyle,
+                              ),
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: 4),
                         Text(
                           vietnameseDuration(detail.totalDurationMinutes),
@@ -95,7 +118,10 @@ final class ItineraryCostSummary extends StatelessWidget {
                     ),
                   ),
                 ),
-                VerticalDivider(color: palette.border, width: 1),
+                VerticalDivider(
+                  color: palette.border.withValues(alpha: 0.55),
+                  width: 1,
+                ),
                 Expanded(
                   flex: budget == null ? 1 : 2,
                   child: Padding(
@@ -172,7 +198,7 @@ final class ItineraryCostSummary extends StatelessWidget {
               ],
             ),
           ),
-          Divider(color: palette.border, height: 1),
+          Divider(color: palette.border.withValues(alpha: 0.55), height: 1),
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -183,7 +209,24 @@ final class ItineraryCostSummary extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Số điểm dừng', style: labelStyle),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.place_outlined,
+                              size: 13,
+                              color: palette.primary,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'Số điểm dừng',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: labelStyle,
+                              ),
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: 4),
                         Text('${detail.items.length} điểm', style: valueStyle),
                         const SizedBox(height: 3),
@@ -197,7 +240,10 @@ final class ItineraryCostSummary extends StatelessWidget {
                     ),
                   ),
                 ),
-                VerticalDivider(color: palette.border, width: 1),
+                VerticalDivider(
+                  color: palette.border.withValues(alpha: 0.55),
+                  width: 1,
+                ),
                 Expanded(
                   flex: budget == null ? 1 : 2,
                   child: ColoredBox(

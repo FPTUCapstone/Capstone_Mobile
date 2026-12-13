@@ -18,47 +18,64 @@ final class ItineraryWeatherTipsCard extends StatelessWidget {
     return Semantics(
       container: true,
       label: 'Gợi ý theo thời tiết',
-      child: Card(
-        key: const Key('itinerary_weather_tips_card'),
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  ExcludeSemantics(
-                    child: Icon(
-                      Icons.wb_sunny_outlined,
-                      color: theme.colorScheme.primary,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: context.tmColors.textPrimary.withValues(alpha: 0.05),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Card(
+          key: const Key('itinerary_weather_tips_card'),
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          color: context.tmColors.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    ExcludeSemantics(
+                      child: Icon(
+                        Icons.wb_sunny_outlined,
+                        color: theme.colorScheme.primary,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      'Thời tiết ngày ${tips.dayAndMonth}',
-                      style: theme.textTheme.titleSmall,
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        'Thời tiết ngày ${tips.dayAndMonth}',
+                        style: theme.textTheme.titleSmall,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                '${summary.minTempC}–${summary.maxTempC}°C · '
-                'Mưa tối đa ${summary.maxRainProbabilityPercent}% · '
-                'UV ${summary.maxUvIndex}',
-                style: theme.textTheme.bodySmall,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              if (tips.tips.isEmpty)
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xxs),
                 Text(
-                  'Thời tiết thuận lợi, không cần chuẩn bị đặc biệt.',
-                  style: theme.textTheme.bodyMedium,
-                )
-              else
-                for (final tip in tips.tips) _TipRow(tip: tip),
-            ],
+                  '${summary.minTempC}–${summary.maxTempC}°C · '
+                  'Mưa tối đa ${summary.maxRainProbabilityPercent}% · '
+                  'UV ${summary.maxUvIndex}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                if (tips.tips.isEmpty)
+                  Text(
+                    'Thời tiết thuận lợi, không cần chuẩn bị đặc biệt.',
+                    style: theme.textTheme.bodyMedium,
+                  )
+                else
+                  for (final tip in tips.tips) _TipRow(tip: tip),
+              ],
+            ),
           ),
         ),
       ),

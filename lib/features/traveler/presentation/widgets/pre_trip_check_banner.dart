@@ -39,9 +39,11 @@ final class PreTripCheckBanner extends StatelessWidget {
       child: Card(
         key: const Key('pre_trip_check_banner'),
         margin: EdgeInsets.zero,
-        color: AppColors.warning.withValues(alpha: 0.08),
+        elevation: 0,
+        color: AppColors.warning.withValues(alpha: 0.10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: const EdgeInsets.all(AppSpacing.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

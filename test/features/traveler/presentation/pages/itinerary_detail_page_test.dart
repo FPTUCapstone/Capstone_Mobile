@@ -71,7 +71,7 @@ void main() {
     expect(find.text('Địa điểm này hiện không hoạt động.'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('khoảng 15 phút'),
-      200,
+      80,
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('khoảng 15 phút'), findsOneWidget);

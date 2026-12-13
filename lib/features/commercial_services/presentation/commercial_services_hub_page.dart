@@ -41,6 +41,13 @@ final class _CommercialServicesHubPageState
         appBar: AppBar(
           backgroundColor: c.brandTeal,
           foregroundColor: Colors.white,
+          titleTextStyle:
+              (Theme.of(context).appBarTheme.titleTextStyle ??
+                      const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ))
+                  .copyWith(color: Colors.white),
           title: const Text('Dịch vụ du lịch'),
           actions: [
             Builder(
