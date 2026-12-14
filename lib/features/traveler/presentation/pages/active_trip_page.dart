@@ -988,7 +988,7 @@ class _ActiveTripPageState extends State<ActiveTripPage>
       title: 'Bỏ qua điểm dừng này?',
       message:
           '${item.poiName} sẽ được đánh dấu là đã bỏ qua. Bạn vẫn có thể ghé lại sau.'
-          '${item.isMandatory ? '\n\nĐây là điểm bắt buộc trong lịch trình của bạn.' : ''}',
+          '${item.isMandatory ? '\n\nĐây là điểm bạn đã chọn khi lập lịch.' : ''}',
       confirmLabel: 'Bỏ qua điểm',
       isDestructive: item.isMandatory,
     );
@@ -2857,9 +2857,9 @@ class _TargetCard extends StatelessWidget {
           ),
         if (item.isMandatory)
           _CoastalPillTag(
-            label: 'Bắt buộc',
-            background: palette.warningBg,
-            foreground: palette.warningText,
+            label: 'Bạn chọn',
+            background: palette.canvas,
+            foreground: palette.secondary,
           ),
         if (item.status == NavigationItemStatus.skipped)
           _CoastalPillTag(
@@ -3011,9 +3011,9 @@ class _ExploringCard extends StatelessWidget {
       tags: [
         if (item.isMandatory)
           _CoastalPillTag(
-            label: 'Bắt buộc',
-            background: palette.warningBg,
-            foreground: palette.warningText,
+            label: 'Bạn chọn',
+            background: palette.canvas,
+            foreground: palette.secondary,
           ),
       ],
       details: [
@@ -3583,9 +3583,9 @@ class _TimelineStopRow extends StatelessWidget {
                           ),
                         if (item.isMandatory)
                           _CoastalPillTag(
-                            label: 'Bắt buộc',
-                            background: palette.warningBg,
-                            foreground: palette.warningText,
+                            label: 'Bạn chọn',
+                            background: palette.canvas,
+                            foreground: palette.secondary,
                           ),
                       ],
                     ),

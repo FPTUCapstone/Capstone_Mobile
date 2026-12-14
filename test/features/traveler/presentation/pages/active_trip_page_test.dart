@@ -165,7 +165,8 @@ void main() {
         expect(find.textContaining('CHƯA CẤU HÌNH MAPBOX'), findsOneWidget);
         expect(find.text('Ngũ Hành Sơn'), findsOneWidget);
         expect(find.text('Gợi ý tiếp theo'), findsOneWidget);
-        expect(find.text('Bắt buộc'), findsOneWidget);
+        expect(find.text('Bạn chọn'), findsOneWidget);
+        expect(find.text('Bắt buộc'), findsNothing);
         expect(find.text('0 / 5 điểm đã đến'), findsOneWidget);
         expect(find.byKey(const Key('manual_arrived_button')), findsOneWidget);
         expect(find.text('Tôi đã đến'), findsOneWidget);
@@ -251,7 +252,7 @@ void main() {
 
       expect(find.text('Bỏ qua điểm dừng này?'), findsOneWidget);
       expect(
-        find.textContaining('Đây là điểm bắt buộc trong lịch trình của bạn.'),
+        find.textContaining('Đây là điểm bạn đã chọn khi lập lịch.'),
         findsOneWidget,
       );
 

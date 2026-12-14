@@ -259,6 +259,17 @@ final class ItineraryRepositoryImpl
   }
 
   @override
+  Future<void> closeFillPrompt(int itineraryId) async {
+    try {
+      await _dioClient.dio.post<Object?>(
+        '$_itineraryPath/$itineraryId/fill-prompt/close',
+      );
+    } catch (error) {
+      throw ErrorMapper.toFailure(error);
+    }
+  }
+
+  @override
   Future<void> sendStopFeedback({
     required String clientEventId,
     required int itineraryId,
