@@ -49,6 +49,33 @@ void main() {
     expect(page.items.single.itineraryId, 60014);
   });
 
+  test('listMine does not group trips unless asked to', () async {
+    final adapter = respond(itinerarySummaryPageJson([itinerarySummaryJson()]));
+
+    await repository.listMine();
+
+    expect(adapter.request?.queryParameters.containsKey('groupTrips'), isFalse);
+  });
+
+  test('listMine asks for one row per trip with groupTrips', () async {
+    final adapter = respond(
+      itinerarySummaryPageJson([
+        {...itinerarySummaryJson(), 'tripId': 7, 'dayNo': 2, 'dayCount': 3},
+      ]),
+    );
+
+    final page = await repository.listMine(groupTrips: true);
+
+    expect(adapter.request?.queryParameters, {
+      'page': 1,
+      'pageSize': 20,
+      'groupTrips': true,
+    });
+    expect(page.items.single.tripId, 7);
+    expect(page.items.single.dayNo, 2);
+    expect(page.items.single.dayCount, 3);
+  });
+
   test('listMine maps an expired session to an auth failure', () async {
     respond({'title': 'Unauthorized'}, statusCode: 401);
 

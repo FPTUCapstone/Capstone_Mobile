@@ -270,6 +270,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_gr
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_preferences_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/traveler_profile_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_alert_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/group_location_publisher.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/navigation_location_tracker.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/weather_advisory_session_store.dart';
@@ -971,6 +972,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
       () => UpdateCouponCubit(repository: serviceLocator()),
     )
     ..registerLazySingleton<ItineraryRepository>(
+      () => ItineraryRepositoryImpl(dioClient: serviceLocator()),
+    )
+    ..registerLazySingleton<TripRepository>(
       () => ItineraryRepositoryImpl(dioClient: serviceLocator()),
     )
     ..registerLazySingleton<ItineraryListRepository>(

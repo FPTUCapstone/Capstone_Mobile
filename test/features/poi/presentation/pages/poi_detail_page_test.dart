@@ -313,6 +313,7 @@ class _EditableItineraries
   Future<ItinerarySummaryPage> listMine({
     int page = 1,
     int pageSize = 20,
+    bool groupTrips = false,
   }) async => ItinerarySummaryPage(
     items: const [
       ItinerarySummary(

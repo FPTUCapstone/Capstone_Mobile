@@ -8,6 +8,7 @@ import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_pre_tri
 import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_suggestions_model.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_summary_model.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_weather_tips_model.dart';
+import 'package:trip_mate_mobile/features/traveler/data/models/multi_day_trip_model.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/plan_feasibility_model.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
@@ -16,6 +17,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_sto
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_suggestion.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_summary.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_weather_tips.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/plan_feasibility.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_list_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_pre_trip_check_repository.dart';
@@ -24,6 +26,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_weather_tips_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/plan_feasibility_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/recommendation_feedback_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_repository.dart';
 
 final class ItineraryRepositoryImpl
     implements
@@ -33,12 +36,14 @@ final class ItineraryRepositoryImpl
         ItineraryWeatherTipsRepository,
         ItineraryPreTripCheckRepository,
         PlanFeasibilityRepository,
-        RecommendationFeedbackRepository {
+        RecommendationFeedbackRepository,
+        TripRepository {
   const ItineraryRepositoryImpl({required DioClient dioClient})
     : _dioClient = dioClient;
 
   static const _path = '/api/v1/scheduling-requests';
   static const _itineraryPath = '/api/v1/itineraries';
+  static const _tripPath = '/api/v1/trips';
   final DioClient _dioClient;
 
   @override
@@ -98,14 +103,74 @@ final class ItineraryRepositoryImpl
   }
 
   @override
+  Future<MultiDayTrip> createTrip({
+    required CreateTripRequest request,
+    required String idempotencyKey,
+  }) async {
+    try {
+      final response = await _dioClient.dio.post<Map<String, dynamic>>(
+        _tripPath,
+        data: request.toJson(),
+        options: Options(
+          headers: {'Idempotency-Key': idempotencyKey},
+          // Planning four days is expected to take under 20 s but was not
+          // measured on the server; giving up early would leave a trip the app
+          // never sees.
+          receiveTimeout: const Duration(seconds: 120),
+        ),
+      );
+      final data = response.data;
+      if (data == null) throw const FormatException('Empty trip response.');
+      return MultiDayTripModel.fromJson(data).toEntity();
+    } catch (error) {
+      if (error is DioException) {
+        final status = error.response?.statusCode;
+        final code = ErrorMapper.extractErrorCode(error.response?.data);
+        // The Backend answers a bare 404 while `Trips__Enabled` is off.
+        if (status == 404 && code == null) {
+          throw const NotFoundFailure(
+            'Tính năng lập chuyến nhiều ngày hiện chưa được bật trên hệ thống.',
+          );
+        }
+        if (status == 409 && code == 'planning.generation_contended') {
+          // Retry with the same key; this is not a key conflict.
+          throw const RateLimitFailure(
+            'Hệ thống đang bận, vui lòng thử lại sau giây lát.',
+          );
+        }
+      }
+      throw ErrorMapper.toFailure(error);
+    }
+  }
+
+  @override
+  Future<MultiDayTrip> getTrip(int tripId) async {
+    try {
+      final response = await _dioClient.dio.get<Map<String, dynamic>>(
+        '$_tripPath/$tripId',
+      );
+      final data = response.data;
+      if (data == null) throw const FormatException('Empty trip response.');
+      return MultiDayTripModel.fromJson(data).toEntity();
+    } catch (error) {
+      throw ErrorMapper.toFailure(error);
+    }
+  }
+
+  @override
   Future<ItinerarySummaryPage> listMine({
     int page = 1,
     int pageSize = 20,
+    bool groupTrips = false,
   }) async {
     try {
       final response = await _dioClient.dio.get<Map<String, dynamic>>(
         _itineraryPath,
-        queryParameters: {'page': page, 'pageSize': pageSize},
+        queryParameters: {
+          'page': page,
+          'pageSize': pageSize,
+          if (groupTrips) 'groupTrips': true,
+        },
       );
       final data = response.data;
       if (data == null) {

@@ -32,12 +32,16 @@ final class FakeItineraryListRepository implements ItineraryListRepository {
   Object? failure;
   Completer<void>? gate;
 
+  final List<bool> requestedGroupTrips = [];
+
   @override
   Future<ItinerarySummaryPage> listMine({
     int page = 1,
     int pageSize = 20,
+    bool groupTrips = false,
   }) async {
     requestedPages.add(page);
+    requestedGroupTrips.add(groupTrips);
     await gate?.future;
     if (failure != null) throw failure!;
     return pages[page]!;
