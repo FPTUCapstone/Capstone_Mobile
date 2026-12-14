@@ -1,31 +1,43 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/plan_feasibility.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/plan_feasibility_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_itinerary_state.dart';
 
 final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
   CreateItineraryCubit({
     required ItineraryRepository repository,
     PlanFeasibilityRepository? feasibilityRepository,
+    TripRepository? tripRepository,
     String Function()? operationKeyFactory,
   }) : _repository = repository,
        _feasibilityRepository = feasibilityRepository,
+       _tripRepository =
+           tripRepository ??
+           (repository is TripRepository ? repository as TripRepository : null),
        _operationKeyFactory = operationKeyFactory ?? _createUuidV4,
        super(const CreateItineraryState.initial());
 
   final ItineraryRepository _repository;
   final PlanFeasibilityRepository? _feasibilityRepository;
+  final TripRepository? _tripRepository;
   final String Function() _operationKeyFactory;
   String? _operationKey;
   ItineraryGenerationRequest? _lastAttemptRequest;
+  String? _tripOperationKey;
+  CreateTripRequest? _lastAttemptTripRequest;
+  Timer? _retryCountdownTimer;
   int _generation = 0;
 
   Future<void> generate(ItineraryGenerationRequest request) async {
+    _cancelRetryCountdown();
     final generation = ++_generation;
     if (_lastAttemptRequest != null && _lastAttemptRequest != request) {
       _operationKey = null;
@@ -72,6 +84,129 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
       };
       emit(CreateItineraryState.failure(message));
     }
+  }
+
+  Future<void> generateTrip(CreateTripRequest request) async {
+    _cancelRetryCountdown();
+    final generation = ++_generation;
+    final tripRepository = _tripRepository;
+    if (tripRepository == null) {
+      if (isClosed) return;
+      emit(
+        const CreateItineraryState.failure(
+          'Tính năng lập chuyến nhiều ngày hiện chưa khả dụng.',
+          isMultiDayFailure: true,
+        ),
+      );
+      return;
+    }
+
+    if (_lastAttemptTripRequest != null && _lastAttemptTripRequest != request) {
+      _tripOperationKey = null;
+    }
+
+    final key = _tripOperationKey ??= _operationKeyFactory();
+    _lastAttemptTripRequest = request;
+    if (isClosed) return;
+    emit(const CreateItineraryState.generating());
+    try {
+      final result = await tripRepository.createTrip(
+        request: request,
+        idempotencyKey: key,
+      );
+      if (isClosed || generation != _generation) return;
+      _tripOperationKey = null;
+      _lastAttemptTripRequest = null;
+      emit(CreateItineraryState.tripSuccess(result));
+    } catch (error) {
+      if (isClosed || generation != _generation) return;
+      if (error is ConstraintFailure) {
+        // Multi-day trips have no `/preview` endpoint and must not open
+        // `InfeasibleScheduleDialog`.
+        emit(
+          CreateItineraryState.failure(
+            error.message,
+            isConstraintFailure: false,
+            isMultiDayFailure: true,
+          ),
+        );
+        return;
+      }
+      if (error is RateLimitFailure) {
+        final seconds = error.retryAfterSeconds;
+        emit(
+          CreateItineraryState.failure(
+            error.message,
+            isMultiDayFailure: true,
+            retryAfterSeconds: seconds,
+          ),
+        );
+        if (seconds != null && seconds > 0) {
+          _startRetryCountdown(seconds, error.message, generation);
+        }
+        return;
+      }
+      final message = switch (error) {
+        AuthenticationFailure() =>
+          'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.',
+        PermissionFailure() => 'Bạn không có quyền tạo chuyến đi.',
+        ConflictFailure() => _handleTripConflict(),
+        NotFoundFailure failure => failure.message,
+        ServerFailure failure => failure.message,
+        NetworkFailure failure => failure.message,
+        ValidationFailure failure => failure.message,
+        _ =>
+          'TripMate tạm thời không thể tạo chuyến đi cho bạn. Vui lòng thử lại.',
+      };
+      emit(CreateItineraryState.failure(message, isMultiDayFailure: true));
+    }
+  }
+
+  void _startRetryCountdown(int initialSeconds, String baseMessage, int gen) {
+    var remaining = initialSeconds;
+    _retryCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (isClosed || gen != _generation) {
+        timer.cancel();
+        return;
+      }
+      remaining -= 1;
+      if (remaining <= 0) {
+        timer.cancel();
+        _retryCountdownTimer = null;
+        emit(
+          CreateItineraryState.failure(
+            baseMessage,
+            isMultiDayFailure: true,
+            retryAfterSeconds: 0,
+          ),
+        );
+        return;
+      }
+      emit(
+        CreateItineraryState.failure(
+          'Bạn thao tác quá nhanh. Vui lòng đợi $remaining giây rồi thử lại.',
+          isMultiDayFailure: true,
+          retryAfterSeconds: remaining,
+        ),
+      );
+    });
+  }
+
+  void _cancelRetryCountdown() {
+    _retryCountdownTimer?.cancel();
+    _retryCountdownTimer = null;
+  }
+
+  String _handleTripConflict() {
+    _tripOperationKey = null;
+    _lastAttemptTripRequest = null;
+    return 'Yêu cầu này đã được sử dụng với thông tin khác. Vui lòng thử lại.';
+  }
+
+  @override
+  Future<void> close() {
+    _cancelRetryCountdown();
+    return super.close();
   }
 
   Future<PlanFeasibility?> _loadPreviewSafely(
