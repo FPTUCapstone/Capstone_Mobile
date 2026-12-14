@@ -68,7 +68,9 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Điểm bắt buộc'), findsOneWidget);
+    // UC-10: a place the traveler chose is a quiet grey tag, not a red badge.
+    expect(find.text('Bạn chọn'), findsOneWidget);
+    expect(find.text('Điểm bắt buộc'), findsNothing);
     expect(find.text('60 phút'), findsWidgets);
     expect(
       find.descendant(of: summary, matching: find.text('Tổng thời lượng')),
@@ -258,6 +260,20 @@ void main() {
       await tester.tap(find.byKey(const Key('reorder_stops_button')));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('marks a place the traveler chose with a grey tag', (
+      tester,
+    ) async {
+      await pump(tester, editablePlan());
+      await openEditor(tester);
+
+      final editor = find.byType(BottomSheet);
+      expect(
+        find.descendant(of: editor, matching: find.text('Bạn chọn')),
+        findsOneWidget,
+      );
+      expect(find.text('Điểm bắt buộc'), findsNothing);
+    });
 
     testWidgets('asks why before dropping a row and saves the reasons', (
       tester,

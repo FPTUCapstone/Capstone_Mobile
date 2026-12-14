@@ -294,9 +294,9 @@ final class ItineraryStopCard extends StatelessWidget {
                       children: [
                         if (item.isMandatory)
                           _StopPill(
-                            label: 'Điểm bắt buộc',
-                            bg: palette.accent,
-                            fg: Colors.white,
+                            label: 'Bạn chọn',
+                            bg: palette.canvas,
+                            fg: palette.secondary,
                           )
                         else
                           _StopPill(

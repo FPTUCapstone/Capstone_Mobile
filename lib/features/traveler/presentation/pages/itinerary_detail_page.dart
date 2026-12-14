@@ -2182,12 +2182,10 @@ final class _EditItemsSheetState extends State<_EditItemsSheet> {
                                 ),
                               ),
                               Text(
-                                item.isMandatory ? 'Điểm bắt buộc' : 'Gợi ý',
+                                item.isMandatory ? 'Bạn chọn' : 'Gợi ý',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: item.isMandatory
-                                      ? palette.primary
-                                      : palette.secondary,
+                                  color: palette.secondary,
                                 ),
                               ),
                             ],
