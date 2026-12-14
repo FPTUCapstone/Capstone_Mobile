@@ -14,10 +14,16 @@ void main() {
       'openingHoursKnown': true,
       'hasShelter': false,
       'categoryName': 'Attraction',
+      'todayOpenTime': '07:00:00',
+      'todayCloseTime': '17:00:00',
+      'isClosedToday': false,
     }).toEntity();
 
     expect(poi.id, 12);
     expect(poi.openingHoursKnown, isTrue);
     expect(poi.name, 'Marble Mountains');
+    expect(poi.todayOpenTime, '07:00:00');
+    expect(poi.todayCloseTime, '17:00:00');
+    expect(poi.isClosedToday, isFalse);
   });
 }

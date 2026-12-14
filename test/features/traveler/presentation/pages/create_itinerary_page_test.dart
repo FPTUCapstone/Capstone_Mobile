@@ -322,8 +322,8 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
-    expect(repository.excludeFoodAndDrink, [false]);
-    expect(repository.excludeAccommodation, [true]);
+    expect(repository.excludeFoodAndDrink, [false, false]);
+    expect(repository.excludeAccommodation, [true, true]);
   });
 
   testWidgets('generate button is always visible in the sticky footer', (
@@ -991,7 +991,27 @@ void main() {
     await tester.tap(find.text('Thêm điểm nhất định ghé'));
     await tester.pumpAndSettle();
 
+    // Auto-loading Mandatory clears stale Scope A results and fetches Scope B.
     expect(find.text('POI in Scope A'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('POI in Scope B'),
+      ),
+      findsOneWidget,
+    );
+
+    // Reopening Start Place picker (Scope A, no near location) invalidates Scope B.
+    Navigator.of(tester.element(find.text('POI in Scope B').last)).pop();
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('choose_start_place_field')),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('choose_start_place_field')));
+    await tester.pumpAndSettle();
     expect(
       find.descendant(
         of: find.byType(BottomSheet),
@@ -999,7 +1019,13 @@ void main() {
       ),
       findsNothing,
     );
-    expect(find.text('Nhập tên để tìm địa điểm.'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('POI in Scope A'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
@@ -1294,6 +1320,15 @@ void main() {
       await tester.tap(find.text('Dùng vị trí hiện tại'));
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.text('Cả ngày'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cả ngày'));
+      await tester.pumpAndSettle();
+
       final addMandatory = find.text('Thêm điểm nhất định ghé');
       await tester.scrollUntilVisible(
         addMandatory,
@@ -1311,12 +1346,93 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
 
-      expect(poiRepository.calls.length, 1);
-      expect(poiRepository.calls.single.latitude, 16.0);
-      expect(poiRepository.calls.single.longitude, 108.2);
-      expect(poiRepository.calls.single.radiusKm, isNull);
-      expect(find.textContaining('Đèo Hải Vân · '), findsOneWidget);
+      expect(poiRepository.calls.length, 2);
+      expect(poiRepository.calls.last.latitude, 16.0);
+      expect(poiRepository.calls.last.longitude, 108.2);
+      expect(poiRepository.calls.last.radiusKm, isNull);
+      expect(find.textContaining('Đèo Hải Vân'), findsOneWidget);
       expect(find.textContaining('km'), findsAtLeastNWidgets(2));
+    },
+  );
+
+  testWidgets(
+    'mandatory POI picker auto-loads on open, shares suggestion chips & hours filter, and auto-searches on typing',
+    (tester) async {
+      final poiRepository = _HoursAwarePoiRepository();
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider(
+              create: (_) =>
+                  CreateItineraryCubit(repository: _ItineraryRepository()),
+            ),
+            BlocProvider(
+              create: (_) => PoiSearchCubit(
+                locationService: _LocationService(),
+                repository: poiRepository,
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: CreateItineraryPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Dùng vị trí hiện tại'));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Cả ngày'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cả ngày'));
+      await tester.pumpAndSettle();
+
+      final addMandatory = find.text('Thêm điểm nhất định ghé');
+      await tester.scrollUntilVisible(
+        addMandatory,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(addMandatory);
+      await tester.pumpAndSettle();
+
+      // Drag handle bar is disabled and list is auto-populated immediately.
+      final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+      expect(sheet.showDragHandle, isFalse);
+      expect(poiRepository.queries, ['']);
+      expect(find.text('Bảo tàng Chăm'), findsOneWidget);
+      expect(find.text('Chợ đêm Sơn Trà'), findsOneWidget);
+      expect(find.text('Địa điểm Đóng Cửa'), findsOneWidget);
+      expect(find.text('Bà Nà Hills'), findsOneWidget);
+      expect(find.text('Tất cả (3)'), findsOneWidget);
+      expect(find.text('Mở hợp giờ đi (1)'), findsOneWidget);
+      expect(find.text('07:00–17:00'), findsOneWidget);
+      expect(find.text('18:00–23:30'), findsOneWidget);
+
+      // Filter pill hides closed AND outside-window (amber) POIs, matching Web & Preview.
+      await tester.tap(find.text('Mở hợp giờ đi (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bảo tàng Chăm'), findsOneWidget);
+      expect(find.text('Chợ đêm Sơn Trà'), findsNothing);
+      expect(find.text('Địa điểm Đóng Cửa'), findsNothing);
+
+      await tester.tap(find.text('Tất cả (3)'));
+      await tester.pumpAndSettle();
+
+      // Typing triggers debounced auto-search without tapping Search.
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Tìm kiếm địa điểm'),
+        'Sơn Trà',
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(poiRepository.queries.last, 'Sơn Trà');
+      expect(find.text('Chợ đêm Sơn Trà'), findsOneWidget);
     },
   );
 }
@@ -1559,6 +1675,80 @@ final class _RecordingSearchParamsPoiRepository
         ),
       ],
       totalCount: 1,
+    );
+  }
+}
+
+final class _HoursAwarePoiRepository implements PointOfInterestRepository {
+  final queries = <String?>[];
+
+  static const _catalog = [
+    SelectablePoi(
+      id: 301,
+      name: 'Bảo tàng Chăm',
+      categoryName: 'Bảo tàng',
+      address: '02 Đường 2 Tháng 9, Hải Châu',
+      latitude: 16.0608,
+      longitude: 108.2236,
+      averageVisitDurationMinutes: 60,
+      openingHoursKnown: true,
+      hasShelter: true,
+      todayOpenTime: '07:00:00',
+      todayCloseTime: '17:00:00',
+      isClosedToday: false,
+    ),
+    SelectablePoi(
+      id: 302,
+      name: 'Chợ đêm Sơn Trà',
+      categoryName: 'Chợ đêm',
+      address: 'Mai Hắc Đế, Sơn Trà',
+      latitude: 16.0616,
+      longitude: 108.2314,
+      averageVisitDurationMinutes: 60,
+      openingHoursKnown: true,
+      hasShelter: false,
+      todayOpenTime: '18:00:00',
+      todayCloseTime: '23:30:00',
+      isClosedToday: false,
+    ),
+    SelectablePoi(
+      id: 303,
+      name: 'Địa điểm Đóng Cửa',
+      categoryName: 'Di tích',
+      address: 'Hội An, Quảng Nam',
+      latitude: 15.8801,
+      longitude: 108.3380,
+      averageVisitDurationMinutes: 60,
+      openingHoursKnown: true,
+      hasShelter: false,
+      todayOpenTime: null,
+      todayCloseTime: null,
+      isClosedToday: true,
+    ),
+  ];
+
+  @override
+  Future<SelectablePoiSearchResult> search({
+    double? latitude,
+    double? longitude,
+    int? radiusKm,
+    String? query,
+    int page = 1,
+    int pageSize = 50,
+    bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
+    bool favoritesOnly = false,
+  }) async {
+    queries.add(query);
+    final trimmed = (query ?? '').trim().toLowerCase();
+    final filtered = trimmed.isEmpty
+        ? _catalog
+        : _catalog
+              .where((p) => p.name.toLowerCase().contains(trimmed))
+              .toList();
+    return SelectablePoiSearchResult(
+      items: filtered,
+      totalCount: filtered.length,
     );
   }
 }
