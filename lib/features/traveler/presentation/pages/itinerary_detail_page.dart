@@ -185,6 +185,14 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
   }
 
   void _closeFill(ItineraryDetail detail) {
+    // Kept on the server too, so the web or a later visit does not ask again.
+    // Best effort: this screen already hides the prompt.
+    final repo = _suggestionRepository;
+    if (repo != null) {
+      unawaited(
+        repo.closeFillPrompt(detail.itineraryId).catchError((Object _) {}),
+      );
+    }
     setState(() {
       _closedFillRequests.add(_fillRequestKey(detail));
       _fillSuggestions = const [];

@@ -374,6 +374,8 @@ void main() {
 
       expect(find.byKey(const Key('spare_time_fill_banner')), findsNothing);
       expect(repo.sentStops, isEmpty);
+      // Kept on the server, so the web or a later visit does not ask again.
+      expect(suggestionsRepo.closedPrompts, [10]);
     },
   );
 
@@ -427,6 +429,7 @@ void main() {
 
       expect(repo.sentStops, hasLength(1));
       expect(suggestions.fillCalls, 1);
+      expect(suggestions.closedPrompts, [10]);
       expect(find.byKey(const Key('spare_time_fill_banner')), findsNothing);
     });
 
@@ -678,6 +681,12 @@ final class _FakeSuggestionRepository implements ItinerarySuggestionRepository {
 
   final ItinerarySuggestions? fillResult;
   int fillCalls = 0;
+  final closedPrompts = <int>[];
+
+  @override
+  Future<void> closeFillPrompt(int itineraryId) async {
+    closedPrompts.add(itineraryId);
+  }
 
   @override
   Future<ItinerarySuggestions> getSuggestions({
