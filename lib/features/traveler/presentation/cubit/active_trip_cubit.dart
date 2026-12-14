@@ -1044,12 +1044,40 @@ class ActiveTripCubit extends Cubit<ActiveTripState> {
     final targetId = completed || session.isExploring
         ? null
         : _chooseTarget(session, preferredTargetId);
+    final now = _clock().toUtc();
+    bool isAlertResolvedBySession(TripAlert alert) {
+      if (alert.isResolved) return true;
+      if (completed) return true;
+      if (alert.isOverstay) {
+        return !session.isExploring ||
+            session.exploringItemId != alert.affectedItemId;
+      }
+      if (alert.type == TripAlertType.delay && alert.affectedItemId != null) {
+        final item = session.itemById(alert.affectedItemId);
+        return item != null &&
+            (item.isReached || item.status == NavigationItemStatus.skipped);
+      }
+      return false;
+    }
+
+    final resolvedAlerts = [
+      for (final alert in state.alerts)
+        if (!alert.isResolved && isAlertResolvedBySession(alert))
+          alert.copyWith(resolvedAt: now)
+        else
+          alert,
+    ];
+    final currentBanner = state.activeBannerAlert;
+    final clearBanner =
+        currentBanner != null && isAlertResolvedBySession(currentBanner);
 
     _emit(
       state.copyWith(
         session: session,
         itineraryVersion: session.itineraryVersion,
         isSubmitting: false,
+        alerts: resolvedAlerts,
+        clearBannerAlert: clearBanner,
         clearArrivalPrompt:
             completed ||
             (state.arrivalPromptItemId != null &&

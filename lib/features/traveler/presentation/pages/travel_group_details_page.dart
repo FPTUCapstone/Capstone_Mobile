@@ -7,9 +7,11 @@ import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/chat.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/friendship_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/group_friend_invite_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/add_friends_to_group_sheet.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_avatar_image.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/leave_travel_group_result.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group_member.dart';
@@ -54,6 +56,7 @@ final class _TravelGroupDetailsPageState extends State<TravelGroupDetailsPage> {
   TravelGroup? _resolvedGroup;
   List<TravelGroupMember>? _resolvedMembers;
   bool _membershipCheckFailed = false;
+  bool _avatarBusy = false;
 
   @override
   void initState() {
@@ -103,6 +106,7 @@ final class _TravelGroupDetailsPageState extends State<TravelGroupDetailsPage> {
           name: details.groupName,
           itineraryId: details.itineraryId,
           inviteCode: widget.group?.inviteCode,
+          avatarUrl: details.avatarUrl ?? _resolvedGroup?.avatarUrl,
         );
       });
     } on Failure catch (failure) {
@@ -221,6 +225,53 @@ final class _TravelGroupDetailsPageState extends State<TravelGroupDetailsPage> {
           const SnackBar(content: Text('Đã thêm bạn bè vào nhóm du lịch.')),
         );
       }
+    }
+  }
+
+  Future<void> _changeGroupAvatar(TravelGroup? currentGroup) async {
+    if (_avatarBusy || currentGroup == null) return;
+    try {
+      final picked = await pickGroupAvatarImage();
+      if (!mounted || picked == null) return;
+      setState(() => _avatarBusy = true);
+      final url = await uploadGroupAvatarBase64(
+        kind: ChatKind.group,
+        groupId: widget.groupId,
+        base64: picked.base64,
+      );
+      if (!mounted) return;
+      if (url != null) {
+        GroupAvatarCircle.seedCache(url, picked.bytes);
+      }
+      setState(() {
+        _resolvedGroup = TravelGroup(
+          id: currentGroup.id,
+          name: currentGroup.name,
+          itineraryId: currentGroup.itineraryId,
+          inviteCode: currentGroup.inviteCode,
+          avatarUrl: url ?? currentGroup.avatarUrl,
+        );
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã cập nhật ảnh đại diện nhóm.')),
+      );
+    } on FormatException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } catch (e) {
+      if (mounted) {
+        final msg = e is Failure
+            ? e.message
+            : 'Không thể cập nhật ảnh đại diện nhóm.';
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(msg)));
+      }
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
     }
   }
 
@@ -360,17 +411,67 @@ final class _TravelGroupDetailsPageState extends State<TravelGroupDetailsPage> {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          groupName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 19,
-                                color: Colors.white,
-                                height: 1.2,
+                        Row(
+                          children: [
+                            GroupAvatarCircle(
+                              avatarUrl: currentGroup?.avatarUrl,
+                              radius: 22,
+                              backgroundColor: Colors.white.withValues(
+                                alpha: 0.18,
                               ),
+                              iconColor: Colors.white,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    groupName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 19,
+                                          color: Colors.white,
+                                          height: 1.2,
+                                        ),
+                                  ),
+                                  if (currentGroup != null)
+                                    TextButton.icon(
+                                      key: const Key(
+                                        'travel_group_edit_avatar_button',
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: Colors.white,
+                                        visualDensity: VisualDensity.compact,
+                                        padding: EdgeInsets.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      onPressed: _avatarBusy
+                                          ? null
+                                          : () => _changeGroupAvatar(
+                                              currentGroup,
+                                            ),
+                                      icon: const Icon(
+                                        Icons.photo_camera_outlined,
+                                        size: 15,
+                                      ),
+                                      label: Text(
+                                        _avatarBusy
+                                            ? 'Đang tải ảnh…'
+                                            : 'Đổi ảnh nhóm',
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                         if (currentGroup?.itineraryId != null ||
                             loadedMembers.isNotEmpty) ...[

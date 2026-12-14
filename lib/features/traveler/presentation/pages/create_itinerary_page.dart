@@ -26,6 +26,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/helpers/create_i
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_text.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/planning_poi_selection.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/coastal_date_time_sheets.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/widgets/infeasible_schedule_dialog.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/trip_map.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 
@@ -116,6 +117,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
   final _budgetController = TextEditingController();
   String? _formError;
   bool _waitingForCurrentLocation = false;
+  bool _isInfeasibleDialogOpen = false;
   final _draftStore = locateOptional<CreateItineraryDraftStore>();
 
   @override
@@ -246,6 +248,11 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
             if (state.status == CreateItineraryStatus.failure &&
                 state.message != null) {
               setState(() => _formError = state.message);
+              if (state.isConstraintFailure && !_isInfeasibleDialogOpen) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _showInfeasibleDialog(state);
+                });
+              }
             }
             if (state.status == CreateItineraryStatus.success &&
                 state.result != null) {
@@ -757,6 +764,93 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
           _endPoi = selected;
       }
     });
+  }
+
+  ({
+    DateTime startAt,
+    TimeOfDay endTime,
+    int? availableMinutes,
+    String? durationError,
+    String windowLabel,
+    bool isNextDayOfSelected,
+  })
+  _tomorrowScheduleSpec() {
+    final now = planningWallClockNow();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final selectedDay = DateTime.utc(
+      _startAt.year,
+      _startAt.month,
+      _startAt.day,
+    );
+    final isNextDayOfSelected = selectedDay.isAfter(today);
+    final targetDay = (isNextDayOfSelected ? selectedDay : today).add(
+      const Duration(days: 1),
+    );
+    const startClock = TimeOfDay(hour: 8, minute: 0);
+    final duration = (_availableMinutes ?? _lastValidMinutes).clamp(
+      minAvailableMinutes,
+      maxAvailableMinutes,
+    );
+    final endClock = _shiftTimeOfDay(startClock, duration);
+    final evaluated = _evaluateTimeRange(startClock, endClock);
+    String fmt(TimeOfDay t) =>
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    return (
+      startAt: DateTime(targetDay.year, targetDay.month, targetDay.day, 8, 0),
+      endTime: endClock,
+      availableMinutes: evaluated.minutes,
+      durationError: evaluated.error,
+      windowLabel: '${fmt(startClock)} – ${fmt(endClock)}',
+      isNextDayOfSelected: isNextDayOfSelected,
+    );
+  }
+
+  Future<void> _showInfeasibleDialog(CreateItineraryState state) async {
+    if (!mounted || _isInfeasibleDialogOpen || state.message == null) return;
+    _isInfeasibleDialogOpen = true;
+    final spec = _tomorrowScheduleSpec();
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (_) => InfeasibleScheduleDialog(
+          message: state.message!,
+          feasibility: state.feasibility,
+          selectedMandatoryPois: List.of(_mandatoryPois),
+          tomorrowWindowLabel: spec.windowLabel,
+          isNextDayOfSelected: spec.isNextDayOfSelected,
+          onDropPois: _dropBlockedPoisAndResubmit,
+          onScheduleTomorrow: _shiftToTomorrowAndResubmit,
+        ),
+      );
+    } finally {
+      _isInfeasibleDialogOpen = false;
+    }
+  }
+
+  void _dropBlockedPoisAndResubmit(Set<int> dropIds) {
+    if (!mounted) return;
+    setState(() {
+      _formError = null;
+      _poiSelection = _poiSelection.dropMandatoryIds(dropIds);
+    });
+    _submit();
+  }
+
+  void _shiftToTomorrowAndResubmit() {
+    if (!mounted) return;
+    final spec = _tomorrowScheduleSpec();
+    setState(() {
+      _formError = null;
+      _startAt = spec.startAt;
+      _endTime = spec.endTime;
+      _availableMinutes = spec.availableMinutes;
+      _durationError = spec.durationError;
+      if (spec.availableMinutes case final mins?) {
+        _lastValidMinutes = mins;
+      }
+    });
+    _submit();
   }
 
   void _submit() {

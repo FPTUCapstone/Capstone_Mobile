@@ -56,11 +56,16 @@ final class TravelGroupRepositoryImpl
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async {
     try {
       final response = await _dioClient.dio.post<Map<String, dynamic>>(
         _path,
-        data: {'groupName': name, 'itineraryId': itineraryId},
+        data: {
+          'groupName': name,
+          'itineraryId': itineraryId,
+          'memberUserIds': memberUserIds,
+        },
         options: Options(headers: {'Idempotency-Key': idempotencyKey}),
       );
       final data = response.data;

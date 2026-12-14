@@ -44,6 +44,7 @@ final class _SuccessRepository extends _TravelGroupRepositoryFake {
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async => const TravelGroup(id: 1, name: 'Group');
 
   @override
@@ -67,6 +68,7 @@ final class _FailureRepository extends _TravelGroupRepositoryFake {
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async => throw Exception('server error');
 
   @override
@@ -91,6 +93,7 @@ final class _AuthenticationFailureRepository
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async => throw UnimplementedError();
 
   @override
@@ -114,6 +117,7 @@ final class _PermissionFailureRepository extends _TravelGroupRepositoryFake {
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async => throw UnimplementedError();
 
   @override
@@ -141,6 +145,7 @@ final class _RegenerateRepository extends _TravelGroupRepositoryFake {
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async => const TravelGroup(id: 1, name: 'Group');
 
   @override
@@ -181,6 +186,7 @@ final class _UncertainRegenerationRepository
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async => throw UnimplementedError();
 
   @override
@@ -217,6 +223,7 @@ final class _DefinitiveRegenerationFailureRepository
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async => throw UnimplementedError();
 
   @override
@@ -249,6 +256,7 @@ final class _DelayedInvitationRepository extends _TravelGroupRepositoryFake {
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async => throw UnimplementedError();
 
   @override

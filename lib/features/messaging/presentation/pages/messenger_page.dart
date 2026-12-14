@@ -25,6 +25,7 @@ import 'package:trip_mate_mobile/features/messaging/presentation/widgets/chat_co
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/chat_group_info_sheet.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/chat_message_actions.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/friend_action_chip.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_avatar_image.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_card_editor.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_chat_image.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/itinerary_share_sheet.dart';
@@ -1823,23 +1824,10 @@ class _MessengerPageState extends State<MessengerPage>
                                       ? AppColors.primarySoft
                                       : AppColors.cardBackground,
                                   selected: selected,
-                                  leading: CircleAvatar(
+                                  leading: GroupAvatarCircle(
+                                    avatarUrl: t.avatarUrl,
                                     radius: 24,
-                                    backgroundColor: AppColors.primarySoft,
-                                    backgroundImage: t.avatarUrl != null
-                                        ? NetworkImage(t.avatarUrl!)
-                                        : null,
-                                    onBackgroundImageError: t.avatarUrl != null
-                                        ? (_, _) {}
-                                        : null,
-                                    child: t.avatarUrl == null
-                                        ? Icon(
-                                            t.kind == ChatKind.direct
-                                                ? Icons.person_outline
-                                                : Icons.groups_outlined,
-                                            color: AppColors.primary,
-                                          )
-                                        : null,
+                                    isDirect: t.kind == ChatKind.direct,
                                   ),
                                   title: Text(
                                     t.title,
@@ -2026,64 +2014,72 @@ class _MessengerPageState extends State<MessengerPage>
                 onPressed: _backToThreads,
               ),
         title: canOpenGroupDetails
-            ? Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    InkWell(
-                      key: const Key('group_chat_header_button'),
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => unawaited(_openGroupDetails(selected)),
-                      child: Text(
-                        selected.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (widget.userRole != UserRole.tourOperator)
-                      InkWell(
-                        key: const Key('conversation_members_title'),
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: state.accessRevoked || state.blocked
-                            ? null
-                            : () => _openMembers(selected),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                '$memberCount thành viên',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
+            ? Row(
+                children: [
+                  GroupAvatarCircle(avatarUrl: selected.avatarUrl, radius: 17),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          InkWell(
+                            key: const Key('group_chat_header_button'),
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => unawaited(_openGroupDetails(selected)),
+                            child: Text(
+                              selected.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (widget.userRole != UserRole.tourOperator)
+                            InkWell(
+                              key: const Key('conversation_members_title'),
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: state.accessRevoked || state.blocked
+                                  ? null
+                                  : () => _openMembers(selected),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      '$memberCount thành viên',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  const Icon(
+                                    Icons.chevron_right,
+                                    size: 15,
+                                    color: AppColors.primary,
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            Text(
+                              '$memberCount thành viên',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.muted,
                               ),
                             ),
-                            const SizedBox(width: 2),
-                            const Icon(
-                              Icons.chevron_right,
-                              size: 15,
-                              color: AppColors.primary,
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      Text(
-                        '$memberCount thành viên',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.muted,
-                        ),
+                        ],
                       ),
-                  ],
-                ),
+                    ),
+                  ),
+                ],
               )
             : InkWell(
                 key: const Key('conversation_members_title'),
@@ -2094,44 +2090,57 @@ class _MessengerPageState extends State<MessengerPage>
                         (selected.kind == ChatKind.group && state.blocked)
                     ? null
                     : () => _openMembers(selected),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: [
-                    Text(
-                      selected.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    GroupAvatarCircle(
+                      avatarUrl: selected.avatarUrl,
+                      radius: 17,
+                      isDirect: selected.kind == ChatKind.direct,
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            selected.kind != ChatKind.direct
-                                ? '$memberCount thành viên · ${selected.kind == ChatKind.group ? 'Nhóm chuyến đi' : 'Nhóm trò chuyện'}'
-                                : 'Tin nhắn riêng 1–1',
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            selected.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: selected.kind == ChatKind.chatGroup
-                                  ? AppColors.primary
-                                  : AppColors.muted,
-                              fontWeight: selected.kind == ChatKind.chatGroup
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                            ),
                           ),
-                        ),
-                        if (selected.kind == ChatKind.chatGroup) ...[
-                          const SizedBox(width: 2),
-                          const Icon(
-                            Icons.chevron_right,
-                            size: 15,
-                            color: AppColors.primary,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  selected.kind != ChatKind.direct
+                                      ? '$memberCount thành viên · ${selected.kind == ChatKind.group ? 'Nhóm chuyến đi' : 'Nhóm trò chuyện'}'
+                                      : 'Tin nhắn riêng 1–1',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: selected.kind == ChatKind.chatGroup
+                                        ? AppColors.primary
+                                        : AppColors.muted,
+                                    fontWeight:
+                                        selected.kind == ChatKind.chatGroup
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
+                                ),
+                              ),
+                              if (selected.kind == ChatKind.chatGroup) ...[
+                                const SizedBox(width: 2),
+                                const Icon(
+                                  Icons.chevron_right,
+                                  size: 15,
+                                  color: AppColors.primary,
+                                ),
+                              ],
+                            ],
                           ),
                         ],
-                      ],
+                      ),
                     ),
                   ],
                 ),
@@ -2777,6 +2786,12 @@ class _MessengerPageState extends State<MessengerPage>
                           IconButton(
                             key: const Key('fixed_chat_tools_button'),
                             tooltip: 'Thêm tiện ích',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 38,
+                              height: 38,
+                            ),
+                            padding: EdgeInsets.zero,
                             style: IconButton.styleFrom(
                               backgroundColor: AppColors.primarySoft,
                               foregroundColor: AppColors.primary,
@@ -2805,7 +2820,7 @@ class _MessengerPageState extends State<MessengerPage>
                                 filled: true,
                                 fillColor: AppColors.surface,
                                 contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
+                                  horizontal: 14,
                                   vertical: 10,
                                 ),
                                 border: OutlineInputBorder(
@@ -2825,13 +2840,43 @@ class _MessengerPageState extends State<MessengerPage>
                             ),
                           ),
                           IconButton(
+                            key: const Key('composer_share_location_button'),
+                            tooltip: 'Chia sẻ vị trí',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 36,
+                              height: 36,
+                            ),
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(Icons.share_location_outlined),
+                            color: AppColors.primary,
+                            onPressed:
+                                cannotSend ||
+                                    state.busy ||
+                                    state.loadingMessages ||
+                                    _sharingLocation
+                                ? null
+                                : () => unawaited(_shareLiveLocation(selected)),
+                          ),
+                          IconButton(
                             tooltip: 'Chọn ảnh',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 36,
+                              height: 36,
+                            ),
+                            padding: EdgeInsets.zero,
                             icon: const Icon(Icons.image_outlined),
                             color: AppColors.primary,
                             onPressed: pickImage,
                           ),
                           IconButton.filled(
                             key: const Key('chat_send_button'),
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 38,
+                              height: 38,
+                            ),
                             tooltip: imageCount > 0
                                 ? 'Gửi ảnh'
                                 : 'Gửi tin nhắn',

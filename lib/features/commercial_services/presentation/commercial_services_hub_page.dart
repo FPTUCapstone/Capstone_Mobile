@@ -6,6 +6,7 @@ import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_payment_text.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_empty_state.dart';
 
@@ -267,13 +268,65 @@ final class _CategoryCatalogTabState extends State<_CategoryCatalogTab>
                         );
                       }
                       final item = items[index];
+                      final coverUrl = item.coverImageUrl?.trim();
+                      final unitLabel = switch (item.priceUnit) {
+                        'PerDay' => '/ngày',
+                        'PerHour' => '/giờ',
+                        'PerPerson' => '/người',
+                        _ => '',
+                      };
+                      Widget buildCoverFallback() => Container(
+                        color: c.tealSoftContainer,
+                        alignment: Alignment.center,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              isVehicle
+                                  ? Icons.two_wheeler_outlined
+                                  : Icons.restaurant_outlined,
+                              size: 32,
+                              color: c.brandTeal,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              item.providerName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: c.brandTeal,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
                       return AppCard(
                         padding: const EdgeInsets.all(AppSpacing.md),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: SizedBox(
+                                height: 112,
+                                width: double.infinity,
+                                child: coverUrl != null && coverUrl.isNotEmpty
+                                    ? Image.network(
+                                        coverUrl,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, _, _) =>
+                                            buildCoverFallback(),
+                                      )
+                                    : buildCoverFallback(),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
                             Text(
                               item.providerName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
@@ -283,6 +336,8 @@ final class _CategoryCatalogTabState extends State<_CategoryCatalogTab>
                             const SizedBox(height: 2),
                             Text(
                               item.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 15.5,
                                 fontWeight: FontWeight.w700,
@@ -293,6 +348,8 @@ final class _CategoryCatalogTabState extends State<_CategoryCatalogTab>
                               const SizedBox(height: 4),
                               Text(
                                 item.fulfilmentLocationLabel!,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: c.textSecondary,
@@ -300,67 +357,80 @@ final class _CategoryCatalogTabState extends State<_CategoryCatalogTab>
                               ),
                             ],
                             const SizedBox(height: AppSpacing.sm),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${item.priceAmount} ₫',
+                            Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: formatServiceVnd(item.priceAmount),
+                                    style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: c.brandTeal,
+                                    ),
+                                  ),
+                                  if (unitLabel.isNotEmpty)
+                                    TextSpan(
+                                      text: ' $unitLabel',
                                       style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        color: c.brandTeal,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: c.textSecondary,
                                       ),
                                     ),
-                                    if (isVehicle &&
-                                        item.refundableDepositAmount != null)
-                                      Text(
-                                        'Cọc hoàn lại: ${item.refundableDepositAmount} ₫',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: c.textSecondary,
-                                        ),
-                                      ),
-                                    if (!isVehicle)
-                                      Text(
-                                        'Ước tính · Thanh toán tại nhà hàng',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: c.textSecondary,
-                                        ),
-                                      ),
-                                  ],
+                                ],
+                              ),
+                            ),
+                            if (isVehicle &&
+                                item.refundableDepositAmount != null &&
+                                item.refundableDepositAmount! > 0) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Cọc hoàn lại: ${formatServiceVnd(item.refundableDepositAmount!)}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: c.textSecondary,
                                 ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    OutlinedButton(
-                                      onPressed: () => context.push(
-                                        AppRoutes.commercialServiceDetail(
-                                          item.id,
-                                          itineraryId: widget.itineraryId,
-                                        ),
+                              ),
+                            ] else if (!isVehicle) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Ước tính · Thanh toán tại nhà hàng',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: AppSpacing.sm),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () => context.push(
+                                      AppRoutes.commercialServiceDetail(
+                                        item.id,
+                                        itineraryId: widget.itineraryId,
                                       ),
-                                      child: const Text('Chi tiết'),
                                     ),
-                                    const SizedBox(width: AppSpacing.xs),
-                                    FilledButton(
-                                      onPressed: item.poiId == null
-                                          ? null
-                                          : () => context.push(
-                                              AppRoutes.commercialBooking(
-                                                item.poiId!,
-                                                serviceId: item.id,
-                                                itineraryId: widget.itineraryId,
-                                              ),
+                                    child: const Text('Chi tiết'),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                Expanded(
+                                  child: FilledButton(
+                                    onPressed: item.poiId == null
+                                        ? null
+                                        : () => context.push(
+                                            AppRoutes.commercialBooking(
+                                              item.poiId!,
+                                              serviceId: item.id,
+                                              itineraryId: widget.itineraryId,
                                             ),
-                                      child: Text(
-                                        isVehicle ? 'Thuê xe' : 'Đặt bàn',
-                                      ),
+                                          ),
+                                    child: Text(
+                                      isVehicle ? 'Thuê xe' : 'Đặt bàn',
                                     ),
-                                  ],
+                                  ),
                                 ),
                               ],
                             ),

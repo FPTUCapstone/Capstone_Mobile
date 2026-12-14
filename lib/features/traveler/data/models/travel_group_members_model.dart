@@ -8,6 +8,7 @@ final class TravelGroupMembersModel {
     required this.itineraryId,
     required this.memberCount,
     required this.members,
+    this.avatarUrl,
   });
 
   factory TravelGroupMembersModel.fromJson(Map<String, dynamic> json) {
@@ -15,12 +16,16 @@ final class TravelGroupMembersModel {
     if (rawMembers is! List) {
       throw const FormatException('Travel group members are missing.');
     }
+    final rawAvatar = json['avatarUrl'];
 
     final model = TravelGroupMembersModel(
       groupId: _positiveInt(json['groupId'], 'groupId'),
       groupName: _requiredText(json['groupName'], 'groupName'),
       itineraryId: _positiveInt(json['itineraryId'], 'itineraryId'),
       memberCount: _nonNegativeInt(json['memberCount'], 'memberCount'),
+      avatarUrl: rawAvatar is String && rawAvatar.trim().isNotEmpty
+          ? rawAvatar.trim()
+          : null,
       members: rawMembers
           .map((member) {
             if (member is! Map<String, dynamic>) {
@@ -42,11 +47,13 @@ final class TravelGroupMembersModel {
   final int itineraryId;
   final int memberCount;
   final List<TravelGroupMemberModel> members;
+  final String? avatarUrl;
 
   TravelGroupMembers toEntity() => TravelGroupMembers(
     groupId: groupId,
     groupName: groupName,
     itineraryId: itineraryId,
+    avatarUrl: avatarUrl,
     members: members.map((member) => member.toEntity()).toList(growable: false),
   );
 }

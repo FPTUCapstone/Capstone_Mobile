@@ -43,6 +43,7 @@ final class _MockRepository implements TravelGroupRepository {
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async => const TravelGroup(id: 1, name: 'Group');
 
   @override

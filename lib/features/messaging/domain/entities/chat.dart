@@ -30,6 +30,7 @@ final class ChatThread extends Equatable {
     this.avatarUrl,
     this.lastMessage,
     this.lastMessageAtUtc,
+    this.createdAtUtc,
     this.itineraryId,
     this.itineraryTitle,
     this.itinerarySourceType,
@@ -40,7 +41,7 @@ final class ChatThread extends Equatable {
   final int? hostUserId, memberCount, otherUserId, itineraryId;
   final ChatThreadStatus status;
   final String? avatarUrl, lastMessage, itineraryTitle, itinerarySourceType;
-  final DateTime? lastMessageAtUtc;
+  final DateTime? lastMessageAtUtc, createdAtUtc;
   ChatKind get kind => ref.kind;
   int get id => ref.id;
   String get key => ref.key;
@@ -57,6 +58,7 @@ final class ChatThread extends Equatable {
     avatarUrl,
     lastMessage,
     lastMessageAtUtc,
+    createdAtUtc,
     itineraryId,
     itineraryTitle,
     itinerarySourceType,

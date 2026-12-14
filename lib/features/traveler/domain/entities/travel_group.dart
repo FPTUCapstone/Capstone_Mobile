@@ -10,13 +10,15 @@ final class TravelGroup extends Equatable {
     required this.name,
     this.inviteCode,
     this.itineraryId,
+    this.avatarUrl,
   });
 
   final int id;
   final String name;
   final String? inviteCode;
   final int? itineraryId;
+  final String? avatarUrl;
 
   @override
-  List<Object?> get props => [id, name, inviteCode, itineraryId];
+  List<Object?> get props => [id, name, inviteCode, itineraryId, avatarUrl];
 }

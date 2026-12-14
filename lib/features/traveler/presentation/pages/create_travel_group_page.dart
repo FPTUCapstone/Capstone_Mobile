@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +8,13 @@ import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/router/travel_group_details_route_args.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
+import 'package:trip_mate_mobile/core/di/service_locator.dart';
+import 'package:trip_mate_mobile/core/error/failures.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/chat.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/entities/friendship.dart';
+import 'package:trip_mate_mobile/features/messaging/domain/repositories/friendship_repository.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_avatar_image.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_travel_group_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_travel_group_state.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
@@ -25,12 +35,14 @@ class CreateTravelGroupPage extends StatefulWidget {
     required this.itineraryTitle,
     this.destination,
     this.dateRange,
+    this.friendshipRepository,
   });
 
   final int itineraryId;
   final String itineraryTitle;
   final String? destination;
   final String? dateRange;
+  final FriendshipRepository? friendshipRepository;
 
   @override
   State<CreateTravelGroupPage> createState() => _CreateTravelGroupPageState();
@@ -42,6 +54,17 @@ class _CreateTravelGroupPageState extends State<CreateTravelGroupPage> {
   late final TextEditingController _itineraryController;
   String? _nameError;
   String? _itineraryError;
+  String? _friendsError;
+  ({Uint8List bytes, String base64})? _avatar;
+  String? _avatarError;
+  List<Friendship> _friends = const [];
+  final Set<int> _selectedFriendIds = <int>{};
+  bool _loadingFriends = false;
+  String? _friendsLoadError;
+  String _friendQuery = '';
+
+  FriendshipRepository? get _friendshipRepo =>
+      widget.friendshipRepository ?? locateOptional<FriendshipRepository>();
 
   @override
   void initState() {
@@ -52,6 +75,104 @@ class _CreateTravelGroupPageState extends State<CreateTravelGroupPage> {
         setState(() => _nameError = null);
       }
     });
+    unawaited(_loadFriends());
+  }
+
+  Future<void> _loadFriends() async {
+    final repo = _friendshipRepo;
+    if (repo == null) return;
+    setState(() {
+      _loadingFriends = true;
+      _friendsLoadError = null;
+    });
+    try {
+      final list = await repo.list();
+      if (!mounted) return;
+      final accepted =
+          list.where((f) => f.status == FriendshipStatus.accepted).toList()
+            ..sort((a, b) => a.displayName.compareTo(b.displayName));
+      setState(() {
+        _friends = accepted;
+        _loadingFriends = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingFriends = false;
+        _friendsLoadError = error is Failure
+            ? error.message
+            : 'Không thể tải danh sách bạn bè.';
+      });
+    }
+  }
+
+  Future<void> _pickAvatar() async {
+    try {
+      final picked = await pickGroupAvatarImage();
+      if (!mounted || picked == null) return;
+      setState(() {
+        _avatar = picked;
+        _avatarError = null;
+      });
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _avatarError = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _avatarError = 'Không thể chọn ảnh đại diện lúc này.');
+      }
+    }
+  }
+
+  Future<void> _handleGroupCreated(
+    BuildContext context,
+    TravelGroup createdGroup,
+  ) async {
+    final router = GoRouter.maybeOf(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final c = context.tmColors;
+    var resolvedGroup = createdGroup;
+    final pickedAvatar = _avatar;
+    if (pickedAvatar != null) {
+      try {
+        final uploadedUrl = await uploadGroupAvatarBase64(
+          kind: ChatKind.group,
+          groupId: createdGroup.id,
+          base64: pickedAvatar.base64,
+        );
+        if (uploadedUrl != null) {
+          GroupAvatarCircle.seedCache(uploadedUrl, pickedAvatar.bytes);
+          resolvedGroup = TravelGroup(
+            id: createdGroup.id,
+            name: createdGroup.name,
+            inviteCode: createdGroup.inviteCode,
+            itineraryId: createdGroup.itineraryId,
+            avatarUrl: uploadedUrl,
+          );
+        }
+      } catch (error) {
+        if (mounted) {
+          final msg = error is Failure
+              ? error.message
+              : 'Đã tạo nhóm nhưng chưa tải lên được ảnh đại diện.';
+          messenger.showSnackBar(SnackBar(content: Text(msg)));
+        }
+      }
+    }
+    if (!context.mounted || router == null) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Tạo nhóm du lịch thành công! Bạn là Trưởng nhóm.'),
+        backgroundColor: c.success,
+        duration: const Duration(seconds: 3),
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!context.mounted) return;
+    router.goNamed(
+      AppRouteNames.travelGroupDetails,
+      pathParameters: {'groupId': resolvedGroup.id.toString()},
+      extra: TravelGroupDetailsRouteArgs(group: resolvedGroup, isHost: true),
+    );
   }
 
   @override
@@ -73,6 +194,7 @@ class _CreateTravelGroupPageState extends State<CreateTravelGroupPage> {
               setState(() {
                 _itineraryError = error;
                 _nameError = null;
+                _friendsError = null;
               });
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -80,10 +202,17 @@ class _CreateTravelGroupPageState extends State<CreateTravelGroupPage> {
                   backgroundColor: Theme.of(context).colorScheme.error,
                 ),
               );
+            } else if (error != null && error.contains('bạn bè')) {
+              setState(() {
+                _friendsError = error;
+                _nameError = null;
+                _itineraryError = null;
+              });
             } else {
               setState(() {
                 _nameError = error;
                 _itineraryError = null;
+                _friendsError = null;
               });
             }
             _formKey.currentState?.validate();
@@ -93,30 +222,11 @@ class _CreateTravelGroupPageState extends State<CreateTravelGroupPage> {
             setState(() {
               _nameError = null;
               _itineraryError = null;
+              _friendsError = null;
             });
             final group = state.result;
-            final router = GoRouter.maybeOf(context);
-            if (group != null && router != null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: const Text(
-                    'Tạo nhóm du lịch thành công! Bạn là Trưởng nhóm.',
-                  ),
-                  backgroundColor: c.success,
-                  duration: const Duration(seconds: 3),
-                ),
-              );
-              Future<void>.delayed(const Duration(milliseconds: 500), () {
-                if (!context.mounted) return;
-                router.goNamed(
-                  AppRouteNames.travelGroupDetails,
-                  pathParameters: {'groupId': group.id.toString()},
-                  extra: TravelGroupDetailsRouteArgs(
-                    group: group,
-                    isHost: true,
-                  ),
-                );
-              });
+            if (group != null) {
+              unawaited(_handleGroupCreated(context, group));
             }
           case CreateTravelGroupStatus.failure:
             setState(() {
@@ -127,6 +237,7 @@ class _CreateTravelGroupPageState extends State<CreateTravelGroupPage> {
             setState(() {
               _nameError = null;
               _itineraryError = null;
+              _friendsError = null;
             });
         }
       },
@@ -255,6 +366,66 @@ class _CreateTravelGroupPageState extends State<CreateTravelGroupPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 26,
+                              backgroundColor: c.tealSoftContainer,
+                              backgroundImage: _avatar != null
+                                  ? MemoryImage(_avatar!.bytes)
+                                  : null,
+                              child: _avatar == null
+                                  ? Icon(
+                                      Icons.groups_outlined,
+                                      color: c.brandTeal,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                children: [
+                                  OutlinedButton.icon(
+                                    key: const Key(
+                                      'travel_group_pick_avatar_button',
+                                    ),
+                                    onPressed: isDisabled ? null : _pickAvatar,
+                                    icon: const Icon(
+                                      Icons.photo_camera_outlined,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      _avatar == null
+                                          ? 'Chọn ảnh nhóm'
+                                          : 'Đổi ảnh nhóm',
+                                    ),
+                                  ),
+                                  if (_avatar != null)
+                                    TextButton(
+                                      onPressed: isDisabled
+                                          ? null
+                                          : () =>
+                                                setState(() => _avatar = null),
+                                      child: const Text('Bỏ ảnh'),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_avatarError != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _avatarError!,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.md),
                         AppTextField(
                           label: 'Tên nhóm',
                           controller: _nameController,
@@ -315,6 +486,122 @@ class _CreateTravelGroupPageState extends State<CreateTravelGroupPage> {
                     ),
                   ),
                 ),
+                const SizedBox(height: AppSpacing.md),
+                AppSectionCard(
+                  title: 'Mời bạn bè (${_selectedFriendIds.length})',
+                  icon: Icons.person_add_outlined,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Cần mời ít nhất 1 bạn bè để tạo nhóm du lịch.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: c.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      if (_loadingFriends)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          child: LinearProgressIndicator(),
+                        )
+                      else if (_friendsLoadError != null)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _friendsLoadError!,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: isDisabled ? null : _loadFriends,
+                              child: const Text('Thử lại'),
+                            ),
+                          ],
+                        )
+                      else if (_friends.isEmpty)
+                        Text(
+                          'Bạn chưa có bạn bè nào. Hãy kết bạn trong mục Tin nhắn trước khi tạo nhóm du lịch.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: c.textSecondary,
+                          ),
+                        )
+                      else ...[
+                        if (_friends.length > 5) ...[
+                          TextField(
+                            onChanged: (v) =>
+                                setState(() => _friendQuery = v.trim()),
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              hintText: 'Tìm bạn theo tên...',
+                              prefixIcon: Icon(Icons.search, size: 18),
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                        ],
+                        for (final friend in _friends.where(
+                          (f) =>
+                              _friendQuery.isEmpty ||
+                              f.displayName.toLowerCase().contains(
+                                _friendQuery.toLowerCase(),
+                              ),
+                        ))
+                          Material(
+                            type: MaterialType.transparency,
+                            child: CheckboxListTile(
+                              key: Key('travel_group_friend_${friend.userId}'),
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              value: _selectedFriendIds.contains(friend.userId),
+                              onChanged: isDisabled
+                                  ? null
+                                  : (checked) {
+                                      setState(() {
+                                        if (checked == true) {
+                                          _selectedFriendIds.add(friend.userId);
+                                        } else {
+                                          _selectedFriendIds.remove(
+                                            friend.userId,
+                                          );
+                                        }
+                                        if (_selectedFriendIds.isNotEmpty) {
+                                          _friendsError = null;
+                                        }
+                                      });
+                                    },
+                              secondary: GroupAvatarCircle(
+                                avatarUrl: friend.avatarUrl,
+                                radius: 18,
+                                isDirect: true,
+                              ),
+                              title: Text(
+                                friend.displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                      ],
+                      if (_friendsError != null) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          _friendsError!,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.lg),
                 AppButton(
                   label: 'Tạo nhóm',
@@ -325,6 +612,7 @@ class _CreateTravelGroupPageState extends State<CreateTravelGroupPage> {
                             context.read<CreateTravelGroupCubit>().submit(
                               name: _nameController.text,
                               itineraryId: widget.itineraryId,
+                              memberUserIds: _selectedFriendIds.toList(),
                             );
                           }
                         },

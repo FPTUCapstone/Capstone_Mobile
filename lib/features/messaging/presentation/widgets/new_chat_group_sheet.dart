@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:trip_mate_mobile/app/theme/app_colors.dart';
+import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/messenger_cubit.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_avatar_image.dart';
 
 class NewChatGroupSheet extends StatefulWidget {
   const NewChatGroupSheet({super.key, required this.onCreated});
@@ -19,6 +23,8 @@ class _NewChatGroupSheetState extends State<NewChatGroupSheet> {
   final _selected = <int, ChatUser>{};
   Timer? _debounce;
   bool _creating = false;
+  ({Uint8List bytes, String base64})? _avatar;
+  String? _avatarError;
 
   @override
   void dispose() {
@@ -38,14 +44,60 @@ class _NewChatGroupSheetState extends State<NewChatGroupSheet> {
     });
   }
 
+  Future<void> _pickAvatar() async {
+    try {
+      final picked = await pickGroupAvatarImage();
+      if (!mounted || picked == null) return;
+      setState(() {
+        _avatar = picked;
+        _avatarError = null;
+      });
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _avatarError = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _avatarError = 'Không thể chọn ảnh đại diện lúc này.');
+      }
+    }
+  }
+
   Future<void> _create() async {
     _debounce?.cancel();
     final cubit = context.read<MessengerCubit>();
     cubit.cancelContactSearch();
     setState(() => _creating = true);
     try {
-      final thread = await cubit.createChatGroup(_name.text, _selected.keys);
-      if (!mounted || thread == null) return;
+      final created = await cubit.createChatGroup(_name.text, _selected.keys);
+      if (!mounted || created == null) return;
+      var thread = created;
+      final pickedAvatar = _avatar;
+      if (pickedAvatar != null) {
+        try {
+          final uploadedUrl = await uploadGroupAvatarBase64(
+            kind: ChatKind.chatGroup,
+            groupId: thread.id,
+            base64: pickedAvatar.base64,
+          );
+          if (uploadedUrl != null) {
+            GroupAvatarCircle.seedCache(uploadedUrl, pickedAvatar.bytes);
+            await cubit.updateThreadAvatar(thread.ref, uploadedUrl);
+            thread = cubit.state.threads.firstWhere(
+              (t) => t.ref == thread.ref,
+              orElse: () => thread,
+            );
+          }
+        } catch (error) {
+          if (mounted) {
+            final msg = error is Failure
+                ? error.message
+                : 'Đã tạo nhóm nhưng chưa tải lên được ảnh đại diện.';
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(msg)));
+          }
+        }
+      }
+      if (!mounted) return;
       await widget.onCreated(thread);
     } finally {
       if (mounted) setState(() => _creating = false);
@@ -73,6 +125,58 @@ class _NewChatGroupSheetState extends State<NewChatGroupSheet> {
             const Text(
               'Chọn 2–49 người khác. Nhóm trò chuyện không gắn với lịch trình.',
             ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 26,
+                  backgroundColor: AppColors.primarySoft,
+                  backgroundImage: _avatar != null
+                      ? MemoryImage(_avatar!.bytes)
+                      : null,
+                  child: _avatar == null
+                      ? const Icon(
+                          Icons.groups_outlined,
+                          color: AppColors.primary,
+                        )
+                      : null,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      OutlinedButton.icon(
+                        key: const Key('chat_group_pick_avatar_button'),
+                        onPressed: _creating ? null : _pickAvatar,
+                        icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                        label: Text(
+                          _avatar == null ? 'Chọn ảnh nhóm' : 'Đổi ảnh nhóm',
+                        ),
+                      ),
+                      if (_avatar != null)
+                        TextButton(
+                          onPressed: _creating
+                              ? null
+                              : () => setState(() => _avatar = null),
+                          child: const Text('Bỏ ảnh'),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (_avatarError != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                _avatarError!,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                  fontSize: 12,
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             TextField(
               key: const Key('chat_group_name'),

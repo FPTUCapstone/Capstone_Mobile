@@ -182,13 +182,9 @@ class _MessagingMessageTileState extends State<MessagingMessageTile> {
   @override
   Widget build(BuildContext context) {
     final isStructured = message.type != ChatMessageType.text;
-    final align = _isMine && !isStructured
-        ? CrossAxisAlignment.end
-        : CrossAxisAlignment.start;
+    final align = _isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start;
     final hasAvatarGutter =
-        !_isMine &&
-        !isStructured &&
-        (showSenderAvatar || reserveSenderAvatarSpace);
+        !_isMine && (showSenderAvatar || reserveSenderAvatarSpace);
     const avatarSize = 28.0;
     const avatarGap = 8.0;
     final shouldShowHeader =
@@ -198,12 +194,13 @@ class _MessagingMessageTileState extends State<MessagingMessageTile> {
     final recalled = presentation?['recalled'] == true;
     final edited = presentation?['edited'] == true;
     final imageIds = chatImageIds(message.content);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final structuredMax = screenWidth * (hasAvatarGutter ? 0.72 : 0.80);
     final bubble = ConstrainedBox(
       constraints: BoxConstraints(
         maxWidth: isStructured
-            ? 520
-            : MediaQuery.sizeOf(context).width *
-                  (hasAvatarGutter ? 0.68 : 0.75),
+            ? (structuredMax < 520 ? structuredMax : 520)
+            : screenWidth * (hasAvatarGutter ? 0.68 : 0.75),
       ),
       child: recalled || edited
           ? _buildManagedText(context, recalled, edited)
@@ -311,6 +308,7 @@ class _MessagingMessageTileState extends State<MessagingMessageTile> {
               contentWidget,
             if (isStructured && !recalled)
               Wrap(
+                alignment: _isMine ? WrapAlignment.end : WrapAlignment.start,
                 spacing: 8,
                 children: [
                   if (message.type == ChatMessageType.poll && onVoters != null)

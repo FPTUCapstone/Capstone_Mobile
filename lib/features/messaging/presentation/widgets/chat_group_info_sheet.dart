@@ -10,6 +10,7 @@ import 'package:trip_mate_mobile/features/messaging/domain/repositories/group_fr
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/messenger_cubit.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/add_friends_to_group_sheet.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/friend_action_chip.dart';
+import 'package:trip_mate_mobile/features/messaging/presentation/widgets/group_avatar_image.dart';
 
 /// Group info, friend-adding, and host management bottom sheet for independent chat groups.
 final class ChatGroupInfoSheet extends StatefulWidget {
@@ -33,6 +34,7 @@ final class ChatGroupInfoSheet extends StatefulWidget {
 final class _ChatGroupInfoSheetState extends State<ChatGroupInfoSheet> {
   Map<int, Friendship> _friendships = const {};
   bool _friendBusy = false;
+  bool _avatarBusy = false;
 
   FriendshipRepository? get _friendshipRepo =>
       widget.friendshipRepository ?? locateOptional<FriendshipRepository>();
@@ -114,6 +116,51 @@ final class _ChatGroupInfoSheetState extends State<ChatGroupInfoSheet> {
     }
   }
 
+  Future<void> _changeGroupAvatar(
+    BuildContext context,
+    MessengerCubit cubit,
+    ChatThread thread,
+  ) async {
+    if (_avatarBusy) return;
+    try {
+      final picked = await pickGroupAvatarImage();
+      if (!mounted || picked == null) return;
+      setState(() => _avatarBusy = true);
+      final url = await uploadGroupAvatarBase64(
+        kind: ChatKind.chatGroup,
+        groupId: thread.id,
+        base64: picked.base64,
+      );
+      if (url != null) {
+        GroupAvatarCircle.seedCache(url, picked.bytes);
+      }
+      await cubit.updateThreadAvatar(thread.ref, url);
+      await cubit.refresh();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã cập nhật ảnh đại diện nhóm.')),
+        );
+      }
+    } on FormatException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        final msg = e is Failure
+            ? e.message
+            : 'Không thể cập nhật ảnh đại diện nhóm.';
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(msg)));
+      }
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<MessengerCubit, MessengerState>(
@@ -151,6 +198,11 @@ final class _ChatGroupInfoSheetState extends State<ChatGroupInfoSheet> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      GroupAvatarCircle(
+                        avatarUrl: thread.avatarUrl,
+                        radius: 24,
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,6 +223,32 @@ final class _ChatGroupInfoSheetState extends State<ChatGroupInfoSheet> {
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
+                            if (!isReadOnly && !state.accessRevoked)
+                              TextButton.icon(
+                                key: const Key('chat_group_edit_avatar_button'),
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: _avatarBusy
+                                    ? null
+                                    : () => _changeGroupAvatar(
+                                        context,
+                                        cubit,
+                                        thread,
+                                      ),
+                                icon: const Icon(
+                                  Icons.photo_camera_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  _avatarBusy
+                                      ? 'Đang tải ảnh…'
+                                      : 'Đổi ảnh nhóm',
+                                ),
+                              ),
                           ],
                         ),
                       ),

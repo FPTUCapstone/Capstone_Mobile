@@ -10,6 +10,7 @@ final class TravelGroupModel {
     required this.name,
     required this.itineraryId,
     this.inviteCode,
+    this.avatarUrl,
   });
 
   factory TravelGroupModel.fromJson(Map<String, dynamic> json) {
@@ -17,6 +18,7 @@ final class TravelGroupModel {
     final name = json['groupName'];
     final inviteCode = json['inviteCode'];
     final itineraryId = json['itineraryId'];
+    final avatarUrl = json['avatarUrl'];
     if (id is! int || id <= 0) {
       throw const FormatException(
         'Travel group response has an invalid groupId.',
@@ -37,6 +39,9 @@ final class TravelGroupModel {
       name: name.trim(),
       inviteCode: inviteCode is String ? inviteCode.trim() : null,
       itineraryId: itineraryId,
+      avatarUrl: avatarUrl is String && avatarUrl.trim().isNotEmpty
+          ? avatarUrl.trim()
+          : null,
     );
   }
 
@@ -44,6 +49,7 @@ final class TravelGroupModel {
   final String name;
   final int itineraryId;
   final String? inviteCode;
+  final String? avatarUrl;
 
   /// Converts this model to the domain entity.
   TravelGroup toEntity() => TravelGroup(
@@ -51,5 +57,6 @@ final class TravelGroupModel {
     name: name,
     inviteCode: inviteCode,
     itineraryId: itineraryId,
+    avatarUrl: avatarUrl,
   );
 }

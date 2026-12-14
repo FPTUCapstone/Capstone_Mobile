@@ -328,6 +328,7 @@ void main() {
           name: 'Hue Weekend',
           itineraryId: 13,
           idempotencyKey: '6ecb4e4f-4a33-4dc3-93d4-49d8bb8ec9e7',
+          memberUserIds: const [202],
         );
 
         expect(adapter.request?.method, 'POST');
@@ -335,6 +336,7 @@ void main() {
         expect(adapter.request?.data, {
           'groupName': 'Hue Weekend',
           'itineraryId': 13,
+          'memberUserIds': [202],
         });
         expect(
           adapter.request?.headers['Idempotency-Key'],

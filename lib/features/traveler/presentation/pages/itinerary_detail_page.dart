@@ -133,8 +133,10 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
   int? _fillSpareMinutes;
   final _selectedFillPoiIds = <int>{};
   final _dismissedFillKeys = <String>{};
+  final _promptedFillKeys = <String>{};
   String? _loadedFillKey;
   int _fillRequestId = 0;
+  bool _isFillDialogOpen = false;
 
   static int _spareMinutesOf(ItineraryDetail detail) {
     final overflow = detail.overflow;
@@ -191,6 +193,13 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
                 ..clear()
                 ..addAll(result.items.map((item) => item.poiId));
             });
+            if (result.items.isNotEmpty &&
+                !_dismissedFillKeys.contains(key) &&
+                !_promptedFillKeys.contains(key)) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _showFillSuggestionsDialog(detail);
+              });
+            }
           })
           .catchError((_) {
             if (!mounted || requestId != _fillRequestId) return;
@@ -244,6 +253,69 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
       _selectedFillPoiIds.clear();
       _loadedFillKey = null;
     });
+  }
+
+  Future<void> _showFillSuggestionsDialog(ItineraryDetail detail) async {
+    final key = '${detail.itineraryId}:v${detail.version}';
+    if (!mounted ||
+        _isFillDialogOpen ||
+        _fillSuggestions.isEmpty ||
+        _dismissedFillKeys.contains(key)) {
+      return;
+    }
+    _isFillDialogOpen = true;
+    _promptedFillKeys.add(key);
+    final palette = CoastalPalette.of(context);
+    final suggestions = List<ItinerarySuggestion>.unmodifiable(
+      _fillSuggestions,
+    );
+    final spareMinutes = _fillSpareMinutes ?? _spareMinutesOf(detail);
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => Dialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: StatefulBuilder(
+            builder: (_, dialogSetState) => ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 460,
+                maxHeight: MediaQuery.sizeOf(dialogContext).height * 0.82,
+              ),
+              child: SingleChildScrollView(
+                child: _SpareTimeFillBanner(
+                  palette: palette,
+                  windowEndUtc: detail.overflow!.windowEndUtc,
+                  spareMinutes: spareMinutes,
+                  suggestions: suggestions,
+                  selectedPoiIds: _selectedFillPoiIds,
+                  busy: false,
+                  onTogglePoi: (poiId, selected) {
+                    _toggleFillSuggestion(poiId, selected);
+                    dialogSetState(() {});
+                  },
+                  onAccept: () {
+                    Navigator.of(dialogContext).pop();
+                    _acceptFillSuggestions(context, detail);
+                  },
+                  onDismiss: () {
+                    Navigator.of(dialogContext).pop();
+                    _dismissFillSuggestions(detail);
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    } finally {
+      _isFillDialogOpen = false;
+    }
   }
 
   final _poiPhotos = <int, String?>{};
@@ -999,23 +1071,6 @@ final class _DetailContent extends StatelessWidget {
                     palette: palette,
                     overflow: detail.overflow!,
                     unplacedNames: unplacedNames,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (isDraft &&
-                    detail.overflow != null &&
-                    detail.overflow!.lateMinutes == 0 &&
-                    fillSuggestions.isNotEmpty) ...[
-                  _SpareTimeFillBanner(
-                    palette: palette,
-                    windowEndUtc: detail.overflow!.windowEndUtc,
-                    spareMinutes: fillSpareMinutes,
-                    suggestions: fillSuggestions,
-                    selectedPoiIds: selectedFillPoiIds,
-                    busy: state.isBusy,
-                    onTogglePoi: onToggleFillPoi,
-                    onAccept: onAcceptFillSuggestions,
-                    onDismiss: onDismissFillSuggestions,
                   ),
                   const SizedBox(height: 12),
                 ],
