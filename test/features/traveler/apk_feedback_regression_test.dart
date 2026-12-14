@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_services_hub_page.dart';
 import 'package:trip_mate_mobile/features/messaging/data/models/chat_dto.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/messaging.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/widgets/messaging_message_tile.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/trip_alert.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/pages/travel_group_details_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/trip_alerts_sheet.dart';
 
 final class _FakeCommercialBookingRepository
@@ -216,6 +219,96 @@ void main() {
 
       expect(tapped, alert);
       expect(find.byType(TripAlertsSheet), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'TravelGroupDetailsPage back button returns to itinerary when stack cannot pop',
+    (tester) async {
+      final router = GoRouter(
+        initialLocation: '/groups/1',
+        routes: [
+          GoRoute(
+            path: '/groups/:groupId',
+            builder: (_, _) => const TravelGroupDetailsPage(
+              groupId: 1,
+              group: TravelGroup(id: 1, name: 'acb', itineraryId: 1732),
+              isHost: true,
+              currentUserId: 3,
+            ),
+          ),
+          GoRoute(
+            path: '/traveler/itineraries/:itineraryId',
+            builder: (_, state) => Scaffold(
+              body: Text('Itinerary ${state.pathParameters['itineraryId']}'),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('travel_group_back_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Itinerary 1732'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'TravelGroupDetailsPage tapping avatar opens change/remove action sheet',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: TravelGroupDetailsPage(
+            groupId: 1,
+            group: TravelGroup(
+              id: 1,
+              name: 'acb',
+              itineraryId: 1732,
+              avatarUrl: 'https://example.com/group.png',
+            ),
+            isHost: true,
+            currentUserId: 3,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('travel_group_avatar_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ảnh đại diện nhóm'), findsOneWidget);
+      expect(find.text('Chọn ảnh mới từ thư viện'), findsOneWidget);
+      expect(find.text('Xóa ảnh nhóm hiện tại'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'TravelGroupDetailsPage hides remove option in avatar sheet when avatarUrl is null',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: TravelGroupDetailsPage(
+            groupId: 1,
+            group: TravelGroup(id: 1, name: 'acb', itineraryId: 1732),
+            isHost: true,
+            currentUserId: 3,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const Key('travel_group_edit_avatar_button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ảnh đại diện nhóm'), findsOneWidget);
+      expect(find.text('Chọn ảnh mới từ thư viện'), findsOneWidget);
+      expect(find.text('Xóa ảnh nhóm hiện tại'), findsNothing);
     },
   );
 }

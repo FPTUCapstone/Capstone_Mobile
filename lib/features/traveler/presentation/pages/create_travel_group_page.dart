@@ -168,10 +168,12 @@ class _CreateTravelGroupPageState extends State<CreateTravelGroupPage> {
     );
     await Future<void>.delayed(const Duration(milliseconds: 500));
     if (!context.mounted) return;
-    router.goNamed(
-      AppRouteNames.travelGroupDetails,
-      pathParameters: {'groupId': resolvedGroup.id.toString()},
-      extra: TravelGroupDetailsRouteArgs(group: resolvedGroup, isHost: true),
+    unawaited(
+      router.pushReplacementNamed(
+        AppRouteNames.travelGroupDetails,
+        pathParameters: {'groupId': resolvedGroup.id.toString()},
+        extra: TravelGroupDetailsRouteArgs(group: resolvedGroup, isHost: true),
+      ),
     );
   }
 

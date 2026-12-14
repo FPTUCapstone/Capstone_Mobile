@@ -106,7 +106,7 @@ final class _TravelGroupDetailsPageState extends State<TravelGroupDetailsPage> {
           name: details.groupName,
           itineraryId: details.itineraryId,
           inviteCode: widget.group?.inviteCode,
-          avatarUrl: details.avatarUrl ?? _resolvedGroup?.avatarUrl,
+          avatarUrl: details.avatarUrl,
         );
       });
     } on Failure catch (failure) {
@@ -228,33 +228,47 @@ final class _TravelGroupDetailsPageState extends State<TravelGroupDetailsPage> {
     }
   }
 
+  void _handleBack(BuildContext context, [TravelGroup? currentGroup]) {
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+      return;
+    }
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    final itineraryId = currentGroup?.itineraryId ?? widget.group?.itineraryId;
+    if (itineraryId != null && itineraryId > 0) {
+      router.go(AppRoutes.itineraryDetailPath(itineraryId));
+    } else {
+      router.go(AppRoutes.traveler);
+    }
+  }
+
   Future<void> _changeGroupAvatar(TravelGroup? currentGroup) async {
     if (_avatarBusy || currentGroup == null) return;
     try {
-      final picked = await pickGroupAvatarImage();
-      if (!mounted || picked == null) return;
-      setState(() => _avatarBusy = true);
-      final url = await uploadGroupAvatarBase64(
+      final outcome = await updateGroupAvatarViaSheet(
+        context,
         kind: ChatKind.group,
         groupId: widget.groupId,
-        base64: picked.base64,
+        currentAvatarUrl: currentGroup.avatarUrl,
+        onBusyStart: () {
+          if (mounted) setState(() => _avatarBusy = true);
+        },
       );
-      if (!mounted) return;
-      if (url != null) {
-        GroupAvatarCircle.seedCache(url, picked.bytes);
-      }
+      if (!mounted || outcome == null) return;
       setState(() {
         _resolvedGroup = TravelGroup(
           id: currentGroup.id,
           name: currentGroup.name,
           itineraryId: currentGroup.itineraryId,
           inviteCode: currentGroup.inviteCode,
-          avatarUrl: url ?? currentGroup.avatarUrl,
+          avatarUrl: outcome.avatarUrl,
         );
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã cập nhật ảnh đại diện nhóm.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(outcome.feedback)));
     } on FormatException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -292,34 +306,47 @@ final class _TravelGroupDetailsPageState extends State<TravelGroupDetailsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final canPop = Navigator.canPop(context);
     if (widget.repository != null && _authoritativeIsHost == null) {
-      return Scaffold(
-        backgroundColor: AppColors.surface,
-        appBar: AppBar(
-          title: const Text('Nhóm du lịch'),
-          backgroundColor: AppColors.cardBackground,
-          surfaceTintColor: Colors.transparent,
-          bottom: const PreferredSize(
-            preferredSize: Size.fromHeight(1),
-            child: Divider(height: 1, thickness: 1, color: AppColors.line),
+      return PopScope(
+        canPop: canPop,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _handleBack(context);
+        },
+        child: Scaffold(
+          backgroundColor: AppColors.surface,
+          appBar: AppBar(
+            leading: IconButton(
+              key: const Key('travel_group_back_button'),
+              tooltip: 'Quay lại',
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => _handleBack(context),
+            ),
+            title: const Text('Nhóm du lịch'),
+            backgroundColor: AppColors.cardBackground,
+            surfaceTintColor: Colors.transparent,
+            bottom: const PreferredSize(
+              preferredSize: Size.fromHeight(1),
+              child: Divider(height: 1, thickness: 1, color: AppColors.line),
+            ),
           ),
-        ),
-        body: Center(
-          child: _membershipCheckFailed
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Không thể xác nhận tư cách thành viên nhóm.'),
-                    const SizedBox(height: AppSpacing.sm),
-                    TextButton(
-                      onPressed: _resolvedUserId == null
-                          ? _resolveUserId
-                          : _refreshGroupMembership,
-                      child: const Text('Thử lại'),
-                    ),
-                  ],
-                )
-              : const CircularProgressIndicator(),
+          body: Center(
+            child: _membershipCheckFailed
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Không thể xác nhận tư cách thành viên nhóm.'),
+                      const SizedBox(height: AppSpacing.sm),
+                      TextButton(
+                        onPressed: _resolvedUserId == null
+                            ? _resolveUserId
+                            : _refreshGroupMembership,
+                        child: const Text('Thử lại'),
+                      ),
+                    ],
+                  )
+                : const CircularProgressIndicator(),
+          ),
         ),
       );
     }
@@ -337,464 +364,491 @@ final class _TravelGroupDetailsPageState extends State<TravelGroupDetailsPage> {
         .where((member) => member.locationSharingEnabled)
         .length;
 
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: AppBar(
-        title: const Text('Nhóm du lịch'),
-        backgroundColor: AppColors.cardBackground,
-        surfaceTintColor: Colors.transparent,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: AppColors.line),
+    return PopScope(
+      canPop: canPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack(context, currentGroup);
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.surface,
+        appBar: AppBar(
+          leading: IconButton(
+            key: const Key('travel_group_back_button'),
+            tooltip: 'Quay lại',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => _handleBack(context, currentGroup),
+          ),
+          title: const Text('Nhóm du lịch'),
+          backgroundColor: AppColors.cardBackground,
+          surfaceTintColor: Colors.transparent,
+          bottom: const PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(height: 1, thickness: 1, color: AppColors.line),
+          ),
         ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Coastal Boarding-Pass Group Card
-            AppCard(
-              padding: EdgeInsets.zero,
-              borderRadius: 18,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  CoastalRoutePassHeader(
-                    borderRadius: showInviteCode
-                        ? const BorderRadius.vertical(top: Radius.circular(17))
-                        : BorderRadius.circular(17),
-                    padding: const EdgeInsets.fromLTRB(16, 13, 16, 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.explore_outlined,
-                              size: 14,
-                              color: Colors.white.withValues(alpha: 0.82),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'NHÓM CHUYẾN ĐI',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.8,
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Coastal Boarding-Pass Group Card
+              AppCard(
+                padding: EdgeInsets.zero,
+                borderRadius: 18,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CoastalRoutePassHeader(
+                      borderRadius: showInviteCode
+                          ? const BorderRadius.vertical(
+                              top: Radius.circular(17),
+                            )
+                          : BorderRadius.circular(17),
+                      padding: const EdgeInsets.fromLTRB(16, 13, 16, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.explore_outlined,
+                                size: 14,
                                 color: Colors.white.withValues(alpha: 0.82),
                               ),
-                            ),
-                            const Spacer(),
-                            if (currentGroup != null)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 2.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.16),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.18),
-                                  ),
-                                ),
-                                child: Text(
-                                  _isHost ? 'Trưởng nhóm' : 'Thành viên',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                  ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'NHÓM CHUYẾN ĐI',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
+                                  color: Colors.white.withValues(alpha: 0.82),
                                 ),
                               ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            GroupAvatarCircle(
-                              avatarUrl: currentGroup?.avatarUrl,
-                              radius: 22,
-                              backgroundColor: Colors.white.withValues(
-                                alpha: 0.18,
-                              ),
-                              iconColor: Colors.white,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    groupName,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 19,
-                                          color: Colors.white,
-                                          height: 1.2,
-                                        ),
+                              const Spacer(),
+                              if (currentGroup != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 2.5,
                                   ),
-                                  if (currentGroup != null)
-                                    TextButton.icon(
-                                      key: const Key(
-                                        'travel_group_edit_avatar_button',
-                                      ),
-                                      style: TextButton.styleFrom(
-                                        foregroundColor: Colors.white,
-                                        visualDensity: VisualDensity.compact,
-                                        padding: EdgeInsets.zero,
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                      ),
-                                      onPressed: _avatarBusy
-                                          ? null
-                                          : () => _changeGroupAvatar(
-                                              currentGroup,
-                                            ),
-                                      icon: const Icon(
-                                        Icons.photo_camera_outlined,
-                                        size: 15,
-                                      ),
-                                      label: Text(
-                                        _avatarBusy
-                                            ? 'Đang tải ảnh…'
-                                            : 'Đổi ảnh nhóm',
-                                        style: const TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (currentGroup?.itineraryId != null ||
-                            loadedMembers.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              if (currentGroup?.itineraryId != null)
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.map_outlined,
-                                      size: 13.5,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
                                       color: Colors.white.withValues(
-                                        alpha: 0.86,
+                                        alpha: 0.18,
                                       ),
                                     ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Lịch trình #${currentGroup!.itineraryId}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white.withValues(
-                                          alpha: 0.88,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              if (currentGroup?.itineraryId != null &&
-                                  loadedMembers.isNotEmpty)
-                                Text(
-                                  '·',
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.7),
                                   ),
-                                ),
-                              if (loadedMembers.isNotEmpty)
-                                Text(
-                                  '${loadedMembers.length} thành viên',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white.withValues(alpha: 0.88),
+                                  child: Text(
+                                    _isHost ? 'Trưởng nhóm' : 'Thành viên',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
                                   ),
                                 ),
                             ],
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (showInviteCode) ...[
-                    const CoastalPassDivider(),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 11),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              EditableGroupAvatar(
+                                key: const Key('travel_group_avatar_button'),
+                                avatarUrl: currentGroup?.avatarUrl,
+                                radius: 22,
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.18,
+                                ),
+                                iconColor: Colors.white,
+                                onTap: _avatarBusy || currentGroup == null
+                                    ? null
+                                    : () => _changeGroupAvatar(currentGroup),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      groupName,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 19,
+                                            color: Colors.white,
+                                            height: 1.2,
+                                          ),
+                                    ),
+                                    if (currentGroup != null)
+                                      TextButton.icon(
+                                        key: const Key(
+                                          'travel_group_edit_avatar_button',
+                                        ),
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: Colors.white,
+                                          visualDensity: VisualDensity.compact,
+                                          padding: EdgeInsets.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        onPressed: _avatarBusy
+                                            ? null
+                                            : () => _changeGroupAvatar(
+                                                currentGroup,
+                                              ),
+                                        icon: const Icon(
+                                          Icons.photo_camera_outlined,
+                                          size: 15,
+                                        ),
+                                        label: Text(
+                                          _avatarBusy
+                                              ? 'Đang tải ảnh…'
+                                              : 'Đổi ảnh nhóm',
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (currentGroup?.itineraryId != null ||
+                              loadedMembers.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 4,
                               children: [
-                                const Text(
-                                  'MÃ MỜI THAM GIA NHÓM',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.6,
-                                    color: AppColors.muted,
+                                if (currentGroup?.itineraryId != null)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.map_outlined,
+                                        size: 13.5,
+                                        color: Colors.white.withValues(
+                                          alpha: 0.86,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Lịch trình #${currentGroup!.itineraryId}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white.withValues(
+                                            alpha: 0.88,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                const SizedBox(height: 2),
-                                SelectableText(
-                                  currentGroup.inviteCode!,
-                                  style: const TextStyle(
-                                    fontSize: 16.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.6,
-                                    color: AppColors.primary,
+                                if (currentGroup?.itineraryId != null &&
+                                    loadedMembers.isNotEmpty)
+                                  Text(
+                                    '·',
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.7,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                if (loadedMembers.isNotEmpty)
+                                  Text(
+                                    '${loadedMembers.length} thành viên',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.88,
+                                      ),
+                                    ),
+                                  ),
                               ],
                             ),
-                          ),
-                          TextButton.icon(
-                            onPressed: () =>
-                                _copyInviteCode(currentGroup.inviteCode!),
-                            style: TextButton.styleFrom(
-                              backgroundColor: AppColors.primarySoft,
-                              foregroundColor: AppColors.primary,
-                              minimumSize: const Size(0, 36),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 6,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (showInviteCode) ...[
+                      const CoastalPassDivider(),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 11),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'MÃ MỜI THAM GIA NHÓM',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.6,
+                                      color: AppColors.muted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  SelectableText(
+                                    currentGroup.inviteCode!,
+                                    style: const TextStyle(
+                                      fontSize: 16.5,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 1.6,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            icon: const Icon(Icons.copy_rounded, size: 14),
-                            label: const Text(
-                              'Sao chép',
-                              style: TextStyle(
+                            TextButton.icon(
+                              onPressed: () =>
+                                  _copyInviteCode(currentGroup.inviteCode!),
+                              style: TextButton.styleFrom(
+                                backgroundColor: AppColors.primarySoft,
+                                foregroundColor: AppColors.primary,
+                                minimumSize: const Size(0, 36),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 6,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              icon: const Icon(Icons.copy_rounded, size: 14),
+                              label: const Text(
+                                'Sao chép',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Members Card — direct entry into UC-20
+              AppCard(
+                key: const Key('view_members_button'),
+                borderRadius: 16,
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                onTap: _openMembers,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Thành viên trong nhóm',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          loadedMembers.isEmpty
+                              ? 'Xem'
+                              : '${loadedMembers.length} người',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
+                      ],
+                    ),
+                    if (loadedMembers.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          _OverlappingAvatars(members: loadedMembers),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _membersSummary(loadedMembers),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
                                 fontSize: 12,
-                                fontWeight: FontWeight.w700,
+                                color: AppColors.muted,
+                                height: 1.35,
                               ),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Members Card — direct entry into UC-20
-            AppCard(
-              key: const Key('view_members_button'),
-              borderRadius: 16,
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              onTap: _openMembers,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Thành viên trong nhóm',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.ink,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        loadedMembers.isEmpty
-                            ? 'Xem'
-                            : '${loadedMembers.length} người',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        size: 18,
-                        color: AppColors.primary,
-                      ),
                     ],
-                  ),
-                  if (loadedMembers.isNotEmpty) ...[
-                    const SizedBox(height: 8),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: Color(0xFFECEEEB),
+                      ),
+                    ),
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        _OverlappingAvatars(members: loadedMembers),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _membersSummary(loadedMembers),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.muted,
-                              height: 1.35,
-                            ),
+                        Text(
+                          _isHost ? 'Quản lý thành viên' : 'Xem thành viên',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
                           ),
+                        ),
+                        const Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 15,
+                          color: AppColors.primary,
                         ),
                       ],
                     ),
                   ],
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Divider(
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Trip Workspace List Card
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  'TIỆN ÍCH NHÓM',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              AppCard(
+                padding: EdgeInsets.zero,
+                borderRadius: 16,
+                child: Column(
+                  children: [
+                    _WorkspaceRow(
+                      key: const Key('open_group_chat_button'),
+                      icon: Icons.forum_outlined,
+                      iconColor: AppColors.primary,
+                      title: 'Trò chuyện nhóm',
+                      subtitle: 'Nhắn tin, chia tiền & bình chọn',
+                      onTap: () => context.pushNamed(
+                        AppRouteNames.travelGroupChat,
+                        pathParameters: {'groupId': widget.groupId.toString()},
+                        extra: currentGroup,
+                      ),
+                    ),
+                    const Divider(
                       height: 1,
                       thickness: 1,
                       color: Color(0xFFECEEEB),
                     ),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        _isHost ? 'Quản lý thành viên' : 'Xem thành viên',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
+                    _WorkspaceRow(
+                      key: const Key('location_sharing_button'),
+                      icon: Icons.share_location_outlined,
+                      iconColor: AppColors.primary,
+                      title: 'Chia sẻ vị trí',
+                      subtitle: loadedMembers.isEmpty
+                          ? 'Cài đặt chia sẻ vị trí với nhóm'
+                          : '$sharingCount thành viên đang bật vị trí',
+                      subtitleColor: sharingCount > 0
+                          ? const Color(0xFF0E7A56)
+                          : AppColors.muted,
+                      onTap: () => _openLocationSharing(currentGroup),
+                    ),
+                    if (currentGroup != null &&
+                        locateOptional<FriendshipRepository>() != null &&
+                        locateOptional<GroupFriendInviteRepository>() !=
+                            null) ...[
+                      const Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: Color(0xFFECEEEB),
                       ),
-                      const Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 15,
-                        color: AppColors.primary,
+                      _WorkspaceRow(
+                        key: const Key('add_friends_to_travel_group_button'),
+                        icon: Icons.group_add_outlined,
+                        iconColor: AppColors.primary,
+                        title: 'Thêm bạn bè vào nhóm',
+                        subtitle: 'Chọn nhanh từ danh sách bạn bè',
+                        onTap: () =>
+                            _openAddFriends(currentGroup, loadedMembers),
                       ),
                     ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Trip Workspace List Card
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                'TIỆN ÍCH NHÓM',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.7,
-                  color: AppColors.muted,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            AppCard(
-              padding: EdgeInsets.zero,
-              borderRadius: 16,
-              child: Column(
-                children: [
-                  _WorkspaceRow(
-                    key: const Key('open_group_chat_button'),
-                    icon: Icons.forum_outlined,
-                    iconColor: AppColors.primary,
-                    title: 'Trò chuyện nhóm',
-                    subtitle: 'Nhắn tin, chia tiền & bình chọn',
-                    onTap: () => context.pushNamed(
-                      AppRouteNames.travelGroupChat,
-                      pathParameters: {'groupId': widget.groupId.toString()},
-                      extra: currentGroup,
-                    ),
-                  ),
-                  const Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: Color(0xFFECEEEB),
-                  ),
-                  _WorkspaceRow(
-                    key: const Key('location_sharing_button'),
-                    icon: Icons.share_location_outlined,
-                    iconColor: AppColors.primary,
-                    title: 'Chia sẻ vị trí',
-                    subtitle: loadedMembers.isEmpty
-                        ? 'Cài đặt chia sẻ vị trí với nhóm'
-                        : '$sharingCount thành viên đang bật vị trí',
-                    subtitleColor: sharingCount > 0
-                        ? const Color(0xFF0E7A56)
-                        : AppColors.muted,
-                    onTap: () => _openLocationSharing(currentGroup),
-                  ),
-                  if (currentGroup != null &&
-                      locateOptional<FriendshipRepository>() != null &&
-                      locateOptional<GroupFriendInviteRepository>() !=
-                          null) ...[
-                    const Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: Color(0xFFECEEEB),
-                    ),
-                    _WorkspaceRow(
-                      key: const Key('add_friends_to_travel_group_button'),
-                      icon: Icons.group_add_outlined,
-                      iconColor: AppColors.primary,
-                      title: 'Thêm bạn bè vào nhóm',
-                      subtitle: 'Chọn nhanh từ danh sách bạn bè',
-                      onTap: () => _openAddFriends(currentGroup, loadedMembers),
-                    ),
-                  ],
-                  if (currentGroup != null && _isHost) ...[
-                    const Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: Color(0xFFECEEEB),
-                    ),
-                    _WorkspaceRow(
-                      key: const Key('invite_members_button'),
-                      icon: Icons.person_add_alt_1_outlined,
-                      iconColor: const Color(0xFF995436),
-                      title: 'Mời thành viên',
-                      subtitle: 'Chia sẻ mã mời hoặc mã QR',
-                      onTap: () => context.pushNamed(
-                        AppRouteNames.inviteGroupMembers,
-                        pathParameters: {'groupId': widget.groupId.toString()},
+                    if (currentGroup != null && _isHost) ...[
+                      const Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: Color(0xFFECEEEB),
                       ),
-                    ),
+                      _WorkspaceRow(
+                        key: const Key('invite_members_button'),
+                        icon: Icons.person_add_alt_1_outlined,
+                        iconColor: const Color(0xFF995436),
+                        title: 'Mời thành viên',
+                        subtitle: 'Chia sẻ mã mời hoặc mã QR',
+                        onTap: () => context.pushNamed(
+                          AppRouteNames.inviteGroupMembers,
+                          pathParameters: {
+                            'groupId': widget.groupId.toString(),
+                          },
+                        ),
+                      ),
+                    ],
                   ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // Danger Zone: UC-21 Leave Group
-            OutlinedButton.icon(
-              key: const Key('leave_group_button'),
-              style: OutlinedButton.styleFrom(
-                backgroundColor: AppColors.cardBackground,
-                foregroundColor: AppColors.error,
-                side: const BorderSide(color: Color(0xFFF2C6CE)),
-                minimumSize: const Size(48, 46),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
-              onPressed: _openLeaveDialog,
-              icon: const Icon(Icons.exit_to_app_outlined, size: 18),
-              label: const Text(
-                'Rời khỏi nhóm du lịch',
-                style: TextStyle(fontWeight: FontWeight.w700),
+              const SizedBox(height: 14),
+
+              // Danger Zone: UC-21 Leave Group
+              OutlinedButton.icon(
+                key: const Key('leave_group_button'),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppColors.cardBackground,
+                  foregroundColor: AppColors.error,
+                  side: const BorderSide(color: Color(0xFFF2C6CE)),
+                  minimumSize: const Size(48, 46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: _openLeaveDialog,
+                icon: const Icon(Icons.exit_to_app_outlined, size: 18),
+                label: const Text(
+                  'Rời khỏi nhóm du lịch',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
