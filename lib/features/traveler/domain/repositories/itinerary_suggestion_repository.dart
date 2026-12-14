@@ -11,4 +11,9 @@ abstract interface class ItinerarySuggestionRepository {
     required int itemId,
     bool indoorOnly = false,
   });
+
+  /// UC-10 fill prompt: the traveler answered the spare-time prompt (added
+  /// places or said no). The server keeps it, so neither the web nor a later
+  /// visit asks again until an edit frees time or the plan is regenerated.
+  Future<void> closeFillPrompt(int itineraryId);
 }

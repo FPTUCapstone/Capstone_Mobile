@@ -115,6 +115,9 @@ final class _Suggestions implements ItinerarySuggestionRepository {
   final indoorRequests = <bool>[];
 
   @override
+  Future<void> closeFillPrompt(int itineraryId) async {}
+
+  @override
   Future<ItinerarySuggestions> getSuggestions({
     required int itineraryId,
     required SuggestionKind kind,

@@ -171,7 +171,7 @@ void main() {
     await tester.tap(find.text('Bỏ khỏi lịch'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Bỏ điểm bắt buộc?'), findsOneWidget);
+    expect(find.text('Bỏ điểm bạn đã chọn?'), findsOneWidget);
     await tester.tap(find.text('Giữ lại'));
     await tester.pumpAndSettle();
     expect(repository.sentStops, isEmpty);
@@ -289,7 +289,7 @@ void main() {
     await tester.tap(find.text('Thay địa điểm'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Thay điểm bắt buộc?'), findsOneWidget);
+    expect(find.text('Thay điểm bạn đã chọn?'), findsOneWidget);
     await tester.tap(find.text('Giữ lại'));
     await tester.pumpAndSettle();
     expect(suggestions.requests, isEmpty);

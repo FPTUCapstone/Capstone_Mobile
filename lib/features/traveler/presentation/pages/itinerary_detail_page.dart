@@ -132,7 +132,11 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
   List<ItinerarySuggestion> _fillSuggestions = const [];
   int? _fillSpareMinutes;
   final _selectedFillPoiIds = <int>{};
-  final _dismissedFillKeys = <String>{};
+  // Asked once per draft: every saved edit is a new itinerary row of the same
+  // scheduling request, so the "already asked" mark follows the request.
+  final _closedFillRequests = <String>{};
+  ItineraryDetail? _lastFillDetail;
+  String? _fillPaceNote;
   final _promptedFillKeys = <String>{};
   String? _loadedFillKey;
   int _fillRequestId = 0;
@@ -154,16 +158,72 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
     return diff > 0 ? diff : 0;
   }
 
+  static String _fillRequestKey(ItineraryDetail detail) =>
+      detail.schedulingRequestId > 0
+      ? 'request:${detail.schedulingRequestId}'
+      : 'itinerary:${detail.itineraryId}';
+
+  /// An edit that freed time: a shorter stay, or a removed place the traveler
+  /// chose. Adding suggested places never does.
+  static bool _freedTime(ItineraryDetail before, ItineraryDetail after) {
+    final afterStays = {
+      for (final item in after.visitItems)
+        ?item.poiId: item.stayDurationMinutes,
+    };
+    return before.visitItems.any((item) {
+      final poiId = item.poiId;
+      if (poiId == null) return false;
+      final stay = afterStays[poiId];
+      return stay == null ? item.isMandatory : stay < item.stayDurationMinutes;
+    });
+  }
+
+  /// Lets the question come back, e.g. after a new plan was generated.
+  void _reopenFill(ItineraryDetail detail) {
+    _closedFillRequests.remove(_fillRequestKey(detail));
+    _syncFillSuggestions(detail);
+  }
+
+  void _closeFill(ItineraryDetail detail) {
+    // Kept on the server too, so the web or a later visit does not ask again.
+    // Best effort: this screen already hides the prompt.
+    final repo = _suggestionRepository;
+    if (repo != null) {
+      unawaited(
+        repo.closeFillPrompt(detail.itineraryId).catchError((Object _) {}),
+      );
+    }
+    setState(() {
+      _closedFillRequests.add(_fillRequestKey(detail));
+      _fillSuggestions = const [];
+      _fillSpareMinutes = null;
+      _fillPaceNote = null;
+      _selectedFillPoiIds.clear();
+      _loadedFillKey = null;
+    });
+  }
+
   void _syncFillSuggestions(ItineraryDetail detail) {
     final spare = _spareMinutesOf(detail);
     final key = '${detail.itineraryId}:v${detail.version}';
+    final requestKey = _fillRequestKey(detail);
+    final previous = _lastFillDetail;
+    _lastFillDetail = detail;
+    if (previous != null &&
+        _fillRequestKey(previous) == requestKey &&
+        _freedTime(previous, detail)) {
+      _closedFillRequests.remove(requestKey);
+    }
     final repo = _suggestionRepository;
-    if (spare < 60 || _dismissedFillKeys.contains(key) || repo == null) {
+    if (spare < 60 ||
+        _closedFillRequests.contains(requestKey) ||
+        repo == null) {
       if (_fillSuggestions.isNotEmpty || _loadedFillKey != null) {
         _fillRequestId++;
         setState(() {
           _fillSuggestions = const [];
           _fillSpareMinutes = null;
+          _fillPaceNote = null;
           _selectedFillPoiIds.clear();
           _loadedFillKey = null;
         });
@@ -189,12 +249,13 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
             setState(() {
               _fillSuggestions = result.items;
               _fillSpareMinutes = result.spareMinutes;
+              _fillPaceNote = paceFullNote(result);
               _selectedFillPoiIds
                 ..clear()
                 ..addAll(result.items.map((item) => item.poiId));
             });
             if (result.items.isNotEmpty &&
-                !_dismissedFillKeys.contains(key) &&
+                !_closedFillRequests.contains(requestKey) &&
                 !_promptedFillKeys.contains(key)) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (mounted) _showFillSuggestionsDialog(detail);
@@ -233,34 +294,27 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
       ItineraryStops.current(detail),
       chosen,
     );
+    final newPlaceNames = {
+      for (final item in _fillSuggestions)
+        if (_selectedFillPoiIds.contains(item.poiId)) item.poiId: item.name,
+    };
+    _closeFill(detail);
     unawaited(
       context.read<ItineraryDetailCubit>().updateStops(
         updated,
-        newPlaceNames: {
-          for (final item in _fillSuggestions)
-            if (_selectedFillPoiIds.contains(item.poiId)) item.poiId: item.name,
-        },
+        newPlaceNames: newPlaceNames,
       ),
     );
   }
 
-  void _dismissFillSuggestions(ItineraryDetail detail) {
-    final key = '${detail.itineraryId}:v${detail.version}';
-    setState(() {
-      _dismissedFillKeys.add(key);
-      _fillSuggestions = const [];
-      _fillSpareMinutes = null;
-      _selectedFillPoiIds.clear();
-      _loadedFillKey = null;
-    });
-  }
+  void _dismissFillSuggestions(ItineraryDetail detail) => _closeFill(detail);
 
   Future<void> _showFillSuggestionsDialog(ItineraryDetail detail) async {
     final key = '${detail.itineraryId}:v${detail.version}';
     if (!mounted ||
         _isFillDialogOpen ||
         _fillSuggestions.isEmpty ||
-        _dismissedFillKeys.contains(key)) {
+        _closedFillRequests.contains(_fillRequestKey(detail))) {
       return;
     }
     _isFillDialogOpen = true;
@@ -292,6 +346,7 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
                   palette: palette,
                   windowEndUtc: detail.overflow!.windowEndUtc,
                   spareMinutes: spareMinutes,
+                  paceNote: _fillPaceNote,
                   suggestions: suggestions,
                   selectedPoiIds: _selectedFillPoiIds,
                   busy: false,
@@ -605,6 +660,7 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
             },
             onRescheduleStays: () =>
                 _handleRescheduleStays(context, state.detail!),
+            onRegenerated: _reopenFill,
           ),
         );
       },
@@ -636,6 +692,7 @@ final class _DetailContent extends StatelessWidget {
     this.poiPhotos = const {},
     this.onStayMinutesChanged,
     this.onRescheduleStays,
+    this.onRegenerated,
   });
 
   final ItineraryDetailState state;
@@ -662,6 +719,9 @@ final class _DetailContent extends StatelessWidget {
   final Map<int, String?> poiPhotos;
   final void Function(int itemId, String value)? onStayMinutesChanged;
   final VoidCallback? onRescheduleStays;
+
+  /// A new plan was generated: the spare-time question may be asked again.
+  final ValueChanged<ItineraryDetail>? onRegenerated;
 
   @override
   Widget build(BuildContext context) {
@@ -1581,9 +1641,11 @@ final class _DetailContent extends StatelessWidget {
       await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text(replacing ? 'Thay điểm bắt buộc?' : 'Bỏ điểm bắt buộc?'),
+          title: Text(
+            replacing ? 'Thay điểm bạn đã chọn?' : 'Bỏ điểm bạn đã chọn?',
+          ),
           content: Text(
-            '${item.poiName ?? 'Địa điểm này'} là điểm bạn đã chọn phải đến. '
+            '${item.poiName ?? 'Địa điểm này'} là điểm bạn đã chọn khi lập lịch. '
             '${replacing ? 'Thay' : 'Bỏ'} nó thì lần tạo lại sau cũng sẽ không '
             'thêm lại.',
           ),
@@ -1678,6 +1740,8 @@ final class _DetailContent extends StatelessWidget {
       if (confirmed != true) return;
     }
     await cubit.regenerate();
+    final regenerated = cubit.state.detail;
+    if (regenerated != null) onRegenerated?.call(regenerated);
   }
 
   Future<void> _openEditor(BuildContext context, ItineraryDetail detail) async {
@@ -2118,12 +2182,10 @@ final class _EditItemsSheetState extends State<_EditItemsSheet> {
                                 ),
                               ),
                               Text(
-                                item.isMandatory ? 'Điểm bắt buộc' : 'Gợi ý',
+                                item.isMandatory ? 'Bạn chọn' : 'Gợi ý',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: item.isMandatory
-                                      ? palette.primary
-                                      : palette.secondary,
+                                  color: palette.secondary,
                                 ),
                               ),
                             ],
@@ -2425,6 +2487,24 @@ final class _DraftOverflowBanner extends StatelessWidget {
 /// The places the draft could not fit, by name. A place whose name could not
 /// be loaded is counted instead of shown by its id.
 @visibleForTesting
+/// Says the day already has as many sightseeing places as the traveler's pace
+/// allows (the planner stops there too); null otherwise.
+String? paceFullNote(ItinerarySuggestions fill) {
+  final label = switch (fill.travelPace) {
+    'Relaxed' => 'Thư thả',
+    'Moderate' => 'Vừa phải',
+    'Fast' => 'Nhanh',
+    _ => null,
+  };
+  final count = fill.paceStopCount;
+  final limit = fill.paceStopLimit;
+  if (label == null || count == null || limit == null || count < limit) {
+    return null;
+  }
+  return 'Bạn đã có $count điểm tham quan, đủ cho nhịp $label. '
+      'Bạn muốn thêm điểm hay về sớm?';
+}
+
 String unplacedSummary(List<int> poiIds, Map<int, String> names) {
   final known = [for (final id in poiIds) ?names[id]];
   final unknown = poiIds.length - known.length;
@@ -2440,6 +2520,7 @@ final class _SpareTimeFillBanner extends StatelessWidget {
     required this.palette,
     required this.windowEndUtc,
     required this.spareMinutes,
+    this.paceNote,
     required this.suggestions,
     required this.selectedPoiIds,
     required this.busy,
@@ -2451,6 +2532,7 @@ final class _SpareTimeFillBanner extends StatelessWidget {
   final CoastalPalette palette;
   final DateTime windowEndUtc;
   final int spareMinutes;
+  final String? paceNote;
   final List<ItinerarySuggestion> suggestions;
   final Set<int> selectedPoiIds;
   final bool busy;
@@ -2490,6 +2572,16 @@ final class _SpareTimeFillBanner extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
+                    if (paceNote case final note?) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        note,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: palette.secondary,
+                        ),
+                      ),
+                    ],
                     Text(
                       'Gợi ý thêm điểm tiện đường:',
                       style: TextStyle(

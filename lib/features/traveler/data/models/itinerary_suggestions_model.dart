@@ -30,6 +30,9 @@ final class ItinerarySuggestionsModel {
         .map((item) => _item(Map<String, dynamic>.from(item as Map)))
         .toList(growable: false),
     spareMinutes: readInt(_json['spareMinutes']),
+    travelPace: readString(_json['travelPace']),
+    paceStopCount: readInt(_json['paceStopCount']),
+    paceStopLimit: readInt(_json['paceStopLimit']),
   );
 
   static ItinerarySuggestion _item(Map<String, dynamic> json) {

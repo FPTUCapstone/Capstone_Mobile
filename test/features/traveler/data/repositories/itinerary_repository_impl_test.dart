@@ -227,6 +227,15 @@ void main() {
     );
   });
 
+  test('the answered fill prompt is kept on the server', () async {
+    final adapter = respond('', statusCode: 204);
+
+    await repository.closeFillPrompt(10);
+
+    expect(adapter.request?.method, 'POST');
+    expect(adapter.request?.path, '/api/v1/itineraries/10/fill-prompt/close');
+  });
+
   test('food suggestions are asked for after a stop', () async {
     final adapter = respond({
       'itineraryId': 10,
