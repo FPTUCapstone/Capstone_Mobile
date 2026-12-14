@@ -27,10 +27,13 @@ final class SelectablePoi extends Equatable {
   final bool openingHoursKnown;
   final bool hasShelter;
   final String? categoryName;
+
   /// Opening time for today (HH:mm format, Vietnam time), null if unknown.
   final String? todayOpenTime;
+
   /// Closing time for today (HH:mm format, Vietnam time), null if unknown.
   final String? todayCloseTime;
+
   /// True when the POI is explicitly closed today.
   final bool? isClosedToday;
 
