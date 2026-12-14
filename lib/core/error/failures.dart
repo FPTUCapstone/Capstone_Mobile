@@ -30,7 +30,14 @@ final class RateLimitFailure extends Failure {
   const RateLimitFailure([
     super.message =
         'Bạn thao tác quá nhiều lần. Vui lòng đợi một chút rồi thử lại.',
+    this.retryAfterSeconds,
   ]);
+
+  /// Seconds the Backend asked to wait (`Retry-After`), when it said so.
+  final int? retryAfterSeconds;
+
+  @override
+  List<Object?> get props => [message, retryAfterSeconds];
 }
 
 final class RoutingProviderFailure extends Failure {
@@ -120,7 +127,35 @@ final class ConstraintFailure extends Failure {
   const ConstraintFailure([
     super.message =
         'Thời gian, địa điểm hoặc ngân sách đã chọn chưa thể tạo lịch trình phù hợp.',
+    this.dayNo,
+    this.isInvalidState = false,
   ]);
+
+  /// The day of a multi-day trip that could not be planned, when named.
+  final int? dayNo;
+
+  /// `itinerary.invalid_state`: the itinerary or day already finished.
+  final bool isInvalidState;
+
+  @override
+  List<Object?> get props => [message, dayNo, isInvalidState];
+}
+
+/// UC-10: a place added to one day of a trip is already on another day
+/// (`trip.place_used_on_another_day`). Nothing was saved.
+final class TripPlaceUsedOnAnotherDayFailure extends Failure {
+  const TripPlaceUsedOnAnotherDayFailure({this.poiId, this.dayNo})
+    : super(
+        dayNo == null
+            ? 'Địa điểm này đã có trong một ngày khác của chuyến đi.'
+            : 'Địa điểm này đã có trong Ngày $dayNo của chuyến đi này.',
+      );
+
+  final int? poiId;
+  final int? dayNo;
+
+  @override
+  List<Object?> get props => [message, poiId, dayNo];
 }
 
 /// An itinerary edit was not saved because one stop would not fit

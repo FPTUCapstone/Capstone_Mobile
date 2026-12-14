@@ -35,7 +35,7 @@ abstract final class ErrorMapper {
     if (extractErrorCode(responseData) == 'MSG127') {
       return const ServerFailure();
     }
-    if (statusCode == 429) return const RateLimitFailure();
+    if (statusCode == 429) return _rateLimit(error, responseData);
     if (statusCode == 400) {
       final code = extractErrorCode(responseData);
       if (code == 'tour_booking.idempotency_key_required') {
@@ -83,6 +83,9 @@ abstract final class ErrorMapper {
     }
     if (statusCode == 404) {
       final errorCode = extractErrorCode(responseData);
+      if (errorCode == 'trip.not_found') {
+        return const NotFoundFailure('Không tìm thấy chuyến đi này.');
+      }
       if (errorCode == 'Poi.NotFound') return const NotFoundFailure();
       if (errorCode == 'PAYMENT_NOT_FOUND') {
         return const NotFoundFailure('Không tìm thấy giao dịch thanh toán.');
@@ -114,9 +117,22 @@ abstract final class ErrorMapper {
       return const NotFoundFailure();
     }
     if (statusCode == 401) return const AuthenticationFailure();
-    if (statusCode == 403) return const PermissionFailure();
+    if (statusCode == 403) {
+      if (extractErrorCode(responseData) == 'trip.access_denied') {
+        return const PermissionFailure('Bạn không có quyền xem chuyến đi này.');
+      }
+      return const PermissionFailure();
+    }
     if (statusCode == 404) return const NotFoundFailure();
     if (statusCode == 409) {
+      if (extractErrorCode(responseData) ==
+          'planning.idempotency_key_payload_mismatch') {
+        return const ConflictFailure(
+          'Yêu cầu này đã được dùng với thông tin khác. Vui lòng thử lại.',
+          null,
+          true,
+        );
+      }
       if (extractErrorCode(responseData) == 'itinerary.version_changed') {
         return const ConflictFailure(
           'Lịch trình vừa thay đổi. Vui lòng thử lại.',
@@ -207,6 +223,19 @@ abstract final class ErrorMapper {
       if (errorCode == 'itinerary.invalid_state') {
         return const ConstraintFailure(
           'Lịch trình này đã kết thúc hoặc bị hủy và không thể chỉnh sửa thêm.',
+          null,
+          true,
+        );
+      }
+      if (errorCode == 'trip.place_used_on_another_day') {
+        return TripPlaceUsedOnAnotherDayFailure(
+          poiId: _readInt(data, 'poiId'),
+          dayNo: _readInt(data, 'dayNo'),
+        );
+      }
+      if (errorCode == 'trip.lodging_unavailable') {
+        return const ConstraintFailure(
+          'Nơi ở đã chọn không còn khả dụng hoặc trùng với điểm tham quan. Vui lòng chọn nơi ở khác.',
         );
       }
       if (errorCode == 'itinerary.no_alternative') {
@@ -216,6 +245,13 @@ abstract final class ErrorMapper {
       }
       if (errorCode == 'planning.constraints_infeasible' ||
           errorCode == 'itinerary.constraints_infeasible') {
+        final dayNo = _readInt(data, 'dayNo');
+        if (dayNo != null) {
+          return ConstraintFailure(
+            'Ngày $dayNo không xếp được lịch trình. Hãy giảm số ngày, mở rộng bán kính hoặc kiểm tra ngân sách và các điểm đã chọn.',
+            dayNo,
+          );
+        }
         final message = _extractSafePlanningMessage(data);
         return ConstraintFailure(message ?? const ConstraintFailure().message);
       }
@@ -286,6 +322,32 @@ abstract final class ErrorMapper {
       if (message != null) return message;
     }
     return null;
+  }
+
+  /// Problem-details extensions are serialized at the root; some proxies nest
+  /// them under `extensions`, so both are read.
+  static int? _readInt(Object? data, String key) {
+    if (data is! Map) return null;
+    final extensions = data['extensions'];
+    final value = data[key] ?? (extensions is Map ? extensions[key] : null);
+    return switch (value) {
+      final num number => number.toInt(),
+      final String text => int.tryParse(text),
+      _ => null,
+    };
+  }
+
+  /// `Retry-After` header first, then `retryAfterSeconds` in the body.
+  static RateLimitFailure _rateLimit(DioException error, Object? data) {
+    final header = int.tryParse(
+      error.response?.headers.value('retry-after')?.trim() ?? '',
+    );
+    final seconds = header ?? _readInt(data, 'retryAfterSeconds');
+    if (seconds == null || seconds <= 0) return const RateLimitFailure();
+    return RateLimitFailure(
+      'Bạn thao tác quá nhanh. Vui lòng đợi $seconds giây rồi thử lại.',
+      seconds,
+    );
   }
 
   /// Problem-details extensions are serialized at the root; some proxies nest
