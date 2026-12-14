@@ -144,6 +144,87 @@ void main() {
     expect(appended.mandatoryPois, [baNa, cauRong, hoiAn, apec, choHan, myKhe]);
   });
 
+  group('UC-10 multi-day dynamic POI cap and trimming', () {
+    List<SelectablePoi> makePois(int count) => [
+      for (var i = 1; i <= count; i++) _poi(i, 'POI $i'),
+    ];
+
+    test('supports dynamic cap 6 * dayCount (12 / 18 / 24)', () {
+      var sel = const PlanningPoiSelection(maxCount: 12);
+      for (final p in makePois(13)) {
+        sel = sel.addSingle(p, fromSearch: true);
+      }
+      expect(sel.mandatoryPois, hasLength(12));
+      expect(sel.isFull, isTrue);
+      expect(sel.remainingSlots, 0);
+    });
+
+    test(
+      'withMaxMandatoryPois trims excess stops and prioritizes keeping explorationPoi',
+      () {
+        final pois = makePois(10);
+        // Primary explorationPoi is at index 8 (9th item, beyond new limit 6).
+        final initial = PlanningPoiSelection(
+          explorationPoi: pois[8],
+          mandatoryPois: pois,
+          searchOriginIds: {pois[0].id, pois[8].id, pois[9].id},
+          maxCount: 12,
+        );
+
+        final result = initial.withMaxMandatoryPois(6);
+
+        expect(result.droppedCount, 4);
+        expect(result.selection.maxCount, 6);
+        expect(result.selection.mandatoryPois, hasLength(6));
+        expect(result.selection.explorationPoi, pois[8]);
+        expect(result.selection.mandatoryPois, contains(pois[8]));
+        expect(result.selection.mandatoryPois, [
+          pois[0],
+          pois[1],
+          pois[2],
+          pois[3],
+          pois[4],
+          pois[8],
+        ]);
+        expect(result.selection.searchOriginIds, {pois[0].id, pois[8].id});
+      },
+    );
+
+    test(
+      'withMaxMandatoryPois keeps all stops when count is within new limit',
+      () {
+        final pois = makePois(5);
+        final initial = PlanningPoiSelection(
+          explorationPoi: pois[2],
+          mandatoryPois: pois,
+          maxCount: 18,
+        );
+
+        final result = initial.withMaxMandatoryPois(12);
+
+        expect(result.droppedCount, 0);
+        expect(result.selection.maxCount, 12);
+        expect(result.selection.mandatoryPois, pois);
+        expect(result.selection.explorationPoi, pois[2]);
+      },
+    );
+
+    test(
+      'removeMandatoryById drops matching POI and promotes next if primary',
+      () {
+        final sel = const PlanningPoiSelection(maxCount: 12)
+            .addSingle(baNa, fromSearch: true)
+            .addSingle(cauRong, fromSearch: false);
+
+        final removed = sel.removeMandatoryById(baNa.id);
+
+        expect(removed.explorationPoi, cauRong);
+        expect(removed.mandatoryPois, [cauRong]);
+        expect(removed.maxCount, 12);
+      },
+    );
+  });
+
   group('evaluatePoiHoursBadge', () {
     SelectablePoi withHours({
       String? open,

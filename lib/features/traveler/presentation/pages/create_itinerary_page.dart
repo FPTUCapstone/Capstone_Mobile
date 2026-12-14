@@ -164,6 +164,10 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       budgetText: _budgetController.text,
       budgetVnd: _budgetVnd,
       budgetError: _budgetError,
+      dayCount: 1,
+      tripTitle: '',
+      dayHours: const [],
+      lodgingPoi: null,
     );
   }
 

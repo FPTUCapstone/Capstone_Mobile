@@ -6,6 +6,7 @@ final class PlanningPoiSelection {
     this.explorationPoi,
     this.mandatoryPois = const [],
     this.searchOriginIds = const {},
+    this.maxCount = maxMandatoryPois,
   });
 
   static const int maxMandatoryPois = 6;
@@ -16,19 +17,72 @@ final class PlanningPoiSelection {
   /// IDs added from the Search tab so reopening Favorites preserves them.
   final Set<int> searchOriginIds;
 
-  bool get isFull => mandatoryPois.length >= maxMandatoryPois;
+  /// Active cap on [mandatoryPois] (`6 * dayCount` for multi-day trips).
+  final int maxCount;
+
+  bool get isFull => mandatoryPois.length >= maxCount;
 
   List<SelectablePoi> get favoriteOriginPois => mandatoryPois
       .where((p) => !searchOriginIds.contains(p.id))
       .toList(growable: false);
 
   int get maxFavoritesForExploration =>
-      (maxMandatoryPois -
+      (maxCount -
               mandatoryPois.where((p) => searchOriginIds.contains(p.id)).length)
-          .clamp(0, maxMandatoryPois);
+          .clamp(0, maxCount);
 
   int get remainingSlots =>
-      (maxMandatoryPois - mandatoryPois.length).clamp(0, maxMandatoryPois);
+      (maxCount - mandatoryPois.length).clamp(0, maxCount);
+
+  /// Updates [maxCount] (e.g. when reducing trip days). When [mandatoryPois]
+  /// exceeds [newMax], excess stops are dropped while prioritizing keeping
+  /// [explorationPoi].
+  ({PlanningPoiSelection selection, int droppedCount}) withMaxMandatoryPois(
+    int newMax,
+  ) {
+    final limit = newMax < 1 ? 1 : newMax;
+    if (mandatoryPois.length <= limit) {
+      return (
+        selection: PlanningPoiSelection(
+          explorationPoi: explorationPoi,
+          mandatoryPois: mandatoryPois,
+          searchOriginIds: searchOriginIds,
+          maxCount: limit,
+        ),
+        droppedCount: 0,
+      );
+    }
+    final primary = explorationPoi;
+    final primaryIndex = primary == null
+        ? -1
+        : mandatoryPois.indexWhere((item) => item.id == primary.id);
+    final List<SelectablePoi> kept;
+    if (primaryIndex >= limit) {
+      kept = [...mandatoryPois.take(limit - 1), mandatoryPois[primaryIndex]];
+    } else {
+      kept = mandatoryPois.take(limit).toList(growable: false);
+    }
+    final keptIds = {for (final item in kept) item.id};
+    final nextPrimary = primary != null && keptIds.contains(primary.id)
+        ? primary
+        : (kept.isNotEmpty ? kept.first : null);
+    return (
+      selection: PlanningPoiSelection(
+        explorationPoi: nextPrimary,
+        mandatoryPois: List.unmodifiable(kept),
+        searchOriginIds: searchOriginIds.where(keptIds.contains).toSet(),
+        maxCount: limit,
+      ),
+      droppedCount: mandatoryPois.length - kept.length,
+    );
+  }
+
+  /// Removes a POI by its ID; if it was primary, promotes the next item.
+  PlanningPoiSelection removeMandatoryById(int poiId) {
+    final match = mandatoryPois.where((item) => item.id == poiId).firstOrNull;
+    if (match == null) return this;
+    return removeMandatory(match);
+  }
 
   /// Adds one POI from Search (or quick suggestion) per spec section 3a.
   PlanningPoiSelection addSingle(
@@ -44,6 +98,7 @@ final class PlanningPoiSelection {
       searchOriginIds: fromSearch
           ? {...searchOriginIds, poi.id}
           : searchOriginIds,
+      maxCount: maxCount,
     );
   }
 
@@ -60,7 +115,7 @@ final class PlanningPoiSelection {
     final combined = [
       ...pickedFavorites,
       ...keptSearch,
-    ].take(maxMandatoryPois).toList(growable: false);
+    ].take(maxCount).toList(growable: false);
     final keptPrimary =
         explorationPoi != null &&
         combined.any((p) => p.id == explorationPoi!.id);
@@ -70,6 +125,7 @@ final class PlanningPoiSelection {
           : (combined.isNotEmpty ? combined.first : null),
       mandatoryPois: combined,
       searchOriginIds: {for (final p in keptSearch) p.id},
+      maxCount: maxCount,
     );
   }
 
@@ -79,7 +135,7 @@ final class PlanningPoiSelection {
   ) {
     final next = List<SelectablePoi>.from(mandatoryPois);
     for (final poi in pickedFavorites) {
-      if (next.length >= maxMandatoryPois) break;
+      if (next.length >= maxCount) break;
       if (next.any((item) => item.id == poi.id)) continue;
       next.add(poi);
     }
@@ -87,6 +143,7 @@ final class PlanningPoiSelection {
       explorationPoi: explorationPoi ?? (next.isNotEmpty ? next.first : null),
       mandatoryPois: List.unmodifiable(next),
       searchOriginIds: searchOriginIds,
+      maxCount: maxCount,
     );
   }
 
@@ -97,6 +154,7 @@ final class PlanningPoiSelection {
       explorationPoi: poi,
       mandatoryPois: mandatoryPois,
       searchOriginIds: searchOriginIds,
+      maxCount: maxCount,
     );
   }
 
@@ -113,6 +171,7 @@ final class PlanningPoiSelection {
       explorationPoi: nextPrimary,
       mandatoryPois: next,
       searchOriginIds: nextSearchIds,
+      maxCount: maxCount,
     );
   }
 
@@ -132,6 +191,7 @@ final class PlanningPoiSelection {
       explorationPoi: nextPrimary,
       mandatoryPois: next,
       searchOriginIds: nextSearchIds,
+      maxCount: maxCount,
     );
   }
 }
