@@ -32,13 +32,25 @@ import 'package:trip_mate_mobile/features/traveler/presentation/widgets/trip_map
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 
 final class CreateItineraryPage extends StatefulWidget {
-  const CreateItineraryPage({this.initialStay, this.useMapbox, super.key});
+  const CreateItineraryPage({
+    this.initialStay,
+    this.useMapbox,
+    this.multiDayTripsEnabled,
+    this.stayRepository,
+    super.key,
+  });
 
   final StayFacility? initialStay;
 
   /// Defaults to whether a Mapbox token is configured; false renders the
   /// lightweight drawn radius preview (used in widget tests).
   final bool? useMapbox;
+
+  /// Defaults to `AppConfig.multiDayTripsEnabled` (false when omitted).
+  final bool? multiDayTripsEnabled;
+
+  /// Lodging catalog used by the 2-4 day trip form.
+  final StayRepository? stayRepository;
 
   @override
   State<CreateItineraryPage> createState() => _CreateItineraryPageState();

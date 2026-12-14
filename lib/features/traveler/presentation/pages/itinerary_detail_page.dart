@@ -20,6 +20,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_gen
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_pre_trip_check.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_stop.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_suggestion.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/pending_explanation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/external_review_repository.dart';
@@ -27,6 +28,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_suggestion_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_weather_tips_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/route_directions_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/itinerary_stops.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_detail_state.dart';
@@ -53,6 +55,8 @@ final class ItineraryDetailPage extends StatefulWidget {
   const ItineraryDetailPage({
     required this.itineraryId,
     this.pendingExplanation,
+    this.initialTrip,
+    this.tripRepository,
     this.suggestionRepository,
     this.stayRepository,
     this.reviewRepository,
@@ -70,6 +74,14 @@ final class ItineraryDetailPage extends StatefulWidget {
   /// still being written; the page then refreshes them (see
   /// [ItineraryDetailCubit.load]).
   final PendingExplanation? pendingExplanation;
+
+  /// UC-10 multi-day: initial trip snapshot handed from trip creation or day
+  /// tab switching. Only used for the first render; the page still refreshes
+  /// `GET /api/v1/trips/{tripId}`.
+  final MultiDayTrip? initialTrip;
+
+  /// UC-10 multi-day: loads the parent trip when `detail.tripId != null`.
+  final TripRepository? tripRepository;
 
   /// Routes the map legs; defaults to the registered Mapbox Directions.
   final RouteDirectionsRepository? directionsRepository;

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:trip_mate_mobile/app/config/app_config.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/router/create_travel_group_route_args.dart';
 import 'package:trip_mate_mobile/app/router/notification_destinations.dart';
@@ -122,9 +123,9 @@ import 'package:trip_mate_mobile/features/tour_search/presentation/cubit/tour_se
 import 'package:trip_mate_mobile/features/tour_search/presentation/pages/tour_search_page.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
-import 'package:trip_mate_mobile/features/traveler/domain/entities/pending_explanation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_group_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/address_search_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_itinerary_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_travel_group_cubit.dart';
@@ -135,6 +136,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/cubit/location_s
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/poi_search_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_preferences_cubit.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_detail_route_extra.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/active_trip_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/create_itinerary_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/create_travel_group_page.dart';
@@ -636,11 +638,18 @@ GoRouter createAppRouter(
             );
           }
           return BlocProvider(
+            key: ValueKey('itinerary-detail-$itineraryId'),
             create: (_) => ItineraryDetailCubit(repository: serviceLocator()),
             child: ItineraryDetailPage(
               itineraryId: itineraryId,
               stayRepository: locateOptional<StayRepository>(),
-              pendingExplanation: PendingExplanation.forRoute(
+              tripRepository: locateOptional<TripRepository>(),
+              pendingExplanation:
+                  ItineraryDetailRouteExtra.pendingExplanationFrom(
+                    state.extra,
+                    itineraryId,
+                  ),
+              initialTrip: ItineraryDetailRouteExtra.initialTripFrom(
                 state.extra,
                 itineraryId,
               ),
@@ -1343,7 +1352,10 @@ Widget _createItineraryPage({StayFacility? initialStay}) => MultiBlocProvider(
   key: ValueKey(initialStay?.poiId),
   providers: [
     BlocProvider(
-      create: (_) => CreateItineraryCubit(repository: serviceLocator()),
+      create: (_) => CreateItineraryCubit(
+        repository: serviceLocator(),
+        tripRepository: locateOptional<TripRepository>(),
+      ),
     ),
     BlocProvider(
       create: (_) => PoiSearchCubit(
@@ -1353,7 +1365,12 @@ Widget _createItineraryPage({StayFacility? initialStay}) => MultiBlocProvider(
     ),
     BlocProvider(create: (_) => serviceLocator<AddressSearchCubit>()),
   ],
-  child: CreateItineraryPage(initialStay: initialStay),
+  child: CreateItineraryPage(
+    initialStay: initialStay,
+    multiDayTripsEnabled:
+        locateOptional<AppConfig>()?.multiDayTripsEnabled ?? false,
+    stayRepository: locateOptional<StayRepository>(),
+  ),
 );
 
 class _StayStartPointRoute extends StatefulWidget {
