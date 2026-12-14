@@ -925,18 +925,56 @@ class _ActiveTripPageState extends State<ActiveTripPage>
     BuildContext context,
     TripAlert alert,
   ) async {
+    final messenger = ScaffoldMessenger.of(context);
     final itemId = alert.affectedItemId;
-    if (itemId == null) return;
-    final item = context
-        .read<ActiveTripCubit>()
-        .state
-        .items
-        .cast<NavigationSessionItem?>()
-        .firstWhere(
-          (candidate) => candidate?.itemId == itemId,
-          orElse: () => null,
+    if (itemId == null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Không xác định được điểm dừng của cảnh báo này.'),
+          ),
         );
-    if (item != null) await _confirmManualArrival(context, item);
+      return;
+    }
+    final cubit = context.read<ActiveTripCubit>();
+    final item = cubit.state.items.cast<NavigationSessionItem?>().firstWhere(
+      (candidate) => candidate?.itemId == itemId,
+      orElse: () => null,
+    );
+    if (item == null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Điểm dừng này không còn trong lộ trình hiện tại.'),
+          ),
+        );
+      return;
+    }
+    if (item.isReached) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Bạn đã xác nhận đến ${item.poiName} trước đó.'),
+          ),
+        );
+      return;
+    }
+    if (!item.isReachable) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              '${item.poiName} không còn ở trạng thái chờ xác nhận.',
+            ),
+          ),
+        );
+      return;
+    }
+    await _confirmManualArrival(context, item);
   }
 
   Future<void> _confirmSkip(

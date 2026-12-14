@@ -31,10 +31,15 @@ class _TravelPreferencesPageState extends State<TravelPreferencesPage> {
   bool _allowDiscardPop = false;
   List<String>? _undoInterests;
   Timer? _undoTimer;
+  final TextEditingController _interestSearchController =
+      TextEditingController();
+  String _interestSearchQuery = '';
+  InterestGroupId? _activeInterestGroup;
 
   @override
   void dispose() {
     _undoTimer?.cancel();
+    _interestSearchController.dispose();
     super.dispose();
   }
 
@@ -273,6 +278,13 @@ class _TravelPreferencesPageState extends State<TravelPreferencesPage> {
                   error: state.fieldErrors['interests']?.firstOrNull,
                   undoCount: _undoInterests?.length,
                   labelResolver: _label,
+                  searchController: _interestSearchController,
+                  searchQuery: _interestSearchQuery,
+                  activeGroup: _activeInterestGroup,
+                  onSearchChanged: (value) =>
+                      setState(() => _interestSearchQuery = value),
+                  onActiveGroupChanged: (group) =>
+                      setState(() => _activeInterestGroup = group),
                   onToggleInterest: (key) {
                     _clearUndo();
                     cubit.toggleInterest(key);
@@ -755,6 +767,11 @@ class _InterestsSection extends StatefulWidget {
     required this.selectedKeys,
     required this.isSaving,
     required this.labelResolver,
+    required this.searchController,
+    required this.searchQuery,
+    required this.activeGroup,
+    required this.onSearchChanged,
+    required this.onActiveGroupChanged,
     required this.onToggleInterest,
     required this.onClearInterests,
     required this.onRestoreInterests,
@@ -766,6 +783,11 @@ class _InterestsSection extends StatefulWidget {
   final List<String> selectedKeys;
   final bool isSaving;
   final String Function(String) labelResolver;
+  final TextEditingController searchController;
+  final String searchQuery;
+  final InterestGroupId? activeGroup;
+  final ValueChanged<String> onSearchChanged;
+  final ValueChanged<InterestGroupId?> onActiveGroupChanged;
   final ValueChanged<String> onToggleInterest;
   final VoidCallback onClearInterests;
   final VoidCallback onRestoreInterests;
@@ -776,24 +798,19 @@ class _InterestsSection extends StatefulWidget {
   State<_InterestsSection> createState() => _InterestsSectionState();
 }
 
-class _InterestsSectionState extends State<_InterestsSection> {
+class _InterestsSectionState extends State<_InterestsSection>
+    with AutomaticKeepAliveClientMixin<_InterestsSection> {
   static const int _groupedPickerThreshold = 12;
 
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-  InterestGroupId? _activeGroup;
-
   @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
+  bool get wantKeepAlive => true;
 
   String _displayLabel(InterestOption option) =>
       option.label ?? widget.labelResolver(option.key);
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final c = context.tmColors;
     final theme = Theme.of(context);
     final selectedSet = widget.selectedKeys.toSet();
@@ -810,9 +827,10 @@ class _InterestsSectionState extends State<_InterestsSection> {
         ? groupInterestOptions(widget.options, _displayLabel)
         : const <InterestGroupSection>[];
 
-    final trimmedQuery = _searchQuery.trim();
+    final trimmedQuery = widget.searchQuery.trim();
+    final activeGroup = widget.activeGroup;
     final visibleGroups = groups
-        .where((g) => _activeGroup == null || g.id == _activeGroup)
+        .where((g) => activeGroup == null || g.id == activeGroup)
         .map(
           (g) => InterestGroupSection(
             meta: g.meta,
@@ -1060,19 +1078,19 @@ class _InterestsSectionState extends State<_InterestsSection> {
               )
             else if (useGrouped) ...[
               TextField(
-                controller: _searchController,
-                onChanged: (value) => setState(() => _searchQuery = value),
+                controller: widget.searchController,
+                onChanged: widget.onSearchChanged,
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: 'Tìm nhanh sở thích... (vd: Biển, Ẩm thực)',
                   prefixIcon: const Icon(Icons.search, size: 18),
-                  suffixIcon: _searchQuery.isNotEmpty
+                  suffixIcon: widget.searchQuery.isNotEmpty
                       ? IconButton(
                           tooltip: 'Xóa từ khóa tìm kiếm',
                           icon: const Icon(Icons.close, size: 18),
                           onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
+                            widget.searchController.clear();
+                            widget.onSearchChanged('');
                           },
                         )
                       : null,
@@ -1091,8 +1109,8 @@ class _InterestsSectionState extends State<_InterestsSection> {
                       padding: const EdgeInsets.only(right: AppSpacing.xs),
                       child: ChoiceChip(
                         label: Text('Tất cả (${widget.options.length})'),
-                        selected: _activeGroup == null,
-                        onSelected: (_) => setState(() => _activeGroup = null),
+                        selected: activeGroup == null,
+                        onSelected: (_) => widget.onActiveGroupChanged(null),
                       ),
                     ),
                     ...groups.map((group) {
@@ -1108,9 +1126,9 @@ class _InterestsSectionState extends State<_InterestsSection> {
                         padding: const EdgeInsets.only(right: AppSpacing.xs),
                         child: ChoiceChip(
                           label: Text(title),
-                          selected: _activeGroup == group.id,
+                          selected: activeGroup == group.id,
                           onSelected: (_) =>
-                              setState(() => _activeGroup = group.id),
+                              widget.onActiveGroupChanged(group.id),
                         ),
                       );
                     }),
@@ -1137,11 +1155,9 @@ class _InterestsSectionState extends State<_InterestsSection> {
                       const SizedBox(height: AppSpacing.xs),
                       TextButton(
                         onPressed: () {
-                          _searchController.clear();
-                          setState(() {
-                            _searchQuery = '';
-                            _activeGroup = null;
-                          });
+                          widget.searchController.clear();
+                          widget.onSearchChanged('');
+                          widget.onActiveGroupChanged(null);
                         },
                         child: const Text('Xóa từ khóa'),
                       ),

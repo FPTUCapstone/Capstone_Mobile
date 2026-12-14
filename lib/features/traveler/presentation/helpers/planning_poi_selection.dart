@@ -115,4 +115,23 @@ final class PlanningPoiSelection {
       searchOriginIds: nextSearchIds,
     );
   }
+
+  /// Drops blocked/infeasible POIs while preserving an anchor exploration area
+  /// if every mandatory stop was removed.
+  PlanningPoiSelection dropMandatoryIds(Set<int> idsToDrop) {
+    if (idsToDrop.isEmpty) return this;
+    final next = mandatoryPois
+        .where((item) => !idsToDrop.contains(item.id))
+        .toList(growable: false);
+    final nextSearchIds = {...searchOriginIds}..removeAll(idsToDrop);
+    final nextPrimary =
+        explorationPoi != null && idsToDrop.contains(explorationPoi!.id)
+        ? (next.isNotEmpty ? next.first : explorationPoi)
+        : explorationPoi;
+    return PlanningPoiSelection(
+      explorationPoi: nextPrimary,
+      mandatoryPois: next,
+      searchOriginIds: nextSearchIds,
+    );
+  }
 }

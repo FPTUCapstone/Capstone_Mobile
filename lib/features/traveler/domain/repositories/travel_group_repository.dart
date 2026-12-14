@@ -15,6 +15,7 @@ abstract interface class TravelGroupRepository {
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   });
 
   /// Retrieves the current invitation, creating one only when the group has none usable.

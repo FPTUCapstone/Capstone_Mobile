@@ -3,18 +3,23 @@ import 'dart:math';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/plan_feasibility.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/plan_feasibility_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_itinerary_state.dart';
 
 final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
   CreateItineraryCubit({
     required ItineraryRepository repository,
+    PlanFeasibilityRepository? feasibilityRepository,
     String Function()? operationKeyFactory,
   }) : _repository = repository,
+       _feasibilityRepository = feasibilityRepository,
        _operationKeyFactory = operationKeyFactory ?? _createUuidV4,
        super(const CreateItineraryState.initial());
 
   final ItineraryRepository _repository;
+  final PlanFeasibilityRepository? _feasibilityRepository;
   final String Function() _operationKeyFactory;
   String? _operationKey;
   ItineraryGenerationRequest? _lastAttemptRequest;
@@ -41,6 +46,19 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
       emit(CreateItineraryState.success(result));
     } catch (error) {
       if (isClosed || generation != _generation) return;
+      if (error is ConstraintFailure) {
+        final feasibility = await _loadPreviewSafely(request);
+        if (isClosed || generation != _generation) return;
+        emit(
+          CreateItineraryState.failure(
+            error.message,
+            isConstraintFailure: true,
+            feasibility: feasibility,
+            failedRequest: request,
+          ),
+        );
+        return;
+      }
       final message = switch (error) {
         AuthenticationFailure() =>
           'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.',
@@ -48,12 +66,27 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
         ConflictFailure() => _handleConflict(),
         RateLimitFailure failure => failure.message,
         RoutingProviderFailure failure => failure.message,
-        ConstraintFailure failure => failure.message,
         ValidationFailure failure => failure.message,
         _ =>
           'TripMate tạm thời không thể tạo lịch trình cho bạn. Vui lòng thử lại.',
       };
       emit(CreateItineraryState.failure(message));
+    }
+  }
+
+  Future<PlanFeasibility?> _loadPreviewSafely(
+    ItineraryGenerationRequest request,
+  ) async {
+    final previewRepo =
+        _feasibilityRepository ??
+        (_repository is PlanFeasibilityRepository
+            ? _repository as PlanFeasibilityRepository
+            : null);
+    if (previewRepo == null) return null;
+    try {
+      return await previewRepo.previewPlan(request: request);
+    } catch (_) {
+      return null;
     }
   }
 

@@ -133,6 +133,7 @@ final class _FailingTravelGroupRepository implements TravelGroupRepository {
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) => throw UnimplementedError();
 
   @override

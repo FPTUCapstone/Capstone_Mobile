@@ -210,11 +210,12 @@ final class ChatThreadDto {
       hostUserId: multi ? chatInt(d['hostUserId'], min: 1) : null,
       memberCount: multi ? chatInt(d['memberCount'], min: 1) : null,
       otherUserId: multi ? null : chatInt(d['otherUserId'], min: 1),
-      avatarUrl: group ? null : _optionalString(d['avatarUrl']),
+      avatarUrl: _optionalString(d['avatarUrl']),
       lastMessage: _optionalString(d['lastMessage']),
       lastMessageAtUtc: d['lastMessageAtUtc'] == null
           ? null
           : _date(d['lastMessageAtUtc']),
+      createdAtUtc: d['createdAtUtc'] == null ? null : _date(d['createdAtUtc']),
       itineraryId: group ? chatInt(d['itineraryId'], min: 1) : null,
       itineraryTitle: group ? _optionalString(d['itineraryTitle']) : null,
       itinerarySourceType: source,

@@ -30,6 +30,7 @@ final class _SuccessRepository implements TravelGroupRepository {
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async => _result;
   @override
   Future<GroupInvitation> getOrCreateGroupInvitation({
@@ -69,6 +70,7 @@ final class _FailureRepository implements TravelGroupRepository {
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async => throw Exception('server error');
 
   @override
@@ -111,6 +113,7 @@ final class _TypedFailureRepository implements TravelGroupRepository {
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async => throw failure;
 
   @override
@@ -155,6 +158,7 @@ final class _TrackingRepository implements TravelGroupRepository {
     required String name,
     required int itineraryId,
     required String idempotencyKey,
+    List<int> memberUserIds = const [],
   }) async {
     calls.add((
       name: name,
@@ -251,8 +255,11 @@ void main() {
           ),
         ),
       ),
-      act: (cubit) =>
-          cubit.submit(name: validName, itineraryId: testItineraryId),
+      act: (cubit) => cubit.submit(
+        name: validName,
+        itineraryId: testItineraryId,
+        memberUserIds: const [202],
+      ),
       expect: () => [
         isA<CreateTravelGroupState>().having(
           (s) => s.status,
@@ -299,8 +306,11 @@ void main() {
       build: () => CreateTravelGroupCubit(
         repository: const _TypedFailureRepository(AuthenticationFailure()),
       ),
-      act: (cubit) =>
-          cubit.submit(name: validName, itineraryId: testItineraryId),
+      act: (cubit) => cubit.submit(
+        name: validName,
+        itineraryId: testItineraryId,
+        memberUserIds: const [202],
+      ),
       expect: () => [
         isA<CreateTravelGroupState>().having(
           (s) => s.status,
@@ -322,8 +332,11 @@ void main() {
       build: () => CreateTravelGroupCubit(
         repository: const _TypedFailureRepository(PermissionFailure()),
       ),
-      act: (cubit) =>
-          cubit.submit(name: validName, itineraryId: testItineraryId),
+      act: (cubit) => cubit.submit(
+        name: validName,
+        itineraryId: testItineraryId,
+        memberUserIds: const [202],
+      ),
       expect: () => [
         isA<CreateTravelGroupState>().having(
           (s) => s.status,
@@ -371,8 +384,11 @@ void main() {
       build: () => CreateTravelGroupCubit(
         repository: const _SuccessRepository(travelGroup),
       ),
-      act: (cubit) =>
-          cubit.submit(name: validName, itineraryId: testItineraryId),
+      act: (cubit) => cubit.submit(
+        name: validName,
+        itineraryId: testItineraryId,
+        memberUserIds: const [202],
+      ),
       expect: () => [
         isA<CreateTravelGroupState>().having(
           (s) => s.status,
@@ -389,8 +405,11 @@ void main() {
       'valid name on repository error emits [submitting, failure] with MSG127',
       build: () =>
           CreateTravelGroupCubit(repository: const _FailureRepository()),
-      act: (cubit) =>
-          cubit.submit(name: validName, itineraryId: testItineraryId),
+      act: (cubit) => cubit.submit(
+        name: validName,
+        itineraryId: testItineraryId,
+        memberUserIds: const [202],
+      ),
       expect: () => [
         isA<CreateTravelGroupState>().having(
           (s) => s.status,
@@ -414,8 +433,11 @@ void main() {
           ValidationFailure('A valid Idempotency-Key header is required.'),
         ),
       ),
-      act: (cubit) =>
-          cubit.submit(name: validName, itineraryId: testItineraryId),
+      act: (cubit) => cubit.submit(
+        name: validName,
+        itineraryId: testItineraryId,
+        memberUserIds: const [202],
+      ),
       expect: () => [
         isA<CreateTravelGroupState>().having(
           (s) => s.status,
@@ -439,8 +461,11 @@ void main() {
           ConflictFailure('Idempotency key payload mismatch.'),
         ),
       ),
-      act: (cubit) =>
-          cubit.submit(name: validName, itineraryId: testItineraryId),
+      act: (cubit) => cubit.submit(
+        name: validName,
+        itineraryId: testItineraryId,
+        memberUserIds: const [202],
+      ),
       expect: () => [
         isA<CreateTravelGroupState>().having(
           (s) => s.status,
@@ -474,8 +499,16 @@ void main() {
           operationKeyFactory: () => 'key-${++keyCounter}',
         );
 
-        await cubit.submit(name: 'Trip A', itineraryId: 10);
-        await cubit.submit(name: 'Trip A', itineraryId: 10);
+        await cubit.submit(
+          name: 'Trip A',
+          itineraryId: 10,
+          memberUserIds: const [202],
+        );
+        await cubit.submit(
+          name: 'Trip A',
+          itineraryId: 10,
+          memberUserIds: const [202],
+        );
 
         expect(repository.calls, hasLength(2));
         expect(repository.calls[0].idempotencyKey, 'key-1');
@@ -495,13 +528,21 @@ void main() {
       );
 
       // First submit fails
-      await cubit.submit(name: 'Trip A', itineraryId: 10);
+      await cubit.submit(
+        name: 'Trip A',
+        itineraryId: 10,
+        memberUserIds: const [202],
+      );
       expect(repository.calls, hasLength(1));
       expect(repository.calls[0].idempotencyKey, 'key-1');
       expect(cubit.state.status, CreateTravelGroupStatus.failure);
 
       // Exact retry with same normalized payload reuses key-1
-      await cubit.submit(name: '  Trip A  ', itineraryId: 10);
+      await cubit.submit(
+        name: '  Trip A  ',
+        itineraryId: 10,
+        memberUserIds: const [202],
+      );
       expect(repository.calls, hasLength(2));
       expect(repository.calls[1].idempotencyKey, 'key-1');
       expect(keyCounter, 1);
@@ -520,12 +561,20 @@ void main() {
         );
 
         // First submit fails with Trip A
-        await cubit.submit(name: 'Trip A', itineraryId: 10);
+        await cubit.submit(
+          name: 'Trip A',
+          itineraryId: 10,
+          memberUserIds: const [202],
+        );
         expect(repository.calls, hasLength(1));
         expect(repository.calls[0].idempotencyKey, 'key-1');
 
         // User changes form to Trip B and submits again -> generates key-2
-        await cubit.submit(name: 'Trip B', itineraryId: 10);
+        await cubit.submit(
+          name: 'Trip B',
+          itineraryId: 10,
+          memberUserIds: const [202],
+        );
         expect(repository.calls, hasLength(2));
         expect(repository.calls[1].idempotencyKey, 'key-2');
         expect(keyCounter, 2);
@@ -545,12 +594,20 @@ void main() {
         );
 
         // First submit fails with itinerary 10
-        await cubit.submit(name: 'Trip A', itineraryId: 10);
+        await cubit.submit(
+          name: 'Trip A',
+          itineraryId: 10,
+          memberUserIds: const [202],
+        );
         expect(repository.calls, hasLength(1));
         expect(repository.calls[0].idempotencyKey, 'key-1');
 
         // User changes itinerary to 20 -> generates key-2
-        await cubit.submit(name: 'Trip A', itineraryId: 20);
+        await cubit.submit(
+          name: 'Trip A',
+          itineraryId: 20,
+          memberUserIds: const [202],
+        );
         expect(repository.calls, hasLength(2));
         expect(repository.calls[1].idempotencyKey, 'key-2');
         expect(keyCounter, 2);
@@ -570,13 +627,21 @@ void main() {
         );
 
         // First submit succeeds
-        await cubit.submit(name: 'Trip A', itineraryId: 10);
+        await cubit.submit(
+          name: 'Trip A',
+          itineraryId: 10,
+          memberUserIds: const [202],
+        );
         expect(repository.calls, hasLength(1));
         expect(repository.calls[0].idempotencyKey, 'key-1');
         expect(cubit.state.status, CreateTravelGroupStatus.success);
 
         // Next submit (even with same name and itinerary) generates new key
-        await cubit.submit(name: 'Trip A', itineraryId: 10);
+        await cubit.submit(
+          name: 'Trip A',
+          itineraryId: 10,
+          memberUserIds: const [202],
+        );
         expect(repository.calls, hasLength(2));
         expect(repository.calls[1].idempotencyKey, 'key-2');
         expect(keyCounter, 2);
@@ -597,7 +662,11 @@ void main() {
         );
 
         // Start first submit (remains in-flight due to slowCompleter)
-        final firstSubmitFuture = cubit.submit(name: 'Trip A', itineraryId: 10);
+        final firstSubmitFuture = cubit.submit(
+          name: 'Trip A',
+          itineraryId: 10,
+          memberUserIds: const [202],
+        );
         expect(cubit.state.status, CreateTravelGroupStatus.submitting);
         expect(repository.calls, hasLength(1));
 
@@ -605,6 +674,7 @@ void main() {
         final secondSubmitFuture = cubit.submit(
           name: 'Trip A',
           itineraryId: 10,
+          memberUserIds: const [202],
         );
         expect(repository.calls, hasLength(1));
 
@@ -628,7 +698,11 @@ void main() {
         final repository = _TrackingRepository()..shouldFail = false;
         final cubit = CreateTravelGroupCubit(repository: repository);
 
-        await cubit.submit(name: validName, itineraryId: testItineraryId);
+        await cubit.submit(
+          name: validName,
+          itineraryId: testItineraryId,
+          memberUserIds: const [202],
+        );
 
         final key = repository.calls.single.idempotencyKey;
         expect(
@@ -654,6 +728,7 @@ void main() {
       final submit = cubit.submit(
         name: validName,
         itineraryId: testItineraryId,
+        memberUserIds: const [202],
       );
       expect(cubit.state.status, CreateTravelGroupStatus.submitting);
 
@@ -672,6 +747,7 @@ void main() {
       final submit = cubit.submit(
         name: validName,
         itineraryId: testItineraryId,
+        memberUserIds: const [202],
       );
       expect(cubit.state.status, CreateTravelGroupStatus.submitting);
 
@@ -681,5 +757,33 @@ void main() {
 
       expect(cubit.state.status, CreateTravelGroupStatus.submitting);
     });
+    blocTest<CreateTravelGroupCubit, CreateTravelGroupState>(
+      'empty friends list emits validationFailure without calling repository',
+      build: () =>
+          CreateTravelGroupCubit(repository: const _FailureRepository()),
+      act: (cubit) => cubit.submit(
+        name: validName,
+        itineraryId: testItineraryId,
+        memberUserIds: const [],
+      ),
+      expect: () => [
+        isA<CreateTravelGroupState>()
+            .having(
+              (s) => s.status,
+              'status',
+              CreateTravelGroupStatus.validationFailure,
+            )
+            .having(
+              (s) => s.errorMessage,
+              'errorMessage',
+              'Vui lòng mời ít nhất 1 bạn bè để tạo nhóm du lịch.',
+            ),
+        isA<CreateTravelGroupState>().having(
+          (s) => s.status,
+          'status',
+          CreateTravelGroupStatus.initial,
+        ),
+      ],
+    );
   });
 }

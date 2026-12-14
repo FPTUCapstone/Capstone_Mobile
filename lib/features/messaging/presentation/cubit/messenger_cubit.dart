@@ -33,6 +33,25 @@ final class MessengerCubit extends Cubit<MessengerState> {
   final _readCursors = <String, int>{};
   final _cursors = <ChatKind, int?>{};
   final _interactionChanges = <int, ({int revision, ChatMessage message})>{};
+  final _localCreatedAt = <String, DateTime>{};
+
+  int _compareThreads(ChatThread a, ChatThread b) {
+    final aTime =
+        a.lastMessageAtUtc ??
+        a.createdAtUtc ??
+        _localCreatedAt[a.key] ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+    final bTime =
+        b.lastMessageAtUtc ??
+        b.createdAtUtc ??
+        _localCreatedAt[b.key] ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+    final time = bTime.compareTo(aTime);
+    if (time != 0) return time;
+    final idCmp = b.id.compareTo(a.id);
+    return idCmp != 0 ? idCmp : b.key.compareTo(a.key);
+  }
+
   int _selectionEpoch = 0;
   int _activityEpoch = 0;
   int _searchEpoch = 0;
@@ -267,16 +286,7 @@ final class MessengerCubit extends Cubit<MessengerState> {
       for (final row in rows) {
         merged[row.key] = row;
       }
-      final threads = merged.values.toList()
-        ..sort((a, b) {
-          final time =
-              (b.lastMessageAtUtc ?? DateTime.fromMillisecondsSinceEpoch(0))
-                  .compareTo(
-                    a.lastMessageAtUtc ??
-                        DateTime.fromMillisecondsSinceEpoch(0),
-                  );
-          return time != 0 ? time : a.key.compareTo(b.key);
-        });
+      final threads = merged.values.toList()..sort(_compareThreads);
       final selected = state.selected;
       final updated = selected == null
           ? null
@@ -885,9 +895,8 @@ final class MessengerCubit extends Cubit<MessengerState> {
           );
         }
       }
-      emit(
-        state.copyWith(
-          threads: state.threads
+      final updatedThreads =
+          state.threads
               .map(
                 (t) => t.ref == thread.ref
                     ? _withThreadSummary(
@@ -897,9 +906,9 @@ final class MessengerCubit extends Cubit<MessengerState> {
                       )
                     : t,
               )
-              .toList(),
-        ),
-      );
+              .toList()
+            ..sort(_compareThreads);
+      emit(state.copyWith(threads: updatedThreads));
       return true;
     } catch (error) {
       if (!_authorized) return false;
@@ -1384,11 +1393,13 @@ final class MessengerCubit extends Cubit<MessengerState> {
         throw const ServerFailure();
       }
       _creationKeys.remove(signature);
-      emit(
-        state.copyWith(
-          threads: [thread, ...state.threads.where((t) => t.ref != thread.ref)],
-        ),
-      );
+      _localCreatedAt[thread.key] =
+          thread.createdAtUtc ?? DateTime.now().toUtc();
+      final sortedThreads = [
+        thread,
+        ...state.threads.where((t) => t.ref != thread.ref),
+      ]..sort(_compareThreads);
+      emit(state.copyWith(threads: sortedThreads));
       return thread;
     } catch (error) {
       if (_active && activity == _activityEpoch) {
@@ -1399,6 +1410,29 @@ final class MessengerCubit extends Cubit<MessengerState> {
     } finally {
       _creatingGroup = false;
     }
+  }
+
+  Future<void> updateThreadAvatar(ChatThreadRef ref, String? avatarUrl) async {
+    if (!_alive) return;
+    final updatedThreads = state.threads
+        .map(
+          (t) => t.ref == ref
+              ? _withThreadSummary(
+                  t,
+                  avatarUrl: avatarUrl,
+                  clearAvatar: avatarUrl == null,
+                )
+              : t,
+        )
+        .toList();
+    final updatedSelected = state.selected?.ref == ref
+        ? _withThreadSummary(
+            state.selected!,
+            avatarUrl: avatarUrl,
+            clearAvatar: avatarUrl == null,
+          )
+        : state.selected;
+    emit(state.copyWith(threads: updatedThreads, selected: updatedSelected));
   }
 
   Future<void> setAppActive(bool active) async {
@@ -1660,6 +1694,8 @@ ChatThread _withThreadSummary(
   int? hostUserId,
   int? memberCount,
   ChatThreadStatus? status,
+  String? avatarUrl,
+  bool clearAvatar = false,
   String? lastMessage,
   DateTime? lastMessageAtUtc,
 }) => ChatThread(
@@ -1670,9 +1706,10 @@ ChatThread _withThreadSummary(
   memberCount: memberCount ?? thread.memberCount,
   status: status ?? thread.status,
   otherUserId: thread.otherUserId,
-  avatarUrl: thread.avatarUrl,
+  avatarUrl: clearAvatar ? null : (avatarUrl ?? thread.avatarUrl),
   lastMessage: lastMessage ?? thread.lastMessage,
   lastMessageAtUtc: lastMessageAtUtc ?? thread.lastMessageAtUtc,
+  createdAtUtc: thread.createdAtUtc,
   itineraryId: thread.itineraryId,
   itineraryTitle: thread.itineraryTitle,
   itinerarySourceType: thread.itinerarySourceType,

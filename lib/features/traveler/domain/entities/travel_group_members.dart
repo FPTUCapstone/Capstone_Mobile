@@ -8,15 +8,23 @@ final class TravelGroupMembers extends Equatable {
     required this.groupName,
     required this.itineraryId,
     required this.members,
+    this.avatarUrl,
   });
 
   final int groupId;
   final String groupName;
   final int itineraryId;
   final List<TravelGroupMember> members;
+  final String? avatarUrl;
 
   int get memberCount => members.length;
 
   @override
-  List<Object?> get props => [groupId, groupName, itineraryId, members];
+  List<Object?> get props => [
+    groupId,
+    groupName,
+    itineraryId,
+    members,
+    avatarUrl,
+  ];
 }

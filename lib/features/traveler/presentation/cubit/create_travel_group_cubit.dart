@@ -9,15 +9,23 @@ final class _PendingOperation {
   const _PendingOperation({
     required this.name,
     required this.itineraryId,
+    required this.memberKey,
     required this.idempotencyKey,
   });
 
   final String name;
   final int itineraryId;
+  final String memberKey;
   final String idempotencyKey;
 
-  bool matches({required String name, required int itineraryId}) =>
-      this.name == name && this.itineraryId == itineraryId;
+  bool matches({
+    required String name,
+    required int itineraryId,
+    required String memberKey,
+  }) =>
+      this.name == name &&
+      this.itineraryId == itineraryId &&
+      this.memberKey == memberKey;
 }
 
 /// Cubit that handles the Create Travel Group use case.
@@ -42,12 +50,18 @@ final class CreateTravelGroupCubit extends Cubit<CreateTravelGroupState> {
   ///
   /// Emits [validationFailure] → [initial] for client-side errors.
   /// Emits [submitting] → [success] or [failure] for API calls.
-  Future<void> submit({required String name, required int itineraryId}) async {
+  Future<void> submit({
+    required String name,
+    required int itineraryId,
+    List<int> memberUserIds = const [],
+  }) async {
     if (isClosed || state.status == CreateTravelGroupStatus.submitting) {
       return;
     }
 
     final trimmed = name.trim();
+    final uniqueFriends = (memberUserIds.where((id) => id > 0).toSet().toList()
+      ..sort());
 
     if (itineraryId <= 0) {
       emit(
@@ -79,16 +93,32 @@ final class CreateTravelGroupCubit extends Cubit<CreateTravelGroupState> {
       return;
     }
 
+    if (uniqueFriends.isEmpty) {
+      emit(
+        const CreateTravelGroupState.validationFailure(
+          'Vui lòng mời ít nhất 1 bạn bè để tạo nhóm du lịch.',
+        ),
+      );
+      emit(const CreateTravelGroupState.initial());
+      return;
+    }
+
+    final memberKey = uniqueFriends.join(',');
     final pending = _pendingOperation;
     final idempotencyKey =
         (pending != null &&
-            pending.matches(name: trimmed, itineraryId: itineraryId))
+            pending.matches(
+              name: trimmed,
+              itineraryId: itineraryId,
+              memberKey: memberKey,
+            ))
         ? pending.idempotencyKey
         : _operationKeyFactory();
 
     _pendingOperation = _PendingOperation(
       name: trimmed,
       itineraryId: itineraryId,
+      memberKey: memberKey,
       idempotencyKey: idempotencyKey,
     );
 
@@ -98,6 +128,7 @@ final class CreateTravelGroupCubit extends Cubit<CreateTravelGroupState> {
         name: trimmed,
         itineraryId: itineraryId,
         idempotencyKey: idempotencyKey,
+        memberUserIds: uniqueFriends,
       );
       if (isClosed) return;
       _pendingOperation = null;

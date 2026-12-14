@@ -8,6 +8,7 @@ import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_pre_tri
 import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_suggestions_model.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_summary_model.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_weather_tips_model.dart';
+import 'package:trip_mate_mobile/features/traveler/data/models/plan_feasibility_model.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_pre_trip_check.dart';
@@ -15,11 +16,13 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_sto
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_suggestion.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_summary.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_weather_tips.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/plan_feasibility.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_list_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_pre_trip_check_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_suggestion_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_weather_tips_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/plan_feasibility_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/recommendation_feedback_repository.dart';
 
 final class ItineraryRepositoryImpl
@@ -29,6 +32,7 @@ final class ItineraryRepositoryImpl
         ItinerarySuggestionRepository,
         ItineraryWeatherTipsRepository,
         ItineraryPreTripCheckRepository,
+        PlanFeasibilityRepository,
         RecommendationFeedbackRepository {
   const ItineraryRepositoryImpl({required DioClient dioClient})
     : _dioClient = dioClient;
@@ -70,6 +74,25 @@ final class ItineraryRepositoryImpl
           'Hệ thống đang bận, vui lòng thử lại sau giây lát.',
         );
       }
+      throw ErrorMapper.toFailure(error);
+    }
+  }
+
+  @override
+  Future<PlanFeasibility> previewPlan({
+    required ItineraryGenerationRequest request,
+  }) async {
+    try {
+      final response = await _dioClient.dio.post<Map<String, dynamic>>(
+        '$_path/preview',
+        data: request.toJson(),
+      );
+      final data = response.data;
+      if (data == null) {
+        throw const FormatException('Empty plan feasibility preview response.');
+      }
+      return PlanFeasibilityModel.fromJson(data);
+    } catch (error) {
       throw ErrorMapper.toFailure(error);
     }
   }

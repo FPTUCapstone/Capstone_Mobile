@@ -208,14 +208,15 @@ class TripAlertBanner extends StatelessWidget {
         child: const Text('Đổi tuyến'),
       );
     }
-    if (alert.isOverstay && onDepartStop != null) {
+    if (!alert.isResolved && alert.isOverstay && onDepartStop != null) {
       return FilledButton(
         onPressed: onDepartStop,
         style: filledStyle,
         child: const Text('Rời điểm ngay'),
       );
     }
-    if (alert.messageCode == 'trip_alert.severe_weather' &&
+    if (!alert.isResolved &&
+        alert.messageCode == 'trip_alert.severe_weather' &&
         alert.canSkipAffectedStop &&
         onSkipAffectedStop != null) {
       return OutlinedButton(
@@ -224,7 +225,8 @@ class TripAlertBanner extends StatelessWidget {
         child: const Text('Bỏ qua điểm này'),
       );
     }
-    if (alert.type == TripAlertType.delay &&
+    if (!alert.isResolved &&
+        alert.type == TripAlertType.delay &&
         !alert.isOverstay &&
         onConfirmArrival != null) {
       return FilledButton(

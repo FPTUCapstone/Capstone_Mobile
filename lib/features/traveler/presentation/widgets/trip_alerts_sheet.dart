@@ -56,7 +56,7 @@ class TripAlertsSheet extends StatelessWidget {
             onReviewReroute: (alert) =>
                 unawaited(cubit.openRerouteProposal(alert)),
             onOpenAlert: onOpenAlert,
-            onConfirmArrival: onConfirmArrival,
+            onConfirmArrival: state.isSubmitting ? null : onConfirmArrival,
             onDepartStop: state.session?.isExploring == true
                 ? onDepartStop
                 : null,
@@ -222,7 +222,10 @@ class TripAlertsSheet extends StatelessWidget {
                               : () => onOpenAlert?.call(alerts[index]),
                           onConfirmArrival: onConfirmArrival == null
                               ? null
-                              : () => onConfirmArrival?.call(alerts[index]),
+                              : () {
+                                  Navigator.of(context).pop();
+                                  onConfirmArrival?.call(alerts[index]);
+                                },
                           onDepartStop: onDepartStop == null
                               ? null
                               : () {
