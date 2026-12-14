@@ -198,3 +198,212 @@ final class _GroupAvatarCircleState extends State<GroupAvatarCircle> {
     );
   }
 }
+
+enum GroupAvatarSheetAction { pick, remove }
+
+/// Tappable circular group avatar displaying a subtle camera badge when [onTap]
+/// is provided so users can update or remove the avatar after creation.
+final class EditableGroupAvatar extends StatelessWidget {
+  const EditableGroupAvatar({
+    super.key,
+    required this.avatarUrl,
+    this.radius = 24,
+    this.isDirect = false,
+    this.backgroundColor = AppColors.primarySoft,
+    this.iconColor = AppColors.primary,
+    this.onTap,
+    this.semanticLabel = 'Đổi ảnh đại diện nhóm',
+  });
+
+  final String? avatarUrl;
+  final double radius;
+  final bool isDirect;
+  final Color backgroundColor;
+  final Color iconColor;
+  final VoidCallback? onTap;
+  final String semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final avatar = GroupAvatarCircle(
+      avatarUrl: avatarUrl,
+      radius: radius,
+      isDirect: isDirect,
+      backgroundColor: backgroundColor,
+      iconColor: iconColor,
+    );
+    if (onTap == null) return avatar;
+
+    final badgeSize = (radius * 0.85).clamp(18.0, 24.0);
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              avatar,
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: Container(
+                  width: badgeSize,
+                  height: badgeSize,
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBackground,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.primary, width: 1.4),
+                  ),
+                  child: Icon(
+                    Icons.photo_camera_outlined,
+                    size: badgeSize * 0.56,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens a Coastal modal sheet showing the current group avatar with options
+/// to choose a new photo or remove the current photo.
+Future<GroupAvatarSheetAction?> showGroupAvatarActionSheet(
+  BuildContext context, {
+  required String? avatarUrl,
+  bool isDirect = false,
+}) {
+  final hasAvatar = avatarUrl != null && avatarUrl.trim().isNotEmpty;
+  final theme = Theme.of(context);
+  return showModalBottomSheet<GroupAvatarSheetAction>(
+    context: context,
+    useSafeArea: true,
+    backgroundColor: AppColors.cardBackground,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
+    builder: (sheetContext) => Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFD0D7D3),
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Ảnh đại diện nhóm',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Ảnh sẽ tự động cập nhật ở nhóm du lịch và phòng chat.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(color: AppColors.muted),
+          ),
+          const SizedBox(height: 16),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.line, width: 1.5),
+              ),
+              child: GroupAvatarCircle(
+                avatarUrl: avatarUrl,
+                radius: 38,
+                isDirect: isDirect,
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            key: const Key('group_avatar_sheet_pick_button'),
+            onPressed: () =>
+                Navigator.of(sheetContext).pop(GroupAvatarSheetAction.pick),
+            icon: const Icon(Icons.photo_camera_outlined, size: 18),
+            label: const Text('Chọn ảnh mới từ thư viện'),
+          ),
+          if (hasAvatar) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const Key('group_avatar_sheet_remove_button'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.error,
+                side: const BorderSide(color: Color(0xFFF2C6CE)),
+              ),
+              onPressed: () =>
+                  Navigator.of(sheetContext).pop(GroupAvatarSheetAction.remove),
+              icon: const Icon(Icons.delete_outline, size: 18),
+              label: const Text('Xóa ảnh nhóm hiện tại'),
+            ),
+          ],
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () => Navigator.of(sheetContext).pop(),
+            child: const Text('Đóng'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Runs the shared avatar action sheet -> pick/upload or remove flow and returns
+/// the resulting `({String? avatarUrl, String feedback})` or `null` if cancelled.
+Future<({String? avatarUrl, String feedback})?> updateGroupAvatarViaSheet(
+  BuildContext context, {
+  required ChatKind kind,
+  required int groupId,
+  required String? currentAvatarUrl,
+  DioClient? dioClient,
+  VoidCallback? onBusyStart,
+}) async {
+  final action = await showGroupAvatarActionSheet(
+    context,
+    avatarUrl: currentAvatarUrl,
+  );
+  if (action == null) return null;
+
+  if (action == GroupAvatarSheetAction.remove) {
+    onBusyStart?.call();
+    await removeGroupAvatar(kind: kind, groupId: groupId, dioClient: dioClient);
+    return (avatarUrl: null, feedback: 'Đã xóa ảnh đại diện nhóm.');
+  }
+
+  final picked = await pickGroupAvatarImage();
+  if (picked == null) return null;
+  onBusyStart?.call();
+  final url = await uploadGroupAvatarBase64(
+    kind: kind,
+    groupId: groupId,
+    base64: picked.base64,
+    dioClient: dioClient,
+  );
+  if (url != null) {
+    GroupAvatarCircle.seedCache(url, picked.bytes);
+  }
+  return (
+    avatarUrl: url ?? currentAvatarUrl,
+    feedback: 'Đã cập nhật ảnh đại diện nhóm.',
+  );
+}
