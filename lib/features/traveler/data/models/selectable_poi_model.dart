@@ -29,5 +29,8 @@ final class SelectablePoiModel {
     openingHoursKnown: _json['openingHoursKnown'] as bool,
     hasShelter: _json['hasShelter'] as bool,
     categoryName: _json['categoryName'] as String?,
+    todayOpenTime: _json['todayOpenTime'] as String?,
+    todayCloseTime: _json['todayCloseTime'] as String?,
+    isClosedToday: _json['isClosedToday'] as bool?,
   );
 }

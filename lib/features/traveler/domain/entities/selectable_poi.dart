@@ -12,6 +12,9 @@ final class SelectablePoi extends Equatable {
     this.address,
     this.estimatedVisitCost,
     this.categoryName,
+    this.todayOpenTime,
+    this.todayCloseTime,
+    this.isClosedToday,
   });
 
   final int id;
@@ -25,6 +28,15 @@ final class SelectablePoi extends Equatable {
   final bool hasShelter;
   final String? categoryName;
 
+  /// Opening time for today (HH:mm format, Vietnam time), null if unknown.
+  final String? todayOpenTime;
+
+  /// Closing time for today (HH:mm format, Vietnam time), null if unknown.
+  final String? todayCloseTime;
+
+  /// True when the POI is explicitly closed today.
+  final bool? isClosedToday;
+
   @override
   List<Object?> get props => [
     id,
@@ -37,5 +49,8 @@ final class SelectablePoi extends Equatable {
     openingHoursKnown,
     hasShelter,
     categoryName,
+    todayOpenTime,
+    todayCloseTime,
+    isClosedToday,
   ];
 }

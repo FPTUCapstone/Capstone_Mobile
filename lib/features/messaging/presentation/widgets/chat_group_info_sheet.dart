@@ -123,23 +123,22 @@ final class _ChatGroupInfoSheetState extends State<ChatGroupInfoSheet> {
   ) async {
     if (_avatarBusy) return;
     try {
-      final picked = await pickGroupAvatarImage();
-      if (!mounted || picked == null) return;
-      setState(() => _avatarBusy = true);
-      final url = await uploadGroupAvatarBase64(
+      final outcome = await updateGroupAvatarViaSheet(
+        context,
         kind: ChatKind.chatGroup,
         groupId: thread.id,
-        base64: picked.base64,
+        currentAvatarUrl: thread.avatarUrl,
+        onBusyStart: () {
+          if (mounted) setState(() => _avatarBusy = true);
+        },
       );
-      if (url != null) {
-        GroupAvatarCircle.seedCache(url, picked.bytes);
-      }
-      await cubit.updateThreadAvatar(thread.ref, url);
+      if (!mounted || outcome == null) return;
+      await cubit.updateThreadAvatar(thread.ref, outcome.avatarUrl);
       await cubit.refresh();
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã cập nhật ảnh đại diện nhóm.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(outcome.feedback)));
       }
     } on FormatException catch (e) {
       if (context.mounted) {
@@ -198,9 +197,13 @@ final class _ChatGroupInfoSheetState extends State<ChatGroupInfoSheet> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      GroupAvatarCircle(
+                      EditableGroupAvatar(
+                        key: const Key('chat_group_avatar_button'),
                         avatarUrl: thread.avatarUrl,
                         radius: 24,
+                        onTap: _avatarBusy || isReadOnly || state.accessRevoked
+                            ? null
+                            : () => _changeGroupAvatar(context, cubit, thread),
                       ),
                       const SizedBox(width: 12),
                       Expanded(

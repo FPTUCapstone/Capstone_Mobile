@@ -135,3 +135,110 @@ final class PlanningPoiSelection {
     );
   }
 }
+
+enum PoiHoursTone { open, amber, closed }
+
+final class PoiHoursBadgeInfo {
+  const PoiHoursBadgeInfo({required this.label, required this.tone});
+
+  final String label;
+  final PoiHoursTone tone;
+}
+
+int? _parseHmMinutes(String? hm) {
+  if (hm == null) return null;
+  final parts = hm.trim().split(':');
+  if (parts.length < 2) return null;
+  final h = int.tryParse(parts[0]);
+  final m = int.tryParse(parts[1]);
+  if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+    return null;
+  }
+  return h * 60 + m;
+}
+
+String _formatHm(String hm, int minutes) {
+  final trimmed = hm.trim();
+  if (trimmed.length >= 5) return trimmed.substring(0, 5);
+  final h = (minutes ~/ 60).toString().padLeft(2, '0');
+  final m = (minutes % 60).toString().padLeft(2, '0');
+  return '$h:$m';
+}
+
+/// Evaluates Option A opening-hours badge metadata for [poi].
+///
+/// When both [plannedStartMinutes] and [plannedEndMinutes] are supplied, compares
+/// the POI hours against that trip window (`open` = overlaps, `amber` = opens
+/// later after the trip ends, `closed` = closed on that day or before trip start).
+/// Otherwise falls back to current Vietnam wall-clock time ([nowMinutes] override
+/// for tests).
+PoiHoursBadgeInfo? evaluatePoiHoursBadge(
+  SelectablePoi poi, {
+  int? plannedStartMinutes,
+  int? plannedEndMinutes,
+  int? nowMinutes,
+}) {
+  if (poi.isClosedToday == true) {
+    return const PoiHoursBadgeInfo(
+      label: 'Đóng cửa',
+      tone: PoiHoursTone.closed,
+    );
+  }
+  final closeMin = _parseHmMinutes(poi.todayCloseTime);
+  if (closeMin == null) return null;
+
+  final openMin = _parseHmMinutes(poi.todayOpenTime);
+  final closeLabel = _formatHm(poi.todayCloseTime!, closeMin);
+  final rangeLabel = openMin != null && poi.todayOpenTime != null
+      ? '${_formatHm(poi.todayOpenTime!, openMin)}–$closeLabel'
+      : 'Đóng $closeLabel';
+
+  if (plannedStartMinutes != null && plannedEndMinutes != null) {
+    final effWEnd = plannedEndMinutes <= plannedStartMinutes
+        ? plannedEndMinutes + 1440
+        : plannedEndMinutes;
+    if (openMin != null) {
+      final effClose = closeMin <= openMin ? closeMin + 1440 : closeMin;
+      if (effClose <= plannedStartMinutes) {
+        return PoiHoursBadgeInfo(
+          label: '$rangeLabel · Đóng',
+          tone: PoiHoursTone.closed,
+        );
+      }
+      if (openMin >= effWEnd) {
+        return PoiHoursBadgeInfo(label: rangeLabel, tone: PoiHoursTone.amber);
+      }
+      return PoiHoursBadgeInfo(label: rangeLabel, tone: PoiHoursTone.open);
+    }
+    return closeMin <= plannedStartMinutes
+        ? PoiHoursBadgeInfo(
+            label: '$rangeLabel · Đóng',
+            tone: PoiHoursTone.closed,
+          )
+        : PoiHoursBadgeInfo(label: rangeLabel, tone: PoiHoursTone.open);
+  }
+
+  final vnNow = DateTime.now().toUtc().add(const Duration(hours: 7));
+  final currentMin = nowMinutes ?? (vnNow.hour * 60 + vnNow.minute);
+  if (openMin != null) {
+    final isOpenNow = closeMin <= openMin
+        ? (currentMin >= openMin || currentMin < closeMin)
+        : (currentMin >= openMin && currentMin < closeMin);
+    if (isOpenNow) {
+      return PoiHoursBadgeInfo(label: rangeLabel, tone: PoiHoursTone.open);
+    }
+    if (closeMin > openMin && currentMin < openMin) {
+      return PoiHoursBadgeInfo(label: rangeLabel, tone: PoiHoursTone.amber);
+    }
+    return PoiHoursBadgeInfo(
+      label: '$rangeLabel · Đóng',
+      tone: PoiHoursTone.closed,
+    );
+  }
+  return currentMin >= closeMin
+      ? PoiHoursBadgeInfo(
+          label: '$rangeLabel · Đóng',
+          tone: PoiHoursTone.closed,
+        )
+      : PoiHoursBadgeInfo(label: rangeLabel, tone: PoiHoursTone.open);
+}

@@ -13,6 +13,9 @@ final class ItinerarySuggestions extends Equatable {
     required this.searchRadiusKm,
     required this.items,
     this.spareMinutes,
+    this.travelPace,
+    this.paceStopCount,
+    this.paceStopLimit,
   });
 
   final int itineraryId;
@@ -21,6 +24,13 @@ final class ItinerarySuggestions extends Equatable {
   final List<ItinerarySuggestion> items;
   final int? spareMinutes;
 
+  /// `Fill` only: the traveler's pace (`Relaxed` / `Moderate` / `Fast`), the
+  /// sightseeing places already planned (food stops excluded) and how many
+  /// the pace allows per day.
+  final String? travelPace;
+  final int? paceStopCount;
+  final int? paceStopLimit;
+
   @override
   List<Object?> get props => [
     itineraryId,
@@ -28,6 +38,9 @@ final class ItinerarySuggestions extends Equatable {
     searchRadiusKm,
     items,
     spareMinutes,
+    travelPace,
+    paceStopCount,
+    paceStopLimit,
   ];
 }
 
