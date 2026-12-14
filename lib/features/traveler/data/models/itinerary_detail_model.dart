@@ -57,6 +57,9 @@ final class ItineraryDetailModel {
     initialLeg: parseBoundaryLeg(_json['initialLeg']),
     returnLeg: parseBoundaryLeg(_json['returnLeg']),
     overflow: _overflow(_json['overflow']),
+    tripId: readInt(_json['tripId']),
+    dayNo: readInt(_json['dayNo']),
+    dayCount: readInt(_json['dayCount']),
   );
 
   ItineraryDetailItem _item(Map<String, dynamic> json) {

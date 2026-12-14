@@ -33,6 +33,9 @@ final class ItineraryDetail extends Equatable {
     this.initialLeg,
     this.returnLeg,
     this.overflow,
+    this.tripId,
+    this.dayNo,
+    this.dayCount,
   });
 
   final int itineraryId;
@@ -74,6 +77,15 @@ final class ItineraryDetail extends Equatable {
   /// UC-10 draft overflow summary; null on older backends or non-request trips.
   final ItineraryOverflow? overflow;
 
+  /// UC-10 multi-day: the trip this day belongs to, its number and the number
+  /// of days of the trip. Null for a single-day itinerary.
+  final int? tripId;
+  final int? dayNo;
+  final int? dayCount;
+
+  /// This itinerary is one day of a multi-day trip.
+  bool get isTripDay => tripId != null;
+
   /// Statuses where the itinerary has run its course and can no longer be
   /// adjusted (TM-58 P1-TM58-1): matches the Backend's `Itinerary.CompletedStatus`
   /// / `Itinerary.CancelledStatus` and the `AdjustItineraryItemsCommandHandler`
@@ -111,6 +123,9 @@ final class ItineraryDetail extends Equatable {
     initialLeg: initialLeg,
     returnLeg: returnLeg,
     overflow: overflow,
+    tripId: tripId,
+    dayNo: dayNo,
+    dayCount: dayCount,
   );
 
   List<ItineraryDetailItem> get visitItems => items
@@ -143,6 +158,9 @@ final class ItineraryDetail extends Equatable {
     initialLeg,
     returnLeg,
     overflow,
+    tripId,
+    dayNo,
+    dayCount,
   ];
 }
 

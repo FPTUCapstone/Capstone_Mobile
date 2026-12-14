@@ -1,3 +1,4 @@
+import 'package:trip_mate_mobile/features/traveler/data/models/json_readers.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_summary.dart';
 
@@ -50,6 +51,9 @@ final class ItinerarySummaryPageModel {
       openNavigationSessionId: value['openNavigationSessionId'] as int?,
       transportMode: _transportMode(value['transportMode']),
       previewStopNames: _previewStopNames(value['previewStopNames']),
+      tripId: readInt(value['tripId']),
+      dayNo: readInt(value['dayNo']),
+      dayCount: readInt(value['dayCount']),
     );
   }
 
