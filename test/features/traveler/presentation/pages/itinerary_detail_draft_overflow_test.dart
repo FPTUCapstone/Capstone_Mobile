@@ -49,11 +49,13 @@ void main() {
     String status = 'Draft',
     ItineraryOverflow? overflow,
     List<ItineraryDetailItem>? items,
+    int itineraryId = 10,
+    int version = 1,
   }) => ItineraryDetail(
-    itineraryId: 10,
+    itineraryId: itineraryId,
     schedulingRequestId: 20,
     title: 'Ngày ở Đà Nẵng',
-    version: 1,
+    version: version,
     status: status,
     validFrom: DateTime.utc(2026, 12, 12, 1, 0), // 08:00 ICT
     validTo: DateTime.utc(2026, 12, 12, 5, 0), // 12:00 ICT
@@ -375,6 +377,144 @@ void main() {
     },
   );
 
+  group('asks once per draft', () {
+    ItineraryOverflow spare(DateTime plannedReturnUtc) => ItineraryOverflow(
+      lateMinutes: 0,
+      plannedReturnUtc: plannedReturnUtc,
+      windowEndUtc: DateTime.utc(2026, 12, 12, 5, 0), // 12:00 ICT
+      unplacedPoiIds: const [],
+    );
+    const fill = ItinerarySuggestions(
+      itineraryId: 10,
+      kind: SuggestionKind.fill,
+      searchRadiusKm: 10,
+      spareMinutes: 90,
+      items: [
+        ItinerarySuggestion(
+          poiId: 301,
+          name: 'Bãi Tắm Tân Trà',
+          category: 'Bãi biển',
+          insertIndex: 1,
+          stayDurationMinutes: 45,
+        ),
+      ],
+    );
+    ItineraryDetail draft() => makeDraftDetail(
+      overflow: spare(DateTime.utc(2026, 12, 12, 3, 30)), // 90 min spare
+      items: [makeDraftDetail().items.first],
+    );
+    // Saving is a new itinerary row of the same request, still 70 min spare.
+    ItineraryDetail afterAdd() => makeDraftDetail(
+      itineraryId: 11,
+      version: 2,
+      overflow: spare(DateTime.utc(2026, 12, 12, 3, 50)),
+      items: [makeDraftDetail().items.first],
+    );
+
+    testWidgets('does not ask again after the traveler adds places', (
+      tester,
+    ) async {
+      final repo = _FakeItineraryRepository(draft(), saved: [afterAdd()]);
+      final suggestions = _FakeSuggestionRepository(fillResult: fill);
+      await pumpDetailPage(
+        tester,
+        itineraryRepository: repo,
+        suggestionRepository: suggestions,
+      );
+
+      await tester.tap(find.byKey(const Key('accept_fill_suggestions_button')));
+      await tester.pumpAndSettle();
+
+      expect(repo.sentStops, hasLength(1));
+      expect(suggestions.fillCalls, 1);
+      expect(find.byKey(const Key('spare_time_fill_banner')), findsNothing);
+    });
+
+    testWidgets('asks again after the traveler shortens a stay', (
+      tester,
+    ) async {
+      final shorter = makeDraftDetail(
+        itineraryId: 12,
+        version: 3,
+        overflow: spare(DateTime.utc(2026, 12, 12, 3, 30)),
+        items: [
+          ItineraryDetailItem(
+            itemId: 1,
+            sequenceNo: 1,
+            poiId: 101,
+            poiName: 'Ngũ Hành Sơn',
+            category: 'Sightseeing',
+            itemKind: ItineraryItemKind.visit,
+            plannedArrival: DateTime.utc(2026, 12, 12, 1, 15),
+            plannedDeparture: DateTime.utc(2026, 12, 12, 1, 55),
+            travelDurationFromPreviousMinutes: 15,
+            stayDurationMinutes: 40,
+            estimatedCost: 0,
+            isMandatory: true,
+            recommendationReason: null,
+            isUnavailable: false,
+            isStayCustom: true,
+          ),
+        ],
+      );
+      final repo = _FakeItineraryRepository(
+        draft(),
+        saved: [afterAdd(), shorter],
+      );
+      final suggestions = _FakeSuggestionRepository(fillResult: fill);
+      await pumpDetailPage(
+        tester,
+        itineraryRepository: repo,
+        suggestionRepository: suggestions,
+      );
+      await tester.tap(find.byKey(const Key('accept_fill_suggestions_button')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('stay_minutes_input_1')),
+        '40',
+      );
+      await tester.tap(find.byKey(const Key('reschedule_stays_button')));
+      await tester.pumpAndSettle();
+
+      expect(suggestions.fillCalls, 2);
+      expect(find.byKey(const Key('spare_time_fill_banner')), findsOneWidget);
+    });
+
+    testWidgets('says the day is already full for the pace', (tester) async {
+      final repo = _FakeItineraryRepository(draft());
+      await pumpDetailPage(
+        tester,
+        itineraryRepository: repo,
+        suggestionRepository: _FakeSuggestionRepository(
+          fillResult: const ItinerarySuggestions(
+            itineraryId: 10,
+            kind: SuggestionKind.fill,
+            searchRadiusKm: 10,
+            spareMinutes: 90,
+            items: [
+              ItinerarySuggestion(
+                poiId: 301,
+                name: 'Bãi Tắm Tân Trà',
+                insertIndex: 1,
+              ),
+            ],
+            travelPace: 'Moderate',
+            paceStopCount: 5,
+            paceStopLimit: 5,
+          ),
+        ),
+      );
+
+      expect(
+        find.textContaining(
+          'Bạn đã có 5 điểm tham quan, đủ cho nhịp Vừa phải.',
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+
   test('ItineraryDetailModel parses item thumbnailUrl and handles null', () {
     final model = ItineraryDetailModel.fromJson({
       'itineraryId': 10,
@@ -456,9 +596,13 @@ void main() {
 }
 
 final class _FakeItineraryRepository implements ItineraryRepository {
-  _FakeItineraryRepository(this._detail);
+  _FakeItineraryRepository(this._detail, {List<ItineraryDetail>? saved})
+    : _saved = [...?saved];
 
   final ItineraryDetail _detail;
+
+  /// Versions returned by successive saves; the original once they run out.
+  final List<ItineraryDetail> _saved;
   final sentStops = <List<ItineraryStop>>[];
   final sentRemovalReasons = <Map<int, StopRemovalReason>>[];
 
@@ -490,7 +634,7 @@ final class _FakeItineraryRepository implements ItineraryRepository {
   }) async {
     sentStops.add(stops);
     sentRemovalReasons.add(removalReasons);
-    return _detail;
+    return _saved.isEmpty ? _detail : _saved.removeAt(0);
   }
 }
 
@@ -533,6 +677,7 @@ final class _FakeSuggestionRepository implements ItinerarySuggestionRepository {
   _FakeSuggestionRepository({this.fillResult});
 
   final ItinerarySuggestions? fillResult;
+  int fillCalls = 0;
 
   @override
   Future<ItinerarySuggestions> getSuggestions({
@@ -541,6 +686,7 @@ final class _FakeSuggestionRepository implements ItinerarySuggestionRepository {
     required int itemId,
     bool indoorOnly = false,
   }) async {
+    if (kind == SuggestionKind.fill) fillCalls++;
     if (kind == SuggestionKind.fill && fillResult != null) {
       return fillResult!;
     }
