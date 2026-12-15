@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_summary.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/usecases/add_poi_to_itinerary_use_case.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_text.dart';
 
 class AddPoiToItineraryDialog extends StatefulWidget {
   const AddPoiToItineraryDialog({
@@ -95,7 +96,7 @@ class _AddPoiToItineraryDialogState extends State<AddPoiToItineraryDialog> {
             for (final trip in _trips.values)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(trip.title ?? 'Lịch trình #${trip.itineraryId}'),
+                title: Text(formatItineraryPickerTitle(trip)),
                 trailing: const Icon(Icons.add),
                 enabled: !_saving && !_loading,
                 onTap: () => _add(trip.itineraryId),
