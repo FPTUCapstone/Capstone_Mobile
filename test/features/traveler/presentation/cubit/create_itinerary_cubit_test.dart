@@ -379,9 +379,19 @@ void main() {
 
         async.elapse(const Duration(seconds: 1));
         expect(cubit.state.retryAfterSeconds, 2);
+        expect(
+          cubit.state.message,
+          'Bạn thao tác quá nhanh. Vui lòng đợi 2 giây rồi thử lại.',
+        );
 
         async.elapse(const Duration(seconds: 2));
         expect(cubit.state.retryAfterSeconds, 0);
+        expect(
+          cubit.state.message,
+          'Bạn có thể thử tạo lại chuyến đi ngay bây giờ.',
+        );
+        expect(cubit.state.message, isNot(contains('Vui lòng đợi')));
+        expect(cubit.state.message, isNot(contains('3 giây')));
 
         unawaited(sub.cancel());
         unawaited(cubit.close());

@@ -2142,6 +2142,57 @@ final class _StickyDetailBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reorderButton = OutlinedButton.icon(
+      key: const Key('reorder_stops_button'),
+      style: OutlinedButton.styleFrom(
+        backgroundColor: palette.softAccent.withValues(alpha: 0.55),
+        foregroundColor: palette.primary,
+        side: BorderSide(color: palette.primary.withValues(alpha: 0.25)),
+        minimumSize: const Size(0, 44),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      onPressed: isBusy ? null : onOpenEditor,
+      icon: const Icon(Icons.swap_vert, size: 18),
+      label: const Text('Sắp xếp'),
+    );
+
+    final navigateButton = FilledButton.icon(
+      style: FilledButton.styleFrom(
+        backgroundColor: palette.accent,
+        foregroundColor: palette.onPrimary,
+        minimumSize: const Size(0, 44),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      onPressed: isBusy ? null : onStartNavigation,
+      icon: const Icon(Icons.navigation_rounded, size: 18),
+      label: const Text('Bắt đầu dẫn đường', textAlign: TextAlign.center),
+    );
+
+    final acceptLabel = isMultiDay
+        ? (currentDayLateMinutes > 0
+              ? 'Chấp nhận cả chuyến (về trễ $currentDayLateMinutes phút)'
+              : 'Chấp nhận cả chuyến')
+        : (detail.overflow?.lateMinutes ?? 0) > 0
+        ? 'Chấp nhận (về trễ ${detail.overflow!.lateMinutes} phút)'
+        : 'Chấp nhận lịch trình';
+
+    final acceptButton = FilledButton(
+      style: FilledButton.styleFrom(
+        backgroundColor: palette.accent,
+        foregroundColor: palette.onPrimary,
+        minimumSize: const Size(0, 44),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      onPressed: (isBusy || isAcceptLocked) ? null : onAccept,
+      child: Text(acceptLabel, textAlign: TextAlign.center),
+    );
+
     return Container(
       decoration: BoxDecoration(
         color: palette.surface,
@@ -2174,83 +2225,24 @@ final class _StickyDetailBar extends StatelessWidget {
                 ),
                 if (showNavigate) const SizedBox(height: 8),
               ],
-              if (showAccept || showNavigate || showEdit)
+              if (showNavigate && showAccept) ...[
+                Row(
+                  children: [
+                    if (showEdit) ...[reorderButton, const SizedBox(width: 10)],
+                    Expanded(child: navigateButton),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                acceptButton,
+              ] else if (showAccept || showNavigate || showEdit)
                 Row(
                   children: [
                     if (showEdit) ...[
-                      SizedBox(
-                        height: 44,
-                        child: OutlinedButton.icon(
-                          key: const Key('reorder_stops_button'),
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: palette.softAccent.withValues(
-                              alpha: 0.55,
-                            ),
-                            foregroundColor: palette.primary,
-                            side: BorderSide(
-                              color: palette.primary.withValues(alpha: 0.25),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          onPressed: isBusy ? null : onOpenEditor,
-                          icon: const Icon(Icons.swap_vert, size: 18),
-                          label: const Text('Sắp xếp'),
-                        ),
-                      ),
+                      reorderButton,
                       if (showAccept || showNavigate) const SizedBox(width: 10),
                     ],
-                    if (showNavigate)
-                      Expanded(
-                        child: SizedBox(
-                          height: 44,
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: palette.accent,
-                              foregroundColor: palette.onPrimary,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            onPressed: isBusy ? null : onStartNavigation,
-                            icon: const Icon(
-                              Icons.navigation_rounded,
-                              size: 18,
-                            ),
-                            label: const Text('Bắt đầu dẫn đường'),
-                          ),
-                        ),
-                      ),
-                    if (showNavigate && showAccept) const SizedBox(width: 10),
-                    if (showAccept)
-                      Expanded(
-                        child: SizedBox(
-                          height: 44,
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: palette.accent,
-                              foregroundColor: palette.onPrimary,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            onPressed: (isBusy || isAcceptLocked)
-                                ? null
-                                : onAccept,
-                            child: Text(
-                              isMultiDay
-                                  ? (currentDayLateMinutes > 0
-                                        ? 'Chấp nhận cả chuyến (về trễ $currentDayLateMinutes phút)'
-                                        : 'Chấp nhận cả chuyến')
-                                  : (detail.overflow?.lateMinutes ?? 0) > 0
-                                  ? 'Chấp nhận (về trễ ${detail.overflow!.lateMinutes} phút)'
-                                  : 'Chấp nhận lịch trình',
-                            ),
-                          ),
-                        ),
-                      ),
+                    if (showNavigate) Expanded(child: navigateButton),
+                    if (showAccept) Expanded(child: acceptButton),
                   ],
                 ),
               if (showAccept) ...[

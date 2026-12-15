@@ -142,7 +142,7 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
           ),
         );
         if (seconds != null && seconds > 0) {
-          _startRetryCountdown(seconds, error.message, generation);
+          _startRetryCountdown(seconds, generation);
         }
         return;
       }
@@ -162,7 +162,7 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
     }
   }
 
-  void _startRetryCountdown(int initialSeconds, String baseMessage, int gen) {
+  void _startRetryCountdown(int initialSeconds, int gen) {
     var remaining = initialSeconds;
     _retryCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (isClosed || gen != _generation) {
@@ -174,8 +174,8 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
         timer.cancel();
         _retryCountdownTimer = null;
         emit(
-          CreateItineraryState.failure(
-            baseMessage,
+          const CreateItineraryState.failure(
+            'Bạn có thể thử tạo lại chuyến đi ngay bây giờ.',
             isMultiDayFailure: true,
             retryAfterSeconds: 0,
           ),
