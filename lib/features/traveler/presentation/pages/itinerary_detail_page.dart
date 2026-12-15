@@ -227,7 +227,7 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
   }
 
   void _syncFillSuggestions(ItineraryDetail detail) {
-    final spare = _spareMinutesOf(detail);
+    final spare = _isClosedTripDay(_trip, detail) ? 0 : _spareMinutesOf(detail);
     final key = '${detail.itineraryId}:v${detail.version}';
     final requestKey = _fillRequestKey(detail);
     final previous = _lastFillDetail;
@@ -522,11 +522,26 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
           .getTrip(tripId)
           .then((loaded) {
             if (!mounted || requestId != _tripRequestId) return;
+            final currentDetail = context
+                .read<ItineraryDetailCubit>()
+                .state
+                .detail;
+            final closed =
+                currentDetail != null &&
+                _isClosedTripDay(loaded, currentDetail);
             setState(() {
               _trip = loaded;
               _tripLoading = false;
               _tripError = null;
               _tripAccessDenied = false;
+              if (closed) {
+                _fillRequestId++;
+                _fillSuggestions = const [];
+                _fillSpareMinutes = null;
+                _fillPaceNote = null;
+                _selectedFillPoiIds.clear();
+                _loadedFillKey = null;
+              }
             });
           })
           .catchError((Object error) {
@@ -951,21 +966,32 @@ final class _DetailContent extends StatelessWidget {
     final endLabel = endsAtStart
         ? (hasStartName ? 'Quay về $rawStartName' : 'Quay về điểm xuất phát')
         : (hasEndName ? rawEndName : 'Điểm kết thúc');
-    final canAddFood = state.canEditNow && suggestionRepository != null;
-    final lunchSlot = ItineraryStops.lunchSlotAfterItemId(detail);
     final isMultiDay = detail.tripId != null;
+    final currentTripDay = isMultiDay ? _currentTripDayOf(trip, detail) : null;
+    final isClosedTripDay =
+        currentTripDay != null &&
+        (currentTripDay.status == 'Completed' ||
+            currentTripDay.status == 'Cancelled');
+    final canEditDay = detail.canEdit && !isClosedTripDay;
+    final canEditNow = state.canEditNow && !isClosedTripDay;
+    final canAddFood = canEditNow && suggestionRepository != null;
+    final lunchSlot = ItineraryStops.lunchSlotAfterItemId(detail);
     final hasOtherDraftDay =
         trip?.days.any((day) => day.status == 'Draft') ?? false;
     final showAccept =
         detail.canManage &&
         !detail.isFinished &&
+        !isClosedTripDay &&
         (isDraft || (isMultiDay && hasOtherDraftDay));
     final isAcceptLocked =
         isMultiDay && (tripLoading || trip == null || tripError != null);
+    final showNavigate = detail.status == 'Active' && !isClosedTripDay;
+    final currentDayLateMinutes =
+        detail.overflow?.lateMinutes ?? currentTripDay?.lateMinutes ?? 0;
     final hasStickyBar =
-        detail.status == 'Active' ||
+        showNavigate ||
         showAccept ||
-        detail.canEdit ||
+        canEditDay ||
         detail.isNavigationInProgress;
 
     final subMeta = <String>[
@@ -1156,7 +1182,7 @@ final class _DetailContent extends StatelessWidget {
                           ],
                         ),
                       ],
-                      if (detail.canEdit) ...[
+                      if (canEditDay) ...[
                         const SizedBox(height: 12),
                         Wrap(
                           spacing: 6,
@@ -1231,7 +1257,7 @@ final class _DetailContent extends StatelessWidget {
                     // A manual itinerary has no scheduling request: it can be
                     // neither evaluated nor adjusted (TM-234 spec §9).
                     canReplace:
-                        state.canEditNow &&
+                        canEditNow &&
                         suggestionRepository != null &&
                         detail.schedulingRequestId > 0,
                     onFindIndoor: (itemId) =>
@@ -1358,7 +1384,7 @@ final class _DetailContent extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (detail.canEdit &&
+                    if (canEditDay &&
                         visits.isNotEmpty &&
                         onRescheduleStays != null)
                       OutlinedButton.icon(
@@ -1468,7 +1494,7 @@ final class _DetailContent extends StatelessWidget {
                       item.itemKind == ItineraryItemKind.visit;
                   final visitIndex = visits.indexOf(item);
                   final canChangeLeg =
-                      state.canEditNow && isBetweenVisits && visitIndex > 0;
+                      canEditNow && isBetweenVisits && visitIndex > 0;
                   final hasNext = entry.key < detail.items.length - 1;
                   return [
                     if (spansDays && startsNewDay)
@@ -1565,14 +1591,14 @@ final class _DetailContent extends StatelessWidget {
                         onDismissFill:
                             isDraft &&
                                 item.addedByFill &&
-                                state.canEditNow &&
+                                canEditNow &&
                                 item.poiId != null
                             ? () => cubit.dismissFillStop(item.poiId!)
                             : null,
                         stayMinutesText: stayDrafts[item.itemId],
-                        stayEditEnabled: state.canEditNow,
+                        stayEditEnabled: canEditNow,
                         onStayMinutesChanged:
-                            detail.canEdit &&
+                            canEditDay &&
                                 item.itemKind == ItineraryItemKind.visit &&
                                 item.poiId != null &&
                                 onStayMinutesChanged != null
@@ -1587,7 +1613,11 @@ final class _DetailContent extends StatelessWidget {
                             : null,
                         actions: visitIndex < 0
                             ? const {}
-                            : _actionsFor(item, visits.length),
+                            : _actionsFor(
+                                item,
+                                visits.length,
+                                canEditNow: canEditNow,
+                              ),
                         onAction: (action) =>
                             _onStopAction(context, item, action),
                       ),
@@ -1734,8 +1764,11 @@ final class _DetailContent extends StatelessWidget {
               palette: palette,
               detail: detail,
               showAccept: showAccept,
+              showNavigate: showNavigate,
+              showEdit: canEditDay,
               isMultiDay: isMultiDay,
               isAcceptLocked: isAcceptLocked,
+              currentDayLateMinutes: currentDayLateMinutes,
               isBusy: state.isBusy,
               onAccept: onAccept ?? cubit.accept,
               onStartNavigation: () => context.push(
@@ -1755,14 +1788,16 @@ final class _DetailContent extends StatelessWidget {
     return 'Tối ưu lịch trình';
   }
 
-  Set<ItineraryStopAction> _actionsFor(ItineraryDetailItem item, int visits) =>
-      {
-        if (state.canEditNow && suggestionRepository != null)
-          ItineraryStopAction.replace,
-        if (state.canEditNow && visits > 1) ItineraryStopAction.remove,
-        if (reviewRepository != null && item.poiId != null)
-          ItineraryStopAction.reviews,
-      };
+  Set<ItineraryStopAction> _actionsFor(
+    ItineraryDetailItem item,
+    int visits, {
+    required bool canEditNow,
+  }) => {
+    if (canEditNow && suggestionRepository != null) ItineraryStopAction.replace,
+    if (canEditNow && visits > 1) ItineraryStopAction.remove,
+    if (reviewRepository != null && item.poiId != null)
+      ItineraryStopAction.reviews,
+  };
 
   /// TM-234: the risk texts of a flagged stop, shown on its card.
   String? _riskTextOf(int itemId) {
@@ -2056,13 +2091,36 @@ final class _HeaderPill extends StatelessWidget {
   }
 }
 
+TripDaySummary? _currentTripDayOf(MultiDayTrip? trip, ItineraryDetail detail) {
+  if (trip == null) return null;
+  for (final day in trip.days) {
+    if (day.itineraryId == detail.itineraryId) return day;
+  }
+  if (detail.dayNo case final dayNo?) {
+    for (final day in trip.days) {
+      if (day.dayNo == dayNo) return day;
+    }
+  }
+  return null;
+}
+
+bool _isClosedTripDay(MultiDayTrip? trip, ItineraryDetail detail) {
+  if (detail.tripId == null) return false;
+  final day = _currentTripDayOf(trip, detail);
+  return day != null &&
+      (day.status == 'Completed' || day.status == 'Cancelled');
+}
+
 final class _StickyDetailBar extends StatelessWidget {
   const _StickyDetailBar({
     required this.palette,
     required this.detail,
     required this.showAccept,
+    required this.showNavigate,
+    required this.showEdit,
     required this.isMultiDay,
     required this.isAcceptLocked,
+    required this.currentDayLateMinutes,
     required this.isBusy,
     required this.onAccept,
     required this.onStartNavigation,
@@ -2072,8 +2130,11 @@ final class _StickyDetailBar extends StatelessWidget {
   final CoastalPalette palette;
   final ItineraryDetail detail;
   final bool showAccept;
+  final bool showNavigate;
+  final bool showEdit;
   final bool isMultiDay;
   final bool isAcceptLocked;
+  final int currentDayLateMinutes;
   final bool isBusy;
   final VoidCallback onAccept;
   final VoidCallback onStartNavigation;
@@ -2081,9 +2142,6 @@ final class _StickyDetailBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showNavigate = detail.status == 'Active';
-    final showEdit = detail.canEdit;
-
     return Container(
       decoration: BoxDecoration(
         color: palette.surface,
@@ -2183,7 +2241,9 @@ final class _StickyDetailBar extends StatelessWidget {
                                 : onAccept,
                             child: Text(
                               isMultiDay
-                                  ? 'Chấp nhận cả chuyến'
+                                  ? (currentDayLateMinutes > 0
+                                        ? 'Chấp nhận cả chuyến (về trễ $currentDayLateMinutes phút)'
+                                        : 'Chấp nhận cả chuyến')
                                   : (detail.overflow?.lateMinutes ?? 0) > 0
                                   ? 'Chấp nhận (về trễ ${detail.overflow!.lateMinutes} phút)'
                                   : 'Chấp nhận lịch trình',

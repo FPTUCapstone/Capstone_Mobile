@@ -9,8 +9,10 @@ import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_stop.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_suggestion.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_suggestion_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_detail_route_extra.dart';
@@ -106,6 +108,7 @@ void main() {
     WidgetTester tester, {
     required _FakeItineraryRepo itineraryRepo,
     required _FakeTripRepo tripRepo,
+    ItinerarySuggestionRepository? suggestionRepo,
     int initialItineraryId = 101,
     MultiDayTrip? initialTrip,
   }) async {
@@ -137,6 +140,7 @@ void main() {
                 itineraryId: id,
                 useMapbox: false,
                 tripRepository: tripRepo,
+                suggestionRepository: suggestionRepo,
                 initialTrip: ItineraryDetailRouteExtra.initialTripFrom(
                   state.extra,
                   id,
@@ -475,6 +479,77 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'closed trip day (detail Active, trip day Completed) hides accept, edit, regenerate and add-stop suggestions',
+    (tester) async {
+      final itineraryRepo = _FakeItineraryRepo({
+        101: _detail(id: 101, status: 'Active', canManage: true),
+      });
+      final tripRepo = _FakeTripRepo([
+        _trip(day1Status: 'Completed', day2Status: 'Draft'),
+      ]);
+
+      await pumpMultiDayDetail(
+        tester,
+        itineraryRepo: itineraryRepo,
+        tripRepo: tripRepo,
+        suggestionRepo: _FakeSuggestionRepo(),
+      );
+
+      expect(find.textContaining('Chấp nhận cả chuyến'), findsNothing);
+      expect(find.byKey(const Key('reorder_stops_button')), findsNothing);
+      expect(find.text('Chỉnh sửa thứ tự'), findsNothing);
+      expect(find.text('Tạo lại lịch trình'), findsNothing);
+      expect(find.text('Tùy chỉnh lại'), findsNothing);
+      expect(find.text('Xếp lại lịch'), findsNothing);
+      expect(find.text('Thêm quán ăn'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'whole-trip Accept button includes current day late minutes when lateMinutes > 0',
+    (tester) async {
+      final itineraryRepo = _FakeItineraryRepo({
+        101: _detail(id: 101, status: 'Draft', canManage: true),
+      });
+      final tripRepo = _FakeTripRepo([
+        _trip(day1Status: 'Draft', day2Status: 'Draft', day1Late: 15),
+      ]);
+
+      await pumpMultiDayDetail(
+        tester,
+        itineraryRepo: itineraryRepo,
+        tripRepo: tripRepo,
+      );
+
+      expect(
+        find.widgetWithText(
+          FilledButton,
+          'Chấp nhận cả chuyến (về trễ 15 phút)',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+}
+
+final class _FakeSuggestionRepo implements ItinerarySuggestionRepository {
+  @override
+  Future<ItinerarySuggestions> getSuggestions({
+    required int itineraryId,
+    required SuggestionKind kind,
+    required int itemId,
+    bool indoorOnly = false,
+  }) async => ItinerarySuggestions(
+    itineraryId: itineraryId,
+    kind: kind,
+    searchRadiusKm: 10,
+    items: const [],
+  );
+
+  @override
+  Future<void> closeFillPrompt(int itineraryId) async {}
 }
 
 final class _FakeItineraryRepo implements ItineraryRepository {
