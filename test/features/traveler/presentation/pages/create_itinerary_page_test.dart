@@ -88,6 +88,10 @@ void main() {
       budgetText: '500000',
       budgetVnd: 500000,
       budgetError: null,
+      dayCount: 1,
+      tripTitle: '',
+      dayHours: const [],
+      lodgingPoi: null,
     );
     // Tall enough for the lazy list to build every card.
     tester.view.physicalSize = const Size(800, 3000);

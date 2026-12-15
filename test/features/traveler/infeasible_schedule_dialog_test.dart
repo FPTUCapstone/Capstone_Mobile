@@ -313,6 +313,10 @@ void main() {
       budgetText: '',
       budgetVnd: null,
       budgetError: null,
+      dayCount: 1,
+      tripTitle: '',
+      dayHours: const [],
+      lodgingPoi: null,
     );
 
     final router = GoRouter(
