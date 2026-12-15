@@ -201,4 +201,54 @@ void main() {
 
     expect(find.text('Trip 60014'), findsOneWidget);
   });
+
+  testWidgets(
+    'UC-10: shows N ngày for multi-day span and Ngày k/N for same-day slice',
+    (tester) async {
+      final repository = FakeItineraryListRepository({
+        1: tripPage([
+          ItinerarySummary(
+            itineraryId: 101,
+            title: 'Đà Nẵng 3 ngày',
+            version: 1,
+            status: 'Active',
+            validFrom: DateTime.utc(2026, 12, 21, 1, 0),
+            validTo: DateTime.utc(2026, 12, 23, 13, 0),
+            canManage: true,
+            stopCount: 12,
+            openNavigationSessionId: null,
+            tripId: 7,
+            dayNo: 1,
+            dayCount: 3,
+          ),
+          ItinerarySummary(
+            itineraryId: 202,
+            title: 'Chuyến chia sẻ',
+            version: 1,
+            status: 'Draft',
+            validFrom: DateTime.utc(2026, 12, 22, 1, 0),
+            validTo: DateTime.utc(2026, 12, 22, 10, 0),
+            canManage: false,
+            stopCount: 4,
+            openNavigationSessionId: null,
+            tripId: 8,
+            dayNo: 2,
+            dayCount: 4,
+          ),
+        ]),
+      });
+
+      await pumpTrips(tester, repository);
+
+      expect(repository.requestedGroupTrips, [true]);
+      expect(find.text('3 ngày'), findsOneWidget);
+      expect(find.textContaining('21/12 – 23/12'), findsOneWidget);
+      expect(find.text('Ngày 2/4'), findsOneWidget);
+      expect(find.text('4 ngày'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('trip_101')));
+      await tester.pumpAndSettle();
+      expect(find.text('Itinerary 101'), findsOneWidget);
+    },
+  );
 }

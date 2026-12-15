@@ -10,6 +10,7 @@ import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/app/theme/app_typography.dart';
 import 'package:trip_mate_mobile/app/theme/coastal_palette.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
+import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/core/utils/trip_time_format.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_repository.dart';
 import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
@@ -20,6 +21,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_gen
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_pre_trip_check.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_stop.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_suggestion.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/pending_explanation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/external_review_repository.dart';
@@ -27,6 +29,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_suggestion_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_weather_tips_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/route_directions_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/itinerary_stops.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_detail_state.dart';
@@ -34,6 +37,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_route_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_weather_tips_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_weather_tips_state.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_detail_route_extra.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_map_data.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_text.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/external_reviews_sheet.dart';
@@ -44,6 +48,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/widgets/itinerar
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/itinerary_suggestions_sheet.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/itinerary_weather_tips_card.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/pre_trip_check_banner.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/widgets/trip_context_header.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/trip_map.dart';
 import 'package:trip_mate_mobile/features/trip_history/utils/trip_formatters.dart';
 import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
@@ -53,6 +58,8 @@ final class ItineraryDetailPage extends StatefulWidget {
   const ItineraryDetailPage({
     required this.itineraryId,
     this.pendingExplanation,
+    this.initialTrip,
+    this.tripRepository,
     this.suggestionRepository,
     this.stayRepository,
     this.reviewRepository,
@@ -70,6 +77,14 @@ final class ItineraryDetailPage extends StatefulWidget {
   /// still being written; the page then refreshes them (see
   /// [ItineraryDetailCubit.load]).
   final PendingExplanation? pendingExplanation;
+
+  /// UC-10 multi-day: initial trip snapshot handed from trip creation or day
+  /// tab switching. Only used for the first render; the page still refreshes
+  /// `GET /api/v1/trips/{tripId}`.
+  final MultiDayTrip? initialTrip;
+
+  /// UC-10 multi-day: loads the parent trip when `detail.tripId != null`.
+  final TripRepository? tripRepository;
 
   /// Routes the map legs; defaults to the registered Mapbox Directions.
   final RouteDirectionsRepository? directionsRepository;
@@ -122,6 +137,14 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
   late final _suggestionRepository =
       widget.suggestionRepository ??
       locateOptional<ItinerarySuggestionRepository>();
+  late final _tripRepository =
+      widget.tripRepository ?? locateOptional<TripRepository>();
+  late MultiDayTrip? _trip = widget.initialTrip;
+  bool _tripLoading = false;
+  String? _tripError;
+  bool _tripAccessDenied = false;
+  int _tripRequestId = 0;
+  String? _lastSyncedTripDetailKey;
   final _stayDrafts = <int, String>{};
   String? _stayError;
   int? _lastItineraryId;
@@ -204,7 +227,7 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
   }
 
   void _syncFillSuggestions(ItineraryDetail detail) {
-    final spare = _spareMinutesOf(detail);
+    final spare = _isClosedTripDay(_trip, detail) ? 0 : _spareMinutesOf(detail);
     final key = '${detail.itineraryId}:v${detail.version}';
     final requestKey = _fillRequestKey(detail);
     final previous = _lastFillDetail;
@@ -473,6 +496,152 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
 
   int? _highlightedItemId;
 
+  static String _detailSyncKey(ItineraryDetail detail) =>
+      '${detail.tripId}:${detail.itineraryId}:v${detail.version}:${detail.status}';
+
+  void _syncTrip(ItineraryDetail detail) {
+    final tripId = detail.tripId;
+    if (tripId == null || _tripRepository == null) return;
+    final syncKey = _detailSyncKey(detail);
+    if (_lastSyncedTripDetailKey == syncKey) return;
+    _lastSyncedTripDetailKey = syncKey;
+    _loadTrip(tripId);
+  }
+
+  void _loadTrip(int tripId) {
+    final repo = _tripRepository;
+    if (repo == null) return;
+    final requestId = ++_tripRequestId;
+    setState(() {
+      _tripLoading = true;
+      _tripError = null;
+      _tripAccessDenied = false;
+    });
+    unawaited(
+      repo
+          .getTrip(tripId)
+          .then((loaded) {
+            if (!mounted || requestId != _tripRequestId) return;
+            final currentDetail = context
+                .read<ItineraryDetailCubit>()
+                .state
+                .detail;
+            final closed =
+                currentDetail != null &&
+                _isClosedTripDay(loaded, currentDetail);
+            setState(() {
+              _trip = loaded;
+              _tripLoading = false;
+              _tripError = null;
+              _tripAccessDenied = false;
+              if (closed) {
+                _fillRequestId++;
+                _fillSuggestions = const [];
+                _fillSpareMinutes = null;
+                _fillPaceNote = null;
+                _selectedFillPoiIds.clear();
+                _loadedFillKey = null;
+              }
+            });
+          })
+          .catchError((Object error) {
+            if (!mounted || requestId != _tripRequestId) return;
+            if ((error is PermissionFailure || error is NotFoundFailure) &&
+                _trip == null) {
+              setState(() {
+                _tripLoading = false;
+                _tripAccessDenied = true;
+                _tripError = null;
+              });
+              return;
+            }
+            setState(() {
+              _tripLoading = false;
+              _tripError = 'Chưa tải được thông tin chuyến nhiều ngày.';
+            });
+          }),
+    );
+  }
+
+  void _selectTripDay(TripDaySummary day) {
+    if (day.itineraryId == widget.itineraryId) return;
+    GoRouter.maybeOf(context)?.pushReplacement(
+      AppRoutes.itineraryDetailPath(day.itineraryId),
+      extra: ItineraryDetailRouteExtra(initialTrip: _trip),
+    );
+  }
+
+  Future<void> _handleAccept(
+    BuildContext context,
+    ItineraryDetail detail,
+  ) async {
+    final cubit = context.read<ItineraryDetailCubit>();
+    final tripId = detail.tripId;
+    if (tripId == null) {
+      await cubit.accept();
+      return;
+    }
+    final trip = _trip;
+    if (_tripLoading || trip == null || _tripError != null) return;
+
+    final overtimeOtherDraftDays = trip.days
+        .where(
+          (day) =>
+              day.itineraryId != detail.itineraryId &&
+              day.dayNo != detail.dayNo &&
+              day.status == 'Draft' &&
+              day.lateMinutes > 0,
+        )
+        .toList(growable: false);
+    if (overtimeOtherDraftDays.isNotEmpty) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          key: const Key('accept_trip_overtime_dialog'),
+          title: const Text('Có ngày khác đang vượt giờ'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Chấp nhận sẽ kích hoạt toàn bộ chuyến đi, bao gồm các ngày bản nháp đang vượt giờ sau:',
+              ),
+              const SizedBox(height: 8),
+              for (final day in overtimeOtherDraftDays)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    '• Ngày ${day.dayNo}: vượt giờ ${day.lateMinutes} phút',
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Vẫn chấp nhận cả chuyến'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    final beforeSyncKey = _detailSyncKey(detail);
+    await cubit.accept();
+    if (!mounted) return;
+    final after = cubit.state.detail;
+    if (cubit.state.status == ItineraryDetailStatus.loaded &&
+        after != null &&
+        _detailSyncKey(after) == beforeSyncKey) {
+      _loadTrip(tripId);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -565,6 +734,9 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
           _syncUnplacedNames(detail);
           _syncFillSuggestions(detail);
           _syncStopPhotos(detail);
+          if (state.status == ItineraryDetailStatus.loaded) {
+            _syncTrip(detail);
+          }
           if (_lastItineraryId != detail.itineraryId ||
               _lastVersion != detail.version) {
             _lastItineraryId = detail.itineraryId;
@@ -582,6 +754,15 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
           messenger
             ..hideCurrentSnackBar()
             ..showSnackBar(SnackBar(content: Text(state.message!)));
+          if (state.needsReload) {
+            final failedDetail = state.detail!;
+            _lastSyncedTripDetailKey = null;
+            unawaited(
+              context.read<ItineraryDetailCubit>().load(
+                failedDetail.itineraryId,
+              ),
+            );
+          }
           return;
         }
         if (state.status == ItineraryDetailStatus.loaded &&
@@ -661,6 +842,17 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
             onRescheduleStays: () =>
                 _handleRescheduleStays(context, state.detail!),
             onRegenerated: _reopenFill,
+            trip: _trip,
+            tripLoading: _tripLoading,
+            tripError: _tripError,
+            tripAccessDenied: _tripAccessDenied,
+            onSelectTripDay: _selectTripDay,
+            onRetryTrip: () {
+              if (state.detail?.tripId case final tripId?) {
+                _loadTrip(tripId);
+              }
+            },
+            onAccept: () => _handleAccept(context, state.detail!),
           ),
         );
       },
@@ -693,6 +885,13 @@ final class _DetailContent extends StatelessWidget {
     this.onStayMinutesChanged,
     this.onRescheduleStays,
     this.onRegenerated,
+    this.trip,
+    this.tripLoading = false,
+    this.tripError,
+    this.tripAccessDenied = false,
+    this.onSelectTripDay,
+    this.onRetryTrip,
+    this.onAccept,
   });
 
   final ItineraryDetailState state;
@@ -722,6 +921,13 @@ final class _DetailContent extends StatelessWidget {
 
   /// A new plan was generated: the spare-time question may be asked again.
   final ValueChanged<ItineraryDetail>? onRegenerated;
+  final MultiDayTrip? trip;
+  final bool tripLoading;
+  final String? tripError;
+  final bool tripAccessDenied;
+  final ValueChanged<TripDaySummary>? onSelectTripDay;
+  final VoidCallback? onRetryTrip;
+  final VoidCallback? onAccept;
 
   @override
   Widget build(BuildContext context) {
@@ -760,12 +966,32 @@ final class _DetailContent extends StatelessWidget {
     final endLabel = endsAtStart
         ? (hasStartName ? 'Quay về $rawStartName' : 'Quay về điểm xuất phát')
         : (hasEndName ? rawEndName : 'Điểm kết thúc');
-    final canAddFood = state.canEditNow && suggestionRepository != null;
+    final isMultiDay = detail.tripId != null;
+    final currentTripDay = isMultiDay ? _currentTripDayOf(trip, detail) : null;
+    final isClosedTripDay =
+        currentTripDay != null &&
+        (currentTripDay.status == 'Completed' ||
+            currentTripDay.status == 'Cancelled');
+    final canEditDay = detail.canEdit && !isClosedTripDay;
+    final canEditNow = state.canEditNow && !isClosedTripDay;
+    final canAddFood = canEditNow && suggestionRepository != null;
     final lunchSlot = ItineraryStops.lunchSlotAfterItemId(detail);
+    final hasOtherDraftDay =
+        trip?.days.any((day) => day.status == 'Draft') ?? false;
+    final showAccept =
+        detail.canManage &&
+        !detail.isFinished &&
+        !isClosedTripDay &&
+        (isDraft || (isMultiDay && hasOtherDraftDay));
+    final isAcceptLocked =
+        isMultiDay && (tripLoading || trip == null || tripError != null);
+    final showNavigate = detail.status == 'Active' && !isClosedTripDay;
+    final currentDayLateMinutes =
+        detail.overflow?.lateMinutes ?? currentTripDay?.lateMinutes ?? 0;
     final hasStickyBar =
-        detail.status == 'Active' ||
-        (detail.canManage && isDraft) ||
-        detail.canEdit ||
+        showNavigate ||
+        showAccept ||
+        canEditDay ||
         detail.isNavigationInProgress;
 
     final subMeta = <String>[
@@ -782,7 +1008,7 @@ final class _DetailContent extends StatelessWidget {
         elevation: 0,
         titleSpacing: Navigator.canPop(context) ? 0 : AppSpacing.md,
         title: Text(
-          'Chi tiết lịch trình',
+          isMultiDay ? 'Chi tiết chuyến đi' : 'Chi tiết lịch trình',
           style: TextStyle(
             fontFamily: AppTypography.displayFont,
             fontSize: 18,
@@ -826,6 +1052,18 @@ final class _DetailContent extends StatelessWidget {
                 AppSpacing.xl,
               ),
               children: [
+                if (isMultiDay && !tripAccessDenied) ...[
+                  TripContextHeader(
+                    trip: trip,
+                    currentItineraryId: detail.itineraryId,
+                    currentDayNo: detail.dayNo,
+                    isLoading: tripLoading,
+                    errorMessage: tripError,
+                    onSelectDay: (day) => onSelectTripDay?.call(day),
+                    onRetry: () => onRetryTrip?.call(),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 // Editorial Coastal Gradient header card
                 Container(
                   padding: const EdgeInsets.all(16),
@@ -944,7 +1182,7 @@ final class _DetailContent extends StatelessWidget {
                           ],
                         ),
                       ],
-                      if (detail.canEdit) ...[
+                      if (canEditDay) ...[
                         const SizedBox(height: 12),
                         Wrap(
                           spacing: 6,
@@ -1019,7 +1257,7 @@ final class _DetailContent extends StatelessWidget {
                     // A manual itinerary has no scheduling request: it can be
                     // neither evaluated nor adjusted (TM-234 spec §9).
                     canReplace:
-                        state.canEditNow &&
+                        canEditNow &&
                         suggestionRepository != null &&
                         detail.schedulingRequestId > 0,
                     onFindIndoor: (itemId) =>
@@ -1146,7 +1384,7 @@ final class _DetailContent extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (detail.canEdit &&
+                    if (canEditDay &&
                         visits.isNotEmpty &&
                         onRescheduleStays != null)
                       OutlinedButton.icon(
@@ -1256,7 +1494,7 @@ final class _DetailContent extends StatelessWidget {
                       item.itemKind == ItineraryItemKind.visit;
                   final visitIndex = visits.indexOf(item);
                   final canChangeLeg =
-                      state.canEditNow && isBetweenVisits && visitIndex > 0;
+                      canEditNow && isBetweenVisits && visitIndex > 0;
                   final hasNext = entry.key < detail.items.length - 1;
                   return [
                     if (spansDays && startsNewDay)
@@ -1353,14 +1591,14 @@ final class _DetailContent extends StatelessWidget {
                         onDismissFill:
                             isDraft &&
                                 item.addedByFill &&
-                                state.canEditNow &&
+                                canEditNow &&
                                 item.poiId != null
                             ? () => cubit.dismissFillStop(item.poiId!)
                             : null,
                         stayMinutesText: stayDrafts[item.itemId],
-                        stayEditEnabled: state.canEditNow,
+                        stayEditEnabled: canEditNow,
                         onStayMinutesChanged:
-                            detail.canEdit &&
+                            canEditDay &&
                                 item.itemKind == ItineraryItemKind.visit &&
                                 item.poiId != null &&
                                 onStayMinutesChanged != null
@@ -1375,7 +1613,11 @@ final class _DetailContent extends StatelessWidget {
                             : null,
                         actions: visitIndex < 0
                             ? const {}
-                            : _actionsFor(item, visits.length),
+                            : _actionsFor(
+                                item,
+                                visits.length,
+                                canEditNow: canEditNow,
+                              ),
                         onAction: (action) =>
                             _onStopAction(context, item, action),
                       ),
@@ -1475,7 +1717,7 @@ final class _DetailContent extends StatelessWidget {
                     itineraryId: detail.itineraryId,
                   ),
                 ],
-                if (detail.canManage) ...[
+                if (detail.canManage && detail.tripId == null) ...[
                   const SizedBox(height: AppSpacing.sm),
                   OutlinedButton.icon(
                     key: const Key('create_travel_group_button'),
@@ -1521,9 +1763,14 @@ final class _DetailContent extends StatelessWidget {
           ? _StickyDetailBar(
               palette: palette,
               detail: detail,
-              isDraft: isDraft,
+              showAccept: showAccept,
+              showNavigate: showNavigate,
+              showEdit: canEditDay,
+              isMultiDay: isMultiDay,
+              isAcceptLocked: isAcceptLocked,
+              currentDayLateMinutes: currentDayLateMinutes,
               isBusy: state.isBusy,
-              onAccept: cubit.accept,
+              onAccept: onAccept ?? cubit.accept,
               onStartNavigation: () => context.push(
                 AppRoutes.activeTripLive(detail.itineraryId),
                 extra: detail,
@@ -1541,14 +1788,16 @@ final class _DetailContent extends StatelessWidget {
     return 'Tối ưu lịch trình';
   }
 
-  Set<ItineraryStopAction> _actionsFor(ItineraryDetailItem item, int visits) =>
-      {
-        if (state.canEditNow && suggestionRepository != null)
-          ItineraryStopAction.replace,
-        if (state.canEditNow && visits > 1) ItineraryStopAction.remove,
-        if (reviewRepository != null && item.poiId != null)
-          ItineraryStopAction.reviews,
-      };
+  Set<ItineraryStopAction> _actionsFor(
+    ItineraryDetailItem item,
+    int visits, {
+    required bool canEditNow,
+  }) => {
+    if (canEditNow && suggestionRepository != null) ItineraryStopAction.replace,
+    if (canEditNow && visits > 1) ItineraryStopAction.remove,
+    if (reviewRepository != null && item.poiId != null)
+      ItineraryStopAction.reviews,
+  };
 
   /// TM-234: the risk texts of a flagged stop, shown on its card.
   String? _riskTextOf(int itemId) {
@@ -1842,11 +2091,36 @@ final class _HeaderPill extends StatelessWidget {
   }
 }
 
+TripDaySummary? _currentTripDayOf(MultiDayTrip? trip, ItineraryDetail detail) {
+  if (trip == null) return null;
+  for (final day in trip.days) {
+    if (day.itineraryId == detail.itineraryId) return day;
+  }
+  if (detail.dayNo case final dayNo?) {
+    for (final day in trip.days) {
+      if (day.dayNo == dayNo) return day;
+    }
+  }
+  return null;
+}
+
+bool _isClosedTripDay(MultiDayTrip? trip, ItineraryDetail detail) {
+  if (detail.tripId == null) return false;
+  final day = _currentTripDayOf(trip, detail);
+  return day != null &&
+      (day.status == 'Completed' || day.status == 'Cancelled');
+}
+
 final class _StickyDetailBar extends StatelessWidget {
   const _StickyDetailBar({
     required this.palette,
     required this.detail,
-    required this.isDraft,
+    required this.showAccept,
+    required this.showNavigate,
+    required this.showEdit,
+    required this.isMultiDay,
+    required this.isAcceptLocked,
+    required this.currentDayLateMinutes,
     required this.isBusy,
     required this.onAccept,
     required this.onStartNavigation,
@@ -1855,7 +2129,12 @@ final class _StickyDetailBar extends StatelessWidget {
 
   final CoastalPalette palette;
   final ItineraryDetail detail;
-  final bool isDraft;
+  final bool showAccept;
+  final bool showNavigate;
+  final bool showEdit;
+  final bool isMultiDay;
+  final bool isAcceptLocked;
+  final int currentDayLateMinutes;
   final bool isBusy;
   final VoidCallback onAccept;
   final VoidCallback onStartNavigation;
@@ -1863,9 +2142,56 @@ final class _StickyDetailBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showAccept = detail.canManage && isDraft;
-    final showNavigate = detail.status == 'Active';
-    final showEdit = detail.canEdit;
+    final reorderButton = OutlinedButton.icon(
+      key: const Key('reorder_stops_button'),
+      style: OutlinedButton.styleFrom(
+        backgroundColor: palette.softAccent.withValues(alpha: 0.55),
+        foregroundColor: palette.primary,
+        side: BorderSide(color: palette.primary.withValues(alpha: 0.25)),
+        minimumSize: const Size(0, 44),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      onPressed: isBusy ? null : onOpenEditor,
+      icon: const Icon(Icons.swap_vert, size: 18),
+      label: const Text('Sắp xếp'),
+    );
+
+    final navigateButton = FilledButton.icon(
+      style: FilledButton.styleFrom(
+        backgroundColor: palette.accent,
+        foregroundColor: palette.onPrimary,
+        minimumSize: const Size(0, 44),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      onPressed: isBusy ? null : onStartNavigation,
+      icon: const Icon(Icons.navigation_rounded, size: 18),
+      label: const Text('Bắt đầu dẫn đường', textAlign: TextAlign.center),
+    );
+
+    final acceptLabel = isMultiDay
+        ? (currentDayLateMinutes > 0
+              ? 'Chấp nhận cả chuyến (về trễ $currentDayLateMinutes phút)'
+              : 'Chấp nhận cả chuyến')
+        : (detail.overflow?.lateMinutes ?? 0) > 0
+        ? 'Chấp nhận (về trễ ${detail.overflow!.lateMinutes} phút)'
+        : 'Chấp nhận lịch trình';
+
+    final acceptButton = FilledButton(
+      style: FilledButton.styleFrom(
+        backgroundColor: palette.accent,
+        foregroundColor: palette.onPrimary,
+        minimumSize: const Size(0, 44),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      onPressed: (isBusy || isAcceptLocked) ? null : onAccept,
+      child: Text(acceptLabel, textAlign: TextAlign.center),
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -1899,76 +2225,24 @@ final class _StickyDetailBar extends StatelessWidget {
                 ),
                 if (showNavigate) const SizedBox(height: 8),
               ],
-              if (showAccept || showNavigate || showEdit)
+              if (showNavigate && showAccept) ...[
+                Row(
+                  children: [
+                    if (showEdit) ...[reorderButton, const SizedBox(width: 10)],
+                    Expanded(child: navigateButton),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                acceptButton,
+              ] else if (showAccept || showNavigate || showEdit)
                 Row(
                   children: [
                     if (showEdit) ...[
-                      SizedBox(
-                        height: 44,
-                        child: OutlinedButton.icon(
-                          key: const Key('reorder_stops_button'),
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: palette.softAccent.withValues(
-                              alpha: 0.55,
-                            ),
-                            foregroundColor: palette.primary,
-                            side: BorderSide(
-                              color: palette.primary.withValues(alpha: 0.25),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          onPressed: isBusy ? null : onOpenEditor,
-                          icon: const Icon(Icons.swap_vert, size: 18),
-                          label: const Text('Sắp xếp'),
-                        ),
-                      ),
+                      reorderButton,
                       if (showAccept || showNavigate) const SizedBox(width: 10),
                     ],
-                    if (showNavigate)
-                      Expanded(
-                        child: SizedBox(
-                          height: 44,
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: palette.accent,
-                              foregroundColor: palette.onPrimary,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            onPressed: isBusy ? null : onStartNavigation,
-                            icon: const Icon(
-                              Icons.navigation_rounded,
-                              size: 18,
-                            ),
-                            label: const Text('Bắt đầu dẫn đường'),
-                          ),
-                        ),
-                      ),
-                    if (showAccept)
-                      Expanded(
-                        child: SizedBox(
-                          height: 44,
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: palette.accent,
-                              foregroundColor: palette.onPrimary,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            onPressed: isBusy ? null : onAccept,
-                            child: Text(
-                              (detail.overflow?.lateMinutes ?? 0) > 0
-                                  ? 'Chấp nhận (về trễ ${detail.overflow!.lateMinutes} phút)'
-                                  : 'Chấp nhận lịch trình',
-                            ),
-                          ),
-                        ),
-                      ),
+                    if (showNavigate) Expanded(child: navigateButton),
+                    if (showAccept) Expanded(child: acceptButton),
                   ],
                 ),
               if (showAccept) ...[

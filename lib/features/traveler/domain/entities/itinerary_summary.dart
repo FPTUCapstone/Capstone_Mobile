@@ -17,6 +17,9 @@ final class ItinerarySummary extends Equatable {
     this.transportMode,
     this.schedulingRequestId,
     this.previewStopNames = const [],
+    this.tripId,
+    this.dayNo,
+    this.dayCount,
   });
 
   final int itineraryId;
@@ -38,6 +41,14 @@ final class ItinerarySummary extends Equatable {
   /// Up to the first few visit stop names for scannable titles and route previews.
   final List<String> previewStopNames;
 
+  /// UC-10 multi-day: the trip this row belongs to, the day shown, and the
+  /// number of days of the trip. Null for a single-day itinerary.
+  final int? tripId;
+  final int? dayNo;
+  final int? dayCount;
+
+  /// Part of a multi-day trip.
+  bool get isTripDay => tripId != null && dayNo != null && dayCount != null;
   bool get isTripInProgress => openNavigationSessionId != null;
 
   @override
@@ -54,6 +65,9 @@ final class ItinerarySummary extends Equatable {
     openNavigationSessionId,
     transportMode,
     previewStopNames,
+    tripId,
+    dayNo,
+    dayCount,
   ];
 }
 

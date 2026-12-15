@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' show TimeOfDay;
 import 'package:trip_mate_mobile/core/location/device_location_service.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 
 /// What the Traveler entered on the planning page.
@@ -25,6 +26,10 @@ typedef CreateItineraryDraft = ({
   String budgetText,
   double? budgetVnd,
   String? budgetError,
+  int dayCount,
+  String tripTitle,
+  List<TripDayHours> dayHours,
+  TripPlace? lodgingPoi,
 });
 
 /// Keep form reads synchronous. Persist locations and plans only in secure
@@ -140,6 +145,15 @@ Map<String, Object?> _encode(CreateItineraryDraft value) => {
   'endMinute': value.endTime.minute,
   'transportMode': value.transportMode.name,
   'restPreference': value.restPreference.name,
+  'dayCount': value.dayCount,
+  'tripTitle': value.tripTitle,
+  'dayHours': [
+    for (final day in value.dayHours)
+      {'startMinutes': day.startMinutes, 'endMinutes': day.endMinutes},
+  ],
+  'lodgingPoi': value.lodgingPoi == null
+      ? null
+      : {'poiId': value.lodgingPoi!.poiId, 'name': value.lodgingPoi!.name},
 };
 
 CreateItineraryDraft _decode(Map<String, dynamic> data) {
@@ -175,5 +189,38 @@ CreateItineraryDraft _decode(Map<String, dynamic> data) {
     restPreference: RestPreference.values.byName(
       data['restPreference'] as String,
     ),
+    dayCount: _readDayCount(data['dayCount']),
+    tripTitle: data['tripTitle'] is String ? data['tripTitle'] as String : '',
+    dayHours: _readDayHours(data['dayHours']),
+    lodgingPoi: _readLodging(data['lodgingPoi']),
   );
+}
+
+int _readDayCount(Object? raw) {
+  if (raw is int && raw >= 1 && raw <= 4) return raw;
+  return 1;
+}
+
+List<TripDayHours> _readDayHours(Object? raw) {
+  if (raw is! List) return const [];
+  final result = <TripDayHours>[];
+  for (final item in raw) {
+    if (item is! Map) continue;
+    final start = item['startMinutes'];
+    final end = item['endMinutes'];
+    if (start is int && end is int) {
+      result.add(TripDayHours(startMinutes: start, endMinutes: end));
+    }
+  }
+  return List.unmodifiable(result);
+}
+
+TripPlace? _readLodging(Object? raw) {
+  if (raw is! Map) return null;
+  final poiId = raw['poiId'];
+  final name = raw['name'];
+  if (poiId is int && name is String) {
+    return TripPlace(poiId: poiId, name: name);
+  }
+  return null;
 }

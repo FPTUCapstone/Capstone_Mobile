@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:trip_mate_mobile/core/utils/trip_time_format.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_summary.dart';
 import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
 
 const _cp1252Reverse = <int, int>{
@@ -282,4 +283,50 @@ String? formatPoiCategoryVi(String? category) {
   final trimmed = category?.trim();
   if (trimmed == null || trimmed.isEmpty) return null;
   return _poiCategoryViMap[trimmed.toLowerCase()] ?? trimmed;
+}
+
+/// True when a grouped list row spans more than one calendar day.
+bool isMultiDayGroupedSpan(ItinerarySummary trip) =>
+    trip.dayCount != null &&
+    trip.dayCount! > 1 &&
+    trip.validFrom != null &&
+    trip.validTo != null &&
+    !sameTripDay(trip.validFrom!, trip.validTo!);
+
+/// True when a list row belongs to a multi-day trip (`dayCount > 1`) but only
+/// covers a single day (e.g. a group member who can only open one day).
+bool isSingleDayTripSlice(ItinerarySummary trip) =>
+    trip.dayCount != null &&
+    trip.dayCount! > 1 &&
+    trip.dayNo != null &&
+    !isMultiDayGroupedSpan(trip);
+
+/// Badge label on a trip list card: `N ngày` for a grouped multi-day trip,
+/// `Ngày k/N` when the row only covers one day of a multi-day trip, else null.
+String? tripDurationBadgeLabel(ItinerarySummary trip) {
+  if (isMultiDayGroupedSpan(trip)) return '${trip.dayCount} ngày';
+  if (isSingleDayTripSlice(trip)) return 'Ngày ${trip.dayNo}/${trip.dayCount}';
+  return null;
+}
+
+/// Compact Vietnamese date span (`21/12 – 23/12`) in Vietnam time.
+String formatTripDateRange(DateTime from, DateTime to) {
+  final a = tripLocalTime(from);
+  final b = tripLocalTime(to);
+  String dm(DateTime dt) =>
+      '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}';
+  return '${dm(a)} – ${dm(b)}';
+}
+
+/// Title shown in single-day itinerary pickers (add POI / share itinerary):
+/// appends `(Ngày k/N)` for rows belonging to a multi-day trip.
+String formatItineraryPickerTitle(ItinerarySummary item) {
+  final trimmed = item.title?.trim();
+  final base = trimmed != null && trimmed.isNotEmpty
+      ? trimmed
+      : 'Lịch trình #${item.itineraryId}';
+  if (item.isTripDay) {
+    return '$base (Ngày ${item.dayNo}/${item.dayCount})';
+  }
+  return base;
 }

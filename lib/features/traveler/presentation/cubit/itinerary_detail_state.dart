@@ -19,6 +19,7 @@ final class ItineraryDetailState extends Equatable {
     this.shiftedArrivals = const {},
     this.undoStops,
     this.editRevision = 0,
+    this.needsReload = false,
   });
 
   const ItineraryDetailState.initial()
@@ -41,6 +42,10 @@ final class ItineraryDetailState extends Equatable {
   /// Increases with every saved edit (lets the page offer undo once).
   final int editRevision;
 
+  /// True when an action failed with `itinerary.invalid_state`, signaling the
+  /// page to refresh the day (and parent trip) so stale controls disappear.
+  final bool needsReload;
+
   /// The same state with another [detail]; everything else is kept (UC-10:
   /// AI sentences arriving must not disturb an edit in progress).
   ItineraryDetailState copyWithDetail(ItineraryDetail detail) =>
@@ -52,6 +57,7 @@ final class ItineraryDetailState extends Equatable {
         shiftedArrivals: shiftedArrivals,
         undoStops: undoStops,
         editRevision: editRevision,
+        needsReload: needsReload,
       );
 
   bool get isBusy =>
@@ -71,5 +77,6 @@ final class ItineraryDetailState extends Equatable {
     shiftedArrivals,
     undoStops,
     editRevision,
+    needsReload,
   ];
 }

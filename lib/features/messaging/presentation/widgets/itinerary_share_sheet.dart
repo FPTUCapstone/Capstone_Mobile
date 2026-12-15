@@ -4,6 +4,7 @@ import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/entities/itinerary_share.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/repositories/itinerary_share_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/itinerary_share_cubit.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_text.dart';
 import 'package:trip_mate_mobile/shared/widgets/error_view.dart';
 
 class ItinerarySharePicker extends StatelessWidget {
@@ -79,11 +80,7 @@ class ItinerarySharePicker extends StatelessWidget {
                         ? Icons.radio_button_checked
                         : Icons.radio_button_unchecked,
                   ),
-                  title: Text(
-                    item.title?.trim().isNotEmpty == true
-                        ? item.title!
-                        : 'Lịch trình #${item.itineraryId}',
-                  ),
+                  title: Text(formatItineraryPickerTitle(item)),
                   subtitle: Text(
                     '${item.stopCount} điểm dừng · Phiên bản ${item.version}',
                   ),

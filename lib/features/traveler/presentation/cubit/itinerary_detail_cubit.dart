@@ -365,9 +365,20 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
             // The previous successful edit can still be undone.
             undoStops: state.undoStops,
             editRevision: state.editRevision,
-            message: error is StopInfeasibleFailure
-                ? _stopMessage(error, before, newPlaceNames)
-                : _message(error),
+            needsReload: error is ConstraintFailure && error.isInvalidState,
+            message: switch (error) {
+              StopInfeasibleFailure() => _stopMessage(
+                error,
+                before,
+                newPlaceNames,
+              ),
+              TripPlaceUsedOnAnotherDayFailure() => _placeUsedOnAnotherDay(
+                error,
+                before,
+                newPlaceNames,
+              ),
+              _ => _message(error),
+            },
           ),
         );
       }
@@ -395,6 +406,27 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
     return 'Không thể lưu: ${name ?? 'Một địa điểm'} $reason.';
   }
 
+  String _placeUsedOnAnotherDay(
+    TripPlaceUsedOnAnotherDayFailure failure,
+    ItineraryDetail detail,
+    Map<int, String> newPlaceNames,
+  ) {
+    final poiId = failure.poiId;
+    String? name = poiId == null ? null : newPlaceNames[poiId];
+    if (name == null && poiId != null) {
+      for (final item in detail.visitItems) {
+        if (item.poiId == poiId) {
+          name = item.poiName;
+          break;
+        }
+      }
+    }
+    if (name == null || name.trim().isEmpty || failure.dayNo == null) {
+      return failure.message;
+    }
+    return '${name.trim()} đã có trong Ngày ${failure.dayNo} của chuyến đi này.';
+  }
+
   String _keyFor(String fingerprint) {
     if (_operationFingerprint != fingerprint) {
       _operationFingerprint = fingerprint;
@@ -412,6 +444,7 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
     status: ItineraryDetailStatus.failure,
     detail: state.detail,
     message: _message(error),
+    needsReload: error is ConstraintFailure && error.isInvalidState,
   );
 
   ItineraryDetailState _loadFailure(Object error) => ItineraryDetailState(
@@ -439,6 +472,7 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
     ConflictFailure() =>
       'Thay đổi này trùng với một yêu cầu trước đó. Vui lòng thử lại.',
     ConstraintFailure failure => failure.message,
+    TripPlaceUsedOnAnotherDayFailure failure => failure.message,
     ValidationFailure failure => failure.message,
     _ => 'TripMate chưa cập nhật được lịch trình. Vui lòng thử lại.',
   };

@@ -5,6 +5,42 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_det
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 
 void main() {
+  test(
+    'UC-10: reads tripId, dayNo and dayCount and keeps them on withItems',
+    () {
+      final data = <String, dynamic>{
+        'itineraryId': 10,
+        'schedulingRequestId': 20,
+        'version': 1,
+        'status': 'Draft',
+        'canManage': true,
+        'totalDurationMinutes': 60,
+        'items': <dynamic>[],
+      };
+
+      final single = ItineraryDetailModel.fromJson(data).toEntity();
+      expect(single.tripId, isNull);
+      expect(single.dayNo, isNull);
+      expect(single.dayCount, isNull);
+
+      final day = ItineraryDetailModel.fromJson({
+        ...data,
+        'tripId': 7,
+        'dayNo': 3,
+        'dayCount': 4,
+      }).toEntity();
+      expect(day.tripId, 7);
+      expect(day.dayNo, 3);
+      expect(day.dayCount, 4);
+
+      final refreshed = day.withItems(const []);
+      expect(refreshed.tripId, 7);
+      expect(refreshed.dayNo, 3);
+      expect(refreshed.dayCount, 4);
+      expect(refreshed, day);
+    },
+  );
+
   test('preserves confirmed service bookings when itinerary items refresh', () {
     final data = <String, dynamic>{
       'itineraryId': 10,

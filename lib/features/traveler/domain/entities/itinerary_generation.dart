@@ -285,6 +285,10 @@ String _restPreferenceName(RestPreference value) => switch (value) {
   RestPreference.frequent => 'Frequent',
 };
 
+/// Backend name of [value].
+String restPreferenceApiName(RestPreference value) =>
+    _restPreferenceName(value);
+
 /// Reads a backend transport name; unknown or missing values are null.
 TransportMode? parseTransportMode(Object? value) => switch (value) {
   'Walking' => TransportMode.walking,

@@ -168,6 +168,7 @@ class _Trips implements ItineraryListRepository {
   Future<ItinerarySummaryPage> listMine({
     int page = 1,
     int pageSize = 20,
+    bool groupTrips = false,
   }) async => ItinerarySummaryPage(
     items: [
       for (var id = 1; !deleted && id <= 4; id++)

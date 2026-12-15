@@ -43,6 +43,7 @@ final class _FakeItineraryListRepository implements ItineraryListRepository {
   Future<ItinerarySummaryPage> listMine({
     int page = 1,
     int pageSize = 20,
+    bool groupTrips = false,
   }) async {
     return const ItinerarySummaryPage(
       items: [],

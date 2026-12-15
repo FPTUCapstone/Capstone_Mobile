@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/core/location/device_location_service.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/create_itinerary_draft_store.dart';
 
@@ -35,7 +38,13 @@ const poi = SelectablePoi(
   openingHoursKnown: true,
   hasShelter: false,
 );
-CreateItineraryDraft draft(bool lunch) => (
+CreateItineraryDraft draft(
+  bool lunch, {
+  int dayCount = 1,
+  String tripTitle = '',
+  List<TripDayHours> dayHours = const [],
+  TripPlace? lodgingPoi,
+}) => (
   startLocation: const DeviceLocation(latitude: 16, longitude: 108),
   startLabel: 'Hotel',
   explorationPoi: poi,
@@ -53,6 +62,10 @@ CreateItineraryDraft draft(bool lunch) => (
   budgetText: '500000',
   budgetVnd: 500000,
   budgetError: null,
+  dayCount: dayCount,
+  tripTitle: tripTitle,
+  dayHours: dayHours,
+  lodgingPoi: lodgingPoi,
 );
 
 void main() {
@@ -113,5 +126,65 @@ void main() {
     await store.pending;
     expect(store.draft?.lunchBreak, isTrue);
     expect((await open()).draft, isNull);
+  });
+
+  test('persists and restores multi-day trip draft fields', () async {
+    final store = await open();
+    store.draft = draft(
+      true,
+      dayCount: 3,
+      tripTitle: 'Đà Nẵng 3 ngày',
+      dayHours: const [
+        TripDayHours(startMinutes: 480, endMinutes: 1200),
+        TripDayHours(startMinutes: 540, endMinutes: 1080),
+        TripDayHours(startMinutes: 510, endMinutes: 1140),
+      ],
+      lodgingPoi: const TripPlace(poiId: 3801, name: 'Khách sạn Mỹ Khê'),
+    );
+    await store.pending;
+
+    final restored = (await open()).draft!;
+    expect(restored.dayCount, 3);
+    expect(restored.tripTitle, 'Đà Nẵng 3 ngày');
+    expect(restored.dayHours, const [
+      TripDayHours(startMinutes: 480, endMinutes: 1200),
+      TripDayHours(startMinutes: 540, endMinutes: 1080),
+      TripDayHours(startMinutes: 510, endMinutes: 1140),
+    ]);
+    expect(
+      restored.lodgingPoi,
+      const TripPlace(poiId: 3801, name: 'Khách sạn Mỹ Khê'),
+    );
+  });
+
+  test('decodes legacy single-day draft JSON without multi-day keys', () async {
+    storage.value = jsonEncode({
+      'session': 'a',
+      'startLabel': 'Hotel',
+      'availableMinutes': 600,
+      'durationError': null,
+      'returnToStart': true,
+      'searchRadiusKm': 10.0,
+      'lunchBreak': false,
+      'budgetText': '',
+      'budgetVnd': null,
+      'budgetError': null,
+      'latitude': 16.0,
+      'longitude': 108.0,
+      'explorationPoi': null,
+      'endPoi': null,
+      'mandatoryPois': const <Object>[],
+      'startAt': DateTime.utc(2026, 12, 14, 9).toIso8601String(),
+      'endHour': 19,
+      'endMinute': 0,
+      'transportMode': 'motorbike',
+      'restPreference': 'auto',
+    });
+
+    final restored = (await open()).draft!;
+    expect(restored.dayCount, 1);
+    expect(restored.tripTitle, '');
+    expect(restored.dayHours, isEmpty);
+    expect(restored.lodgingPoi, isNull);
   });
 }

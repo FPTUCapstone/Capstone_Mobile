@@ -488,6 +488,186 @@ void main() {
         failure.message,
         'Lịch trình này đã kết thúc hoặc bị hủy và không thể chỉnh sửa thêm.',
       );
+      expect((failure as ConstraintFailure).isInvalidState, isTrue);
     },
   );
+
+  group('UC-10 multi-day trip error mapping', () {
+    test('maps HTTP 429 Retry-After header into RateLimitFailure seconds', () {
+      final request = RequestOptions(path: '/api/v1/trips');
+      final failure = ErrorMapper.toFailure(
+        DioException(
+          requestOptions: request,
+          response: Response<Object?>(
+            requestOptions: request,
+            statusCode: 429,
+            headers: Headers.fromMap({
+              'retry-after': ['15'],
+            }),
+            data: {'errorCode': 'planning.generation_cooldown'},
+          ),
+          type: DioExceptionType.badResponse,
+        ),
+      );
+
+      expect(failure, isA<RateLimitFailure>());
+      final rateLimit = failure as RateLimitFailure;
+      expect(rateLimit.retryAfterSeconds, 15);
+      expect(rateLimit.message, contains('15 giây'));
+    });
+
+    test(
+      'maps HTTP 429 retryAfterSeconds from response body when header is absent',
+      () {
+        final failure = ErrorMapper.toFailure(
+          responseError(
+            statusCode: 429,
+            path: '/api/v1/trips',
+            data: {
+              'errorCode': 'planning.generation_rate_limited',
+              'retryAfterSeconds': 42,
+            },
+          ),
+        );
+
+        expect(failure, isA<RateLimitFailure>());
+        final rateLimit = failure as RateLimitFailure;
+        expect(rateLimit.retryAfterSeconds, 42);
+        expect(rateLimit.message, contains('42 giây'));
+      },
+    );
+
+    test(
+      'maps 422 trip.place_used_on_another_day from root and extensions',
+      () {
+        for (final data in [
+          {
+            'errorCode': 'trip.place_used_on_another_day',
+            'poiId': 55,
+            'dayNo': 1,
+          },
+          {
+            'extensions': {
+              'errorCode': 'trip.place_used_on_another_day',
+              'poiId': 55,
+              'dayNo': 1,
+            },
+          },
+        ]) {
+          final failure = ErrorMapper.toFailure(
+            responseError(
+              statusCode: 422,
+              path: '/api/v1/itineraries/20/items',
+              data: data,
+            ),
+          );
+
+          expect(failure, isA<TripPlaceUsedOnAnotherDayFailure>());
+          final used = failure as TripPlaceUsedOnAnotherDayFailure;
+          expect(used.poiId, 55);
+          expect(used.dayNo, 1);
+          expect(used.message, contains('Ngày 1'));
+        }
+      },
+    );
+
+    test(
+      'maps 422 planning.constraints_infeasible with dayNo to Vietnamese day message',
+      () {
+        for (final data in [
+          {
+            'errorCode': 'planning.constraints_infeasible',
+            'title': 'Day 3: No feasible plan for this day.',
+            'dayNo': 3,
+          },
+          {
+            'title': 'Day 3: No feasible plan.',
+            'extensions': {
+              'errorCode': 'planning.constraints_infeasible',
+              'dayNo': 3,
+            },
+          },
+        ]) {
+          final failure = ErrorMapper.toFailure(
+            responseError(statusCode: 422, path: '/api/v1/trips', data: data),
+          );
+
+          expect(failure, isA<ConstraintFailure>());
+          final constraint = failure as ConstraintFailure;
+          expect(constraint.dayNo, 3);
+          expect(constraint.message, contains('Ngày 3'));
+        }
+      },
+    );
+
+    test('maps 422 trip.lodging_unavailable to Vietnamese message', () {
+      final failure = ErrorMapper.toFailure(
+        responseError(
+          statusCode: 422,
+          path: '/api/v1/trips',
+          data: {'errorCode': 'trip.lodging_unavailable'},
+        ),
+      );
+
+      expect(failure, isA<ConstraintFailure>());
+      expect(failure.message, contains('Nơi ở'));
+    });
+
+    test('maps 403 trip.access_denied and 404 trip.not_found', () {
+      final denied = ErrorMapper.toFailure(
+        responseError(
+          statusCode: 403,
+          path: '/api/v1/trips/1',
+          data: {'errorCode': 'trip.access_denied'},
+        ),
+      );
+      expect(denied, isA<PermissionFailure>());
+      expect(denied.message, contains('chuyến đi'));
+
+      final notFound = ErrorMapper.toFailure(
+        responseError(
+          statusCode: 404,
+          path: '/api/v1/trips/999',
+          data: {'errorCode': 'trip.not_found'},
+        ),
+      );
+      expect(notFound, isA<NotFoundFailure>());
+      expect(notFound.message, contains('chuyến đi'));
+    });
+
+    test('maps 409 planning.idempotency_key_payload_mismatch', () {
+      final failure = ErrorMapper.toFailure(
+        responseError(
+          statusCode: 409,
+          path: '/api/v1/trips',
+          data: {'errorCode': 'planning.idempotency_key_payload_mismatch'},
+        ),
+      );
+
+      expect(failure, isA<ConflictFailure>());
+      expect(
+        (failure as ConflictFailure).isIdempotencyKeyPayloadMismatch,
+        isTrue,
+      );
+    });
+
+    test('maps 503 planning temporary failures to retryable ServerFailure', () {
+      for (final code in [
+        'planning.routing_provider_unavailable',
+        'planning.generation_temporarily_unavailable',
+        'planning.generation_rate_limiter_unavailable',
+      ]) {
+        final failure = ErrorMapper.toFailure(
+          responseError(
+            statusCode: 503,
+            path: '/api/v1/trips',
+            data: {'errorCode': code},
+          ),
+        );
+
+        expect(failure, isA<ServerFailure>());
+        expect(failure.message, contains('thử lại'));
+      }
+    });
+  });
 }

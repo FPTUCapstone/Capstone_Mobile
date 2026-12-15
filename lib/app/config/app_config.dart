@@ -8,6 +8,7 @@ final class AppConfig {
     this.poiCategoryPreview = false,
     this.devSearchV2 = false,
     this.devSearchKey,
+    this.multiDayTripsEnabled = false,
     String? webVerificationOrigin,
     String? mapboxAccessToken,
   }) : webVerificationOrigin = webVerificationOrigin == null
@@ -32,6 +33,9 @@ final class AppConfig {
     const mapboxAccessTokenValue = String.fromEnvironment(
       'MAPBOX_ACCESS_TOKEN',
     );
+    const multiDayTripsEnabled = bool.fromEnvironment(
+      'MULTI_DAY_TRIPS_ENABLED',
+    );
     final resolvedApiBaseUrl = apiBaseUrlValue.isNotEmpty
         ? apiBaseUrlValue
         : _defaultApiBaseUrl();
@@ -45,6 +49,7 @@ final class AppConfig {
       poiCategoryPreview: poiCategoryPreview,
       devSearchV2: devSearchV2,
       devSearchKey: devSearchKey,
+      multiDayTripsEnabled: multiDayTripsEnabled,
       mapboxAccessToken: mapboxAccessTokenValue.isEmpty
           ? null
           : mapboxAccessTokenValue,
@@ -56,6 +61,11 @@ final class AppConfig {
   final Uri? webVerificationOrigin;
   final bool poiCategoryPreview;
   final bool devSearchV2;
+
+  /// UC-10: shows the 2-4 day trip entry on the planning form. Off by default
+  /// (`--dart-define=MULTI_DAY_TRIPS_ENABLED=true`) while the Backend flag
+  /// `Trips__Enabled` is off. Viewing trips never depends on it.
+  final bool multiDayTripsEnabled;
 
   /// Ephemeral lab credential. Never persist or log it; never ship a dev build.
   final String? devSearchKey;

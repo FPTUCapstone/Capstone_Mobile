@@ -68,6 +68,22 @@ void main() {
     );
   });
 
+  test('UC-10: reads tripId, dayNo and dayCount, null for older rows', () {
+    final page = ItinerarySummaryPageModel.fromJson(
+      itinerarySummaryPageJson([
+        {...itinerarySummaryJson(), 'tripId': 7, 'dayNo': 2, 'dayCount': 4},
+        itinerarySummaryJson(itineraryId: 60015),
+      ]),
+    ).toEntity();
+
+    expect(page.items.first.tripId, 7);
+    expect(page.items.first.dayNo, 2);
+    expect(page.items.first.dayCount, 4);
+    expect(page.items.last.tripId, isNull);
+    expect(page.items.last.dayNo, isNull);
+    expect(page.items.last.dayCount, isNull);
+  });
+
   test('parses optional previewStopNames and transportMode safely', () {
     final page = ItinerarySummaryPageModel.fromJson(
       itinerarySummaryPageJson([

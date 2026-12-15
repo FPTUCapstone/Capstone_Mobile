@@ -533,6 +533,15 @@ final class _ConfirmedTripCard extends StatelessWidget {
                             bg: palette.softAccent,
                             fg: palette.primary,
                           ),
+                          if (tripDurationBadgeLabel(trip)
+                              case final tripBadge?) ...[
+                            const SizedBox(width: 5),
+                            _StatusPill(
+                              label: tripBadge,
+                              bg: palette.canvas,
+                              fg: palette.primary,
+                            ),
+                          ],
                           if (trip.isTripInProgress) ...[
                             const SizedBox(width: 5),
                             _StatusPill(
@@ -743,6 +752,12 @@ final class _DraftTripCard extends StatelessWidget {
                           bg: palette.warningBg,
                           fg: palette.warningText,
                         ),
+                        if (tripDurationBadgeLabel(trip) case final tripBadge?)
+                          _StatusPill(
+                            label: tripBadge,
+                            bg: palette.softAccent,
+                            fg: palette.primary,
+                          ),
                         if (trip.isTripInProgress)
                           _StatusPill(
                             label: 'Đang dẫn đường',
@@ -878,7 +893,9 @@ String _buildTripMeta(ItinerarySummary trip) {
   final parts = <String>[];
   final from = trip.validFrom;
   final to = trip.validTo;
-  if (from != null && to != null) {
+  if (isMultiDayGroupedSpan(trip)) {
+    parts.add(formatTripDateRange(from!, to!));
+  } else if (from != null && to != null) {
     final durationMinutes = to.difference(from).inMinutes;
     final window = '${tripClock(from)} – ${tripClock(to)}';
     parts.add(

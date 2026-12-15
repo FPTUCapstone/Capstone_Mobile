@@ -30,7 +30,10 @@ final class MyTripsCubit extends Cubit<MyTripsState> {
       ),
     );
     try {
-      final page = await _repository.listMine(pageSize: pageSize * pages);
+      final page = await _repository.listMine(
+        pageSize: pageSize * pages,
+        groupTrips: true,
+      );
       if (generation != _generation || isClosed) return;
       _page = pages;
       emit(
@@ -73,6 +76,7 @@ final class MyTripsCubit extends Cubit<MyTripsState> {
       final next = await _repository.listMine(
         page: _page + 1,
         pageSize: pageSize,
+        groupTrips: true,
       );
       if (generation != _generation || isClosed) return;
       _page++;

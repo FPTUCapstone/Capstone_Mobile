@@ -16,6 +16,7 @@ import 'package:trip_mate_mobile/core/location/device_location_service.dart';
 import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/address_suggestion.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/address_search_cubit.dart';
@@ -24,21 +25,36 @@ import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_iti
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/poi_search_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/poi_search_state.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/create_itinerary_draft_store.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_detail_route_extra.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_text.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/planning_poi_selection.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/coastal_date_time_sheets.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/infeasible_schedule_dialog.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/widgets/lodging_picker_sheet.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/widgets/multi_day_schedule_section.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/trip_map.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 
 final class CreateItineraryPage extends StatefulWidget {
-  const CreateItineraryPage({this.initialStay, this.useMapbox, super.key});
+  const CreateItineraryPage({
+    this.initialStay,
+    this.useMapbox,
+    this.multiDayTripsEnabled,
+    this.stayRepository,
+    super.key,
+  });
 
   final StayFacility? initialStay;
 
   /// Defaults to whether a Mapbox token is configured; false renders the
   /// lightweight drawn radius preview (used in widget tests).
   final bool? useMapbox;
+
+  /// Defaults to `AppConfig.multiDayTripsEnabled` (false when omitted).
+  final bool? multiDayTripsEnabled;
+
+  /// Lodging catalog used by the 2-4 day trip form.
+  final StayRepository? stayRepository;
 
   @override
   State<CreateItineraryPage> createState() => _CreateItineraryPageState();
@@ -95,11 +111,21 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
   late final bool _useMapbox =
       widget.useMapbox ??
       (locateOptional<AppConfig>()?.mapboxAccessToken != null);
+  late final bool _multiDayTripsEnabled =
+      widget.multiDayTripsEnabled ??
+      (locateOptional<AppConfig>()?.multiDayTripsEnabled ?? false);
+  late final StayRepository? _stayRepository =
+      widget.stayRepository ?? locateOptional<StayRepository>();
 
   DeviceLocation? _startLocation;
   String? _startLabel;
   PlanningPoiSelection _poiSelection = const PlanningPoiSelection();
   SelectablePoi? _endPoi;
+  int _dayCount = 1;
+  final _tripTitleController = TextEditingController();
+  List<TripDayHours> _dayHours = const [];
+  TripPlace? _lodgingPoi;
+  String? _multiDayHoursError;
 
   SelectablePoi? get _explorationPoi => _poiSelection.explorationPoi;
   List<SelectablePoi> get _mandatoryPois => _poiSelection.mandatoryPois;
@@ -164,6 +190,10 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       budgetText: _budgetController.text,
       budgetVnd: _budgetVnd,
       budgetError: _budgetError,
+      dayCount: _dayCount,
+      tripTitle: _tripTitleController.text,
+      dayHours: List.of(_dayHours),
+      lodgingPoi: _lodgingPoi,
     );
   }
 
@@ -173,10 +203,29 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     _startLocation = draft.startLocation;
     _startLabel = draft.startLabel;
     _endPoi = draft.endPoi;
-    _poiSelection = PlanningPoiSelection(
+    final restoredDayCount = _multiDayTripsEnabled && draft.dayCount > 1
+        ? draft.dayCount.clamp(1, 4)
+        : 1;
+    final baseSelection = PlanningPoiSelection(
       explorationPoi: draft.explorationPoi,
       mandatoryPois: List.of(draft.mandatoryPois),
+      maxCount: PlanningPoiSelection.maxMandatoryPois * restoredDayCount,
     );
+    _poiSelection = baseSelection
+        .withMaxMandatoryPois(
+          PlanningPoiSelection.maxMandatoryPois * restoredDayCount,
+        )
+        .selection;
+    _dayCount = restoredDayCount;
+    if (restoredDayCount > 1) {
+      _tripTitleController.text = draft.tripTitle;
+      _dayHours = _resizeDayHours(draft.dayHours, restoredDayCount);
+      _lodgingPoi = draft.lodgingPoi;
+    } else {
+      _tripTitleController.text = '';
+      _dayHours = const [];
+      _lodgingPoi = null;
+    }
     _startAt = _upcomingStart(draft.startAt);
     _endTime = draft.endTime;
     _availableMinutes = draft.availableMinutes;
@@ -192,7 +241,41 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     _budgetController.text = draft.budgetText;
     _budgetVnd = draft.budgetVnd;
     _budgetError = draft.budgetError;
+    // Persist the sanitized 1-day draft when the feature flag is off.
+    if (!_multiDayTripsEnabled && draft.dayCount > 1) {
+      _draftStore?.draft = (
+        startLocation: _startLocation,
+        startLabel: _startLabel,
+        explorationPoi: _explorationPoi,
+        endPoi: _endPoi,
+        mandatoryPois: List.of(_mandatoryPois),
+        startAt: _startAt,
+        endTime: _endTime,
+        availableMinutes: _availableMinutes,
+        durationError: _durationError,
+        transportMode: _transportMode,
+        restPreference: _restPreference,
+        returnToStart: _returnToStart,
+        searchRadiusKm: _searchRadiusKm,
+        lunchBreak: _lunchBreak,
+        budgetText: _budgetController.text,
+        budgetVnd: _budgetVnd,
+        budgetError: _budgetError,
+        dayCount: 1,
+        tripTitle: '',
+        dayHours: const [],
+        lodgingPoi: null,
+      );
+    }
   }
+
+  static List<TripDayHours> _resizeDayHours(
+    List<TripDayHours> current,
+    int count,
+  ) => List<TripDayHours>.generate(
+    count,
+    (index) => index < current.length ? current[index] : TripDayHours.standard,
+  );
 
   /// A drafted start that has passed moves to tomorrow at the same time.
   DateTime _upcomingStart(DateTime drafted) {
@@ -217,6 +300,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
   @override
   void dispose() {
     _budgetController.dispose();
+    _tripTitleController.dispose();
     super.dispose();
   }
 
@@ -249,13 +333,23 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
             if (state.status == CreateItineraryStatus.failure &&
                 state.message != null) {
               setState(() => _formError = state.message);
-              if (state.isConstraintFailure && !_isInfeasibleDialogOpen) {
+              if (state.isConstraintFailure &&
+                  !state.isMultiDayFailure &&
+                  !_isInfeasibleDialogOpen) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (mounted) _showInfeasibleDialog(state);
                 });
               }
             }
             if (state.status == CreateItineraryStatus.success &&
+                state.tripResult != null &&
+                state.tripResult!.days.isNotEmpty) {
+              final trip = state.tripResult!;
+              context.push(
+                AppRoutes.itineraryDetailPath(trip.days.first.itineraryId),
+                extra: ItineraryDetailRouteExtra(initialTrip: trip),
+              );
+            } else if (state.status == CreateItineraryStatus.success &&
                 state.result != null) {
               context.pushNamed(
                 AppRouteNames.itineraryDetail,
@@ -380,8 +474,43 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
                         }),
                       ),
                       const SizedBox(height: 12),
+                      if (_multiDayTripsEnabled) ...[
+                        MultiDayCountSelector(
+                          palette: palette,
+                          dayCount: _dayCount,
+                          enabled: !isGenerating,
+                          onChanged: _selectDayCount,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      if (_multiDayTripsEnabled && _dayCount > 1) ...[
+                        MultiDayTripConfigCard(
+                          palette: palette,
+                          startDate: _startAt,
+                          dayHours: _dayHours,
+                          titleController: _tripTitleController,
+                          lodging: _lodgingPoi,
+                          enabled: !isGenerating,
+                          canPickLodging: _stayRepository != null,
+                          hoursError: _multiDayHoursError,
+                          onTitleChanged: (_) => setState(() {
+                            _formError = null;
+                          }),
+                          onPickLodging: _pickLodging,
+                          onClearLodging: () => setState(() {
+                            _lodgingPoi = null;
+                            _formError = null;
+                          }),
+                          onPickDayStart: (index) =>
+                              _pickMultiDayTime(index, isStart: true),
+                          onPickDayEnd: (index) =>
+                              _pickMultiDayTime(index, isStart: false),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       _SettingsCard(
                         palette: palette,
+                        isMultiDay: _dayCount > 1,
                         startAt: _startAt,
                         endTime: _endTime,
                         availableMinutes: _availableMinutes,
@@ -409,6 +538,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
                       _MandatoryPois(
                         palette: palette,
                         pois: _mandatoryPois,
+                        maxCount: _poiSelection.maxCount,
                         primaryPoiId: _explorationPoi?.id,
                         enabled: !isGenerating && _startLocation != null,
                         onAdd: () => _showPoiPicker(_PoiTarget.mandatory),
@@ -436,6 +566,8 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
               hasRoute: _startLocation != null || _explorationPoi != null,
               startAt: _startAt,
               availableMinutes: _availableMinutes,
+              dayCount: _dayCount,
+              retryAfterSeconds: itineraryState.retryAfterSeconds,
               transportMode: _transportMode,
               searchRadiusKm: _searchRadiusKm,
               isGenerating: isGenerating,
@@ -754,11 +886,20 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     final selected = result.single;
     if (selected == null) return;
     if (target != _PoiTarget.end &&
+        _dayCount > 1 &&
+        _lodgingPoi != null &&
+        selected.id == _lodgingPoi!.poiId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Địa điểm này đang được chọn làm nơi ở.')),
+      );
+      return;
+    }
+    if (target != _PoiTarget.end &&
         _poiSelection.isFull &&
         !_poiSelection.mandatoryPois.any((poi) => poi.id == selected.id)) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Tối đa 6 điểm')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Tối đa ${_poiSelection.maxCount} điểm')),
+      );
       return;
     }
     setState(() {
@@ -860,6 +1001,102 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     _submit();
   }
 
+  void _selectDayCount(int nextDays) {
+    final clamped = nextDays.clamp(1, 4);
+    if (clamped == _dayCount) return;
+    final trimmed = _poiSelection.withMaxMandatoryPois(
+      PlanningPoiSelection.maxMandatoryPois * clamped,
+    );
+    setState(() {
+      _formError = null;
+      _multiDayHoursError = null;
+      _dayCount = clamped;
+      _poiSelection = trimmed.selection;
+      if (clamped > 1) {
+        _dayHours = _resizeDayHours(_dayHours, clamped);
+        final stay = widget.initialStay;
+        if (_lodgingPoi == null &&
+            stay != null &&
+            !_mandatoryPois.any((p) => p.id == stay.poiId)) {
+          _lodgingPoi = TripPlace(poiId: stay.poiId, name: stay.name);
+        }
+      } else {
+        _dayHours = const [];
+      }
+    });
+    if (trimmed.droppedCount > 0 && mounted) {
+      final kept = trimmed.selection.mandatoryPois.length;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Đã giữ $kept điểm (ưu tiên điểm khám phá chính) theo giới hạn tối đa cho $clamped ngày.',
+            ),
+          ),
+        );
+    }
+  }
+
+  Future<void> _pickLodging() async {
+    final repo = _stayRepository;
+    if (repo == null) return;
+    final picked = await showLodgingPickerSheet(
+      context,
+      repository: repo,
+      excludedPoiIds: {for (final p in _mandatoryPois) p.id},
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _formError = null;
+      _lodgingPoi = picked;
+    });
+  }
+
+  Future<void> _pickMultiDayTime(int dayIndex, {required bool isStart}) async {
+    if (dayIndex < 0 || dayIndex >= _dayHours.length) return;
+    final current = _dayHours[dayIndex];
+    final initialMinutes = isStart ? current.startMinutes : current.endMinutes;
+    final picked = await showCoastalTimePickerSheet(
+      context: context,
+      title: isStart
+          ? 'Giờ bắt đầu Ngày ${dayIndex + 1}'
+          : 'Giờ kết thúc Ngày ${dayIndex + 1}',
+      initialTime: TimeOfDay(
+        hour: initialMinutes ~/ 60,
+        minute: initialMinutes % 60,
+      ),
+      selectedDate: _startAt.add(Duration(days: dayIndex)),
+    );
+    if (picked == null || !mounted) return;
+    final minutes = picked.hour * 60 + picked.minute;
+    final updated = isStart
+        ? TripDayHours(startMinutes: minutes, endMinutes: current.endMinutes)
+        : TripDayHours(startMinutes: current.startMinutes, endMinutes: minutes);
+    final nextList = List<TripDayHours>.of(_dayHours)..[dayIndex] = updated;
+    setState(() {
+      _formError = null;
+      _dayHours = nextList;
+      _multiDayHoursError = _validateMultiDayHours(nextList);
+    });
+  }
+
+  static String? _validateMultiDayHours(List<TripDayHours> days) {
+    for (var i = 0; i < days.length; i++) {
+      final day = days[i];
+      if (day.endMinutes <= day.startMinutes) {
+        return 'Ngày ${i + 1}: giờ kết thúc phải sau giờ bắt đầu trong cùng ngày.';
+      }
+      if (day.durationMinutes < minAvailableMinutes) {
+        return 'Ngày ${i + 1}: thời lượng tối thiểu là 1 giờ.';
+      }
+      if (day.durationMinutes > maxAvailableMinutes) {
+        return 'Ngày ${i + 1}: thời lượng tối đa là 16 giờ.';
+      }
+    }
+    return null;
+  }
+
   void _submit() {
     final startLocation = _startLocation;
     final explorationPoi = _explorationPoi;
@@ -880,6 +1117,53 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
 
     if (_budgetError != null) {
       setState(() => _formError = _budgetError);
+      return;
+    }
+
+    if (_multiDayTripsEnabled && _dayCount > 1) {
+      final days = _resizeDayHours(_dayHours, _dayCount);
+      final hoursError = _validateMultiDayHours(days);
+      if (hoursError != null) {
+        setState(() {
+          _multiDayHoursError = hoursError;
+          _formError = hoursError;
+        });
+        return;
+      }
+      final day1Start = DateTime.utc(
+        _startAt.year,
+        _startAt.month,
+        _startAt.day,
+        days.first.startMinutes ~/ 60,
+        days.first.startMinutes % 60,
+      );
+      if (day1Start.isBefore(planningWallClockNow())) {
+        setState(() {
+          _formError = 'Thời gian bắt đầu Ngày 1 không được ở quá khứ.';
+        });
+        return;
+      }
+      context.read<CreateItineraryCubit>().generateTrip(
+        CreateTripRequest(
+          title: _tripTitleController.text,
+          startDate: DateTime(_startAt.year, _startAt.month, _startAt.day),
+          days: days,
+          timeZoneId: _planningTimeZone,
+          startLatitude: startLocation.latitude,
+          startLongitude: startLocation.longitude,
+          startLocationName: normalizeStartLocationName(_startLabel),
+          explorationLatitude: explorationPoi.latitude,
+          explorationLongitude: explorationPoi.longitude,
+          searchRadiusKm: _searchRadiusKm,
+          endPoiId: _returnToStart ? null : _endPoi?.id,
+          lodgingPoiId: _lodgingPoi?.poiId,
+          transportMode: _transportMode,
+          budgetVnd: _budgetVnd,
+          mandatoryPoiIds: _mandatoryPois.map((poi) => poi.id).toList(),
+          restPreference: _restPreference,
+          lunchBreak: _lunchBreak,
+        ),
+      );
       return;
     }
 
@@ -1934,9 +2218,11 @@ final class _SettingsCard extends StatelessWidget {
     required this.onRestChanged,
     required this.onLunchBreakChanged,
     required this.onBudgetChanged,
+    this.isMultiDay = false,
   });
 
   final CoastalPalette palette;
+  final bool isMultiDay;
   final DateTime startAt;
   final TimeOfDay endTime;
   final int? availableMinutes;
@@ -2028,7 +2314,9 @@ final class _SettingsCard extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            'Chuyến đi trong một ngày, từ 1 giờ đến 16 giờ',
+            isMultiDay
+                ? 'Chọn ngày bắt đầu, phương tiện và ngân sách cho cả chuyến'
+                : 'Chuyến đi trong một ngày, từ 1 giờ đến 16 giờ',
             style: TextStyle(fontSize: 11.5, color: palette.secondary),
           ),
           const SizedBox(height: 12),
@@ -2040,175 +2328,178 @@ final class _SettingsCard extends StatelessWidget {
             icon: Icons.calendar_today_outlined,
             onTap: enabled ? onPickDate : null,
           ),
-          const SizedBox(height: 12),
-          Text(
-            'Khung giờ nhanh',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: palette.ink,
+          if (!isMultiDay) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Khung giờ nhanh',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: palette.ink,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          for (var i = 0; i < sessionPresets.length; i += 2) ...[
-            if (i > 0) const SizedBox(height: 8),
-            Row(
-              children: [
-                for (
-                  var j = i;
-                  j < i + 2 && j < sessionPresets.length;
-                  j++
-                ) ...[
-                  if (j > i) const SizedBox(width: 8),
-                  Expanded(
-                    child: Builder(
-                      builder: (context) {
-                        final (keyId, label, presetStart, presetEnd) =
-                            sessionPresets[j];
-                        final selected =
-                            startAt.hour == presetStart.hour &&
-                            startAt.minute == presetStart.minute &&
-                            endTime.hour == presetEnd.hour &&
-                            endTime.minute == presetEnd.minute;
-                        final rangeText =
-                            '${_clockLabel(presetStart.hour, presetStart.minute)}–${_clockLabel(presetEnd.hour, presetEnd.minute)}';
-                        return InkWell(
-                          key: Key('session_preset_$keyId'),
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: enabled
-                              ? () => onSessionPresetTap(presetStart, presetEnd)
-                              : null,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 140),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? palette.primary
-                                  : palette.surface,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
+            const SizedBox(height: 8),
+            for (var i = 0; i < sessionPresets.length; i += 2) ...[
+              if (i > 0) const SizedBox(height: 8),
+              Row(
+                children: [
+                  for (
+                    var j = i;
+                    j < i + 2 && j < sessionPresets.length;
+                    j++
+                  ) ...[
+                    if (j > i) const SizedBox(width: 8),
+                    Expanded(
+                      child: Builder(
+                        builder: (context) {
+                          final (keyId, label, presetStart, presetEnd) =
+                              sessionPresets[j];
+                          final selected =
+                              startAt.hour == presetStart.hour &&
+                              startAt.minute == presetStart.minute &&
+                              endTime.hour == presetEnd.hour &&
+                              endTime.minute == presetEnd.minute;
+                          final rangeText =
+                              '${_clockLabel(presetStart.hour, presetStart.minute)}–${_clockLabel(presetEnd.hour, presetEnd.minute)}';
+                          return InkWell(
+                            key: Key('session_preset_$keyId'),
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: enabled
+                                ? () =>
+                                      onSessionPresetTap(presetStart, presetEnd)
+                                : null,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
                                 color: selected
                                     ? palette.primary
-                                    : palette.border,
+                                    : palette.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: selected
+                                      ? palette.primary
+                                      : palette.border,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    label,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: selected
+                                          ? palette.onPrimary
+                                          : palette.ink,
+                                    ),
+                                  ),
+                                  Text(
+                                    rangeText,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: selected
+                                          ? palette.onPrimary.withValues(
+                                              alpha: 0.85,
+                                            )
+                                          : palette.secondary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  label,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: selected
-                                        ? palette.onPrimary
-                                        : palette.ink,
-                                  ),
-                                ),
-                                Text(
-                                  rangeText,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: selected
-                                        ? palette.onPrimary.withValues(
-                                            alpha: 0.85,
-                                          )
-                                        : palette.secondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ],
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _MiniTapField(
-                  fieldKey: const Key('start_time_field'),
-                  palette: palette,
-                  label: 'Giờ xuất phát',
-                  value: _clockLabel(startAt.hour, startAt.minute),
-                  icon: Icons.schedule_outlined,
-                  onTap: enabled ? onPickStartTime : null,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _MiniTapField(
-                  fieldKey: const Key('end_time_field'),
-                  palette: palette,
-                  label: 'Giờ kết thúc',
-                  value: _clockLabel(endTime.hour, endTime.minute),
-                  icon: Icons.schedule_outlined,
-                  onTap: enabled ? onPickEndTime : null,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  'Thời lượng dự kiến',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: palette.ink,
-                  ),
-                ),
-                if (availableMinutes != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.softAccent,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      _endBadgeLabel(),
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: palette.primary,
+                          );
+                        },
                       ),
                     ),
+                  ],
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _MiniTapField(
+                    fieldKey: const Key('start_time_field'),
+                    palette: palette,
+                    label: 'Giờ xuất phát',
+                    value: _clockLabel(startAt.hour, startAt.minute),
+                    icon: Icons.schedule_outlined,
+                    onTap: enabled ? onPickStartTime : null,
                   ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _MiniTapField(
+                    fieldKey: const Key('end_time_field'),
+                    palette: palette,
+                    label: 'Giờ kết thúc',
+                    value: _clockLabel(endTime.hour, endTime.minute),
+                    icon: Icons.schedule_outlined,
+                    onTap: enabled ? onPickEndTime : null,
+                  ),
+                ),
               ],
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 5),
-            child: Text(
-              durationError ?? _endHelperLabel(),
-              key: const Key('available_time_helper'),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: durationError == null
-                    ? palette.secondary
-                    : palette.error,
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Thời lượng dự kiến',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: palette.ink,
+                    ),
+                  ),
+                  if (availableMinutes != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.softAccent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        _endBadgeLabel(),
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: palette.primary,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text(
+                durationError ?? _endHelperLabel(),
+                key: const Key('available_time_helper'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: durationError == null
+                      ? palette.secondary
+                      : palette.error,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           Text(
             'Phương tiện di chuyển',
@@ -2331,8 +2622,12 @@ final class _SettingsCard extends StatelessWidget {
             enabled: enabled,
             keyboardType: TextInputType.number,
             decoration: InputDecoration(
-              labelText: 'Ngân sách (VNĐ, tùy chọn)',
-              helperText: 'Chỉ tính vé tham quan và ăn uống dự kiến.',
+              labelText: isMultiDay
+                  ? 'Ngân sách cả chuyến (VNĐ, tùy chọn)'
+                  : 'Ngân sách (VNĐ, tùy chọn)',
+              helperText: isMultiDay
+                  ? 'Ngân sách chung cho toàn bộ các ngày; chỉ tính vé tham quan và ăn uống dự kiến.'
+                  : 'Chỉ tính vé tham quan và ăn uống dự kiến.',
               errorText: budgetError,
               prefixText: '₫ ',
             ),
@@ -2448,12 +2743,14 @@ final class _MandatoryPois extends StatelessWidget {
     required this.enabled,
     required this.onAdd,
     required this.onRemove,
+    this.maxCount = PlanningPoiSelection.maxMandatoryPois,
     this.onMakePrimary,
     this.primaryPoiId,
   });
 
   final CoastalPalette palette;
   final List<SelectablePoi> pois;
+  final int maxCount;
   final bool enabled;
   final VoidCallback onAdd;
   final ValueChanged<SelectablePoi> onRemove;
@@ -2462,7 +2759,7 @@ final class _MandatoryPois extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isAtLimit = pois.length >= PlanningPoiSelection.maxMandatoryPois;
+    final isAtLimit = pois.length >= maxCount;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -2484,8 +2781,8 @@ final class _MandatoryPois extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             isAtLimit
-                ? 'Đã chọn tối đa 6 điểm.'
-                : 'Chọn tối đa 6 địa điểm bạn không muốn bỏ lỡ.',
+                ? 'Đã chọn tối đa $maxCount điểm.'
+                : 'Chọn tối đa $maxCount địa điểm bạn không muốn bỏ lỡ.',
             style: TextStyle(fontSize: 11.5, color: palette.secondary),
           ),
           if (pois.isNotEmpty) ...[
@@ -2560,6 +2857,8 @@ final class _StickyPlanFooter extends StatelessWidget {
     required this.searchRadiusKm,
     required this.isGenerating,
     required this.onSubmit,
+    this.dayCount = 1,
+    this.retryAfterSeconds,
   });
 
   final CoastalPalette palette;
@@ -2567,6 +2866,8 @@ final class _StickyPlanFooter extends StatelessWidget {
   final bool hasRoute;
   final DateTime startAt;
   final int? availableMinutes;
+  final int dayCount;
+  final int? retryAfterSeconds;
   final TransportMode transportMode;
   final double searchRadiusKm;
   final bool isGenerating;
@@ -2576,11 +2877,14 @@ final class _StickyPlanFooter extends StatelessWidget {
       '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 
   String _timeSummary() {
+    final dd = startAt.day.toString().padLeft(2, '0');
+    final mm = startAt.month.toString().padLeft(2, '0');
+    if (dayCount > 1) {
+      return '$dayCount ngày (từ $dd/$mm)';
+    }
     final minutes = availableMinutes;
     if (minutes == null) return 'Thời lượng chưa hợp lệ';
     final end = startAt.add(Duration(minutes: minutes));
-    final dd = startAt.day.toString().padLeft(2, '0');
-    final mm = startAt.month.toString().padLeft(2, '0');
     final shortDur = minutes % 60 == 0
         ? '${minutes ~/ 60}h'
         : '${minutes ~/ 60}h${minutes % 60}p';
@@ -2635,7 +2939,11 @@ final class _StickyPlanFooter extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  onPressed: isGenerating ? null : onSubmit,
+                  onPressed:
+                      isGenerating ||
+                          (retryAfterSeconds != null && retryAfterSeconds! > 0)
+                      ? null
+                      : onSubmit,
                   child: isGenerating
                       ? SizedBox.square(
                           dimension: 20,
@@ -2644,7 +2952,13 @@ final class _StickyPlanFooter extends StatelessWidget {
                             color: palette.onPrimary,
                           ),
                         )
-                      : const Text('Tạo lịch trình tối ưu'),
+                      : Text(
+                          retryAfterSeconds != null && retryAfterSeconds! > 0
+                              ? 'Thử lại sau $retryAfterSeconds giây'
+                              : (dayCount > 1
+                                    ? 'Tạo chuyến $dayCount ngày'
+                                    : 'Tạo lịch trình tối ưu'),
+                        ),
                 ),
               ),
             ],

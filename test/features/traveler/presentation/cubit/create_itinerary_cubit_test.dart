@@ -1,12 +1,17 @@
 import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_stop.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/plan_feasibility.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/plan_feasibility_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_itinerary_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_itinerary_state.dart';
 
@@ -231,6 +236,226 @@ void main() {
       await cubit.close();
     },
   );
+
+  group('UC-10 multi-day generateTrip', () {
+    CreateTripRequest tripRequest({String? title = 'Đà Nẵng 2 ngày'}) =>
+        CreateTripRequest(
+          title: title,
+          startDate: DateTime(2026, 12, 21),
+          days: const [TripDayHours.standard, TripDayHours.standard],
+          timeZoneId: 'Asia/Ho_Chi_Minh',
+          startLatitude: 16.0544,
+          startLongitude: 108.2022,
+          explorationLatitude: 16.0471,
+          explorationLongitude: 108.2068,
+          searchRadiusKm: 10,
+          transportMode: TransportMode.motorbike,
+          restPreference: RestPreference.auto,
+          mandatoryPoiIds: const [12],
+        );
+
+    final sampleTrip = MultiDayTrip(
+      tripId: 7,
+      title: 'Đà Nẵng 2 ngày',
+      startDate: DateTime.utc(2026, 12, 21),
+      dayCount: 2,
+      timeZoneId: 'Asia/Ho_Chi_Minh',
+      days: [
+        TripDaySummary(
+          dayNo: 1,
+          date: DateTime.utc(2026, 12, 21),
+          itineraryId: 101,
+          schedulingRequestId: 201,
+          status: 'Draft',
+          lateMinutes: 0,
+          totalEstimatedCost: 0,
+          stopCount: 3,
+        ),
+      ],
+    );
+
+    test(
+      'reuses Idempotency-Key on 503 retry and rotates on payload change',
+      () async {
+        final tripRepo = _FakeTripRepository(
+          outcomes: [
+            const ServerFailure('Dịch vụ tạm gián đoạn. Vui lòng thử lại.'),
+            sampleTrip,
+          ],
+        );
+        var keyNo = 0;
+        final cubit = CreateItineraryCubit(
+          repository: _FailingRepository(),
+          tripRepository: tripRepo,
+          operationKeyFactory: () => 'trip-key-${++keyNo}',
+        );
+
+        await cubit.generateTrip(tripRequest());
+        expect(cubit.state.status, CreateItineraryStatus.failure);
+        await cubit.generateTrip(tripRequest());
+        expect(cubit.state.status, CreateItineraryStatus.success);
+        expect(cubit.state.tripResult, sampleTrip);
+        expect(tripRepo.keys, ['trip-key-1', 'trip-key-1']);
+
+        // Changed payload after another failure gets a fresh key.
+        tripRepo.outcomes.addAll([
+          const ServerFailure('Lỗi tạm thời'),
+          const ServerFailure('Lỗi tạm thời'),
+        ]);
+        await cubit.generateTrip(tripRequest(title: 'A'));
+        await cubit.generateTrip(tripRequest(title: 'B'));
+        expect(tripRepo.keys.sublist(2), ['trip-key-2', 'trip-key-3']);
+        await cubit.close();
+      },
+    );
+
+    test('rotates key on 409 payload mismatch', () async {
+      final tripRepo = _FakeTripRepository(
+        outcomes: [const ConflictFailure('Xung đột', null, true), sampleTrip],
+      );
+      var keyNo = 0;
+      final cubit = CreateItineraryCubit(
+        repository: _FailingRepository(),
+        tripRepository: tripRepo,
+        operationKeyFactory: () => 'trip-key-${++keyNo}',
+      );
+
+      await cubit.generateTrip(tripRequest());
+      await cubit.generateTrip(tripRequest());
+      expect(tripRepo.keys, ['trip-key-1', 'trip-key-2']);
+      await cubit.close();
+    });
+
+    test(
+      '422 does not call previewPlan and does not flag InfeasibleScheduleDialog',
+      () async {
+        final previewRepo = _CountingPreviewRepository();
+        final tripRepo = _FakeTripRepository(
+          outcomes: [
+            const ConstraintFailure('Ngày 2 không xếp được lịch trình.', 2),
+          ],
+        );
+        final cubit = CreateItineraryCubit(
+          repository: _FailingRepository(),
+          feasibilityRepository: previewRepo,
+          tripRepository: tripRepo,
+          operationKeyFactory: () => 'trip-key-1',
+        );
+
+        await cubit.generateTrip(tripRequest());
+
+        expect(previewRepo.calls, 0);
+        expect(cubit.state.status, CreateItineraryStatus.failure);
+        expect(cubit.state.isConstraintFailure, isFalse);
+        expect(cubit.state.isMultiDayFailure, isTrue);
+        expect(cubit.state.message, contains('Ngày 2'));
+        await cubit.close();
+      },
+    );
+
+    test('429 starts a 1-second countdown and cancels cleanly on close', () {
+      fakeAsync((async) {
+        final tripRepo = _FakeTripRepository(
+          outcomes: [
+            const RateLimitFailure(
+              'Bạn thao tác quá nhanh. Vui lòng đợi 3 giây rồi thử lại.',
+              3,
+            ),
+          ],
+        );
+        final cubit = CreateItineraryCubit(
+          repository: _FailingRepository(),
+          tripRepository: tripRepo,
+          operationKeyFactory: () => 'trip-key-1',
+        );
+        final countdowns = <int?>[];
+        final sub = cubit.stream.listen(
+          (s) => countdowns.add(s.retryAfterSeconds),
+        );
+
+        unawaited(cubit.generateTrip(tripRequest()));
+        async.flushMicrotasks();
+        expect(cubit.state.retryAfterSeconds, 3);
+
+        async.elapse(const Duration(seconds: 1));
+        expect(cubit.state.retryAfterSeconds, 2);
+        expect(
+          cubit.state.message,
+          'Bạn thao tác quá nhanh. Vui lòng đợi 2 giây rồi thử lại.',
+        );
+
+        async.elapse(const Duration(seconds: 2));
+        expect(cubit.state.retryAfterSeconds, 0);
+        expect(
+          cubit.state.message,
+          'Bạn có thể thử tạo lại chuyến đi ngay bây giờ.',
+        );
+        expect(cubit.state.message, isNot(contains('Vui lòng đợi')));
+        expect(cubit.state.message, isNot(contains('3 giây')));
+
+        unawaited(sub.cancel());
+        unawaited(cubit.close());
+        async.flushMicrotasks();
+        expect(countdowns, [null, 3, 2, 1, 0]);
+      });
+    });
+
+    test('404 surfaces feature-disabled Vietnamese message', () async {
+      final tripRepo = _FakeTripRepository(
+        outcomes: [
+          const NotFoundFailure(
+            'Tính năng lập chuyến nhiều ngày hiện chưa được bật trên hệ thống.',
+          ),
+        ],
+      );
+      final cubit = CreateItineraryCubit(
+        repository: _FailingRepository(),
+        tripRepository: tripRepo,
+      );
+
+      await cubit.generateTrip(tripRequest());
+
+      expect(
+        cubit.state.message,
+        'Tính năng lập chuyến nhiều ngày hiện chưa được bật trên hệ thống.',
+      );
+      await cubit.close();
+    });
+  });
+}
+
+final class _FakeTripRepository implements TripRepository {
+  _FakeTripRepository({required List<Object> outcomes})
+    : outcomes = List<Object>.from(outcomes);
+
+  final List<Object> outcomes;
+  final keys = <String>[];
+
+  @override
+  Future<MultiDayTrip> createTrip({
+    required CreateTripRequest request,
+    required String idempotencyKey,
+  }) async {
+    keys.add(idempotencyKey);
+    final next = outcomes.removeAt(0);
+    if (next is MultiDayTrip) return next;
+    throw next;
+  }
+
+  @override
+  Future<MultiDayTrip> getTrip(int tripId) => throw UnimplementedError();
+}
+
+final class _CountingPreviewRepository implements PlanFeasibilityRepository {
+  int calls = 0;
+
+  @override
+  Future<PlanFeasibility> previewPlan({
+    required ItineraryGenerationRequest request,
+  }) async {
+    calls++;
+    throw UnimplementedError();
+  }
 }
 
 const _generatedItinerary = GeneratedItinerary(
