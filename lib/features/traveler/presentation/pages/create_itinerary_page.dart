@@ -153,6 +153,12 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     _startAt = planningWallClockNow().add(const Duration(minutes: 30));
     _endTime = TimeOfDay.fromDateTime(_startAt.add(const Duration(hours: 8)));
     _restoreDraft();
+    if (_multiDayTripsEnabled && _dayCount > 1) {
+      // After the first frame: the move shows a snack bar.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _moveTripStartOutOfThePast();
+      });
+    }
     // A stay passed to this page wins over the drafted start point.
     final stay = widget.initialStay;
     final start = stay?.startPoint;
@@ -1004,6 +1010,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
   void _selectDayCount(int nextDays) {
     final clamped = nextDays.clamp(1, 4);
     if (clamped == _dayCount) return;
+    final wasSingleDay = _dayCount == 1;
     final trimmed = _poiSelection.withMaxMandatoryPois(
       PlanningPoiSelection.maxMandatoryPois * clamped,
     );
@@ -1024,6 +1031,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
         _dayHours = const [];
       }
     });
+    if (wasSingleDay && clamped > 1) _moveTripStartOutOfThePast();
     if (trimmed.droppedCount > 0 && mounted) {
       final kept = trimmed.selection.mandatoryPois.length;
       ScaffoldMessenger.of(context)
@@ -1036,6 +1044,29 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
           ),
         );
     }
+  }
+
+  /// Day 1 defaults to 08:00, which is already over for a trip that starts
+  /// today after that hour. Moves the start date forward and says so.
+  void _moveTripStartOutOfThePast() {
+    if (_dayHours.isEmpty) return;
+    final moved = firstTripStartDate(
+      selected: _startAt,
+      day1: _dayHours.first,
+      now: planningWallClockNow(),
+    );
+    if (moved == _startAt) return;
+    setState(() => _startAt = moved);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Giờ bắt đầu Ngày 1 hôm nay đã qua, đã chuyển ngày đi sang '
+          '${moved.day.toString().padLeft(2, '0')}/'
+          '${moved.month.toString().padLeft(2, '0')}.',
+        ),
+      ),
+    );
   }
 
   Future<void> _pickLodging() async {
