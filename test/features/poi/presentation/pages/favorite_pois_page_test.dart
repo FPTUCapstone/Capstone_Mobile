@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/list_favorite_pois_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/set_poi_favorite_use_case.dart';
@@ -88,6 +90,35 @@ void main() {
 
     expect(find.text('Chưa có địa điểm yêu thích'), findsOneWidget);
     expect(find.text('Khám phá địa điểm'), findsOneWidget);
+    expect(find.text('Lập lịch chuyến mới'), findsNothing);
+  });
+
+  testWidgets('leads to planning and says where the saved places are', (
+    tester,
+  ) async {
+    final cubit = await pumpPage(tester, FakeFavoriteListRepository(total: 2));
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) =>
+              BlocProvider.value(value: cubit, child: const FavoritePoisPage()),
+        ),
+        GoRoute(
+          path: AppRoutes.createItinerary,
+          builder: (_, _) => const Scaffold(body: Text('planning form')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('mở tab "Yêu thích"'), findsOneWidget);
+    await tester.tap(find.text('Lập lịch chuyến mới'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('planning form'), findsOneWidget);
   });
 
   testWidgets('a failed load offers a retry', (tester) async {
