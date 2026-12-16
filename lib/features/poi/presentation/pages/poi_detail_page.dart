@@ -187,6 +187,18 @@ class _PoiDetailContent extends StatelessWidget {
                           icon: const Icon(Icons.playlist_add),
                           label: const Text('Thêm vào lịch trình'),
                         ),
+                        OutlinedButton.icon(
+                          onPressed: () =>
+                              context.push(AppRoutes.createItinerary),
+                          icon: const Icon(Icons.edit_calendar_outlined),
+                          label: const Text('Lập lịch chuyến mới'),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Muốn đưa địa điểm này vào chuyến mới: thả tim, rồi '
+                          'chọn nó ở tab "Yêu thích" khi lập lịch.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       ],
                       const SizedBox(height: 16),
                       _SectionCard(
