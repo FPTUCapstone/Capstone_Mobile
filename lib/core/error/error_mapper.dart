@@ -133,6 +133,10 @@ abstract final class ErrorMapper {
           true,
         );
       }
+      if (extractErrorCode(responseData) ==
+          'travel_group.trip_already_grouped') {
+        return const ConflictFailure('Chuyến đi này đã có nhóm du lịch.');
+      }
       if (extractErrorCode(responseData) == 'itinerary.version_changed') {
         return const ConflictFailure(
           'Lịch trình vừa thay đổi. Vui lòng thử lại.',

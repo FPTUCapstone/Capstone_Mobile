@@ -1717,7 +1717,8 @@ final class _DetailContent extends StatelessWidget {
                     itineraryId: detail.itineraryId,
                   ),
                 ],
-                if (detail.canManage && detail.tripId == null) ...[
+                // On a day of a trip the group covers every day.
+                if (detail.canManage) ...[
                   const SizedBox(height: AppSpacing.sm),
                   OutlinedButton.icon(
                     key: const Key('create_travel_group_button'),
@@ -1734,15 +1735,17 @@ final class _DetailContent extends StatelessWidget {
                                       )
                                       .poiName
                                 : null;
-                            final dateRange = tripSchedule(
-                              detail.validFrom,
-                              detail.validTo,
-                            );
+                            final dayTrip = trip;
+                            final dateRange = dayTrip == null
+                                ? tripSchedule(detail.validFrom, detail.validTo)
+                                : '${tripDate(dayTrip.startDate)} – '
+                                      '${tripDate(dayTrip.days.last.date)}';
                             context.push(
                               AppRoutes.createTravelGroup,
                               extra: CreateTravelGroupRouteArgs(
                                 itineraryId: detail.itineraryId,
                                 itineraryTitle:
+                                    dayTrip?.title ??
                                     detail.title ??
                                     'Lịch trình #${detail.itineraryId}',
                                 destination: destination,
@@ -1753,6 +1756,12 @@ final class _DetailContent extends StatelessWidget {
                     icon: const Icon(Icons.group_add_outlined),
                     label: const Text('Tạo nhóm du lịch'),
                   ),
+                  if (isMultiDay)
+                    Text(
+                      'Một nhóm dùng chung cho cả chuyến.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                 ],
               ],
             ),
