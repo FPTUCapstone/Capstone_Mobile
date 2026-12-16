@@ -142,6 +142,26 @@ final class TripDayHours extends Equatable {
   List<Object?> get props => [startMinutes, endMinutes];
 }
 
+/// The start date of a multi-day trip: [selected] while day 1 has not begun at
+/// [now], otherwise the first later day whose day 1 start is still ahead. The
+/// time of day of [selected] is kept; day 1 starts at [day1].
+DateTime firstTripStartDate({
+  required DateTime selected,
+  required TripDayHours day1,
+  required DateTime now,
+}) {
+  DateTime startOf(DateTime date) =>
+      DateTime.utc(date.year, date.month, date.day, 0, day1.startMinutes);
+  var date = selected;
+  if (startOf(date).isBefore(now)) {
+    date = DateTime.utc(now.year, now.month, now.day, date.hour, date.minute);
+    if (startOf(date).isBefore(now)) {
+      date = date.add(const Duration(days: 1));
+    }
+  }
+  return date;
+}
+
 /// Immutable contract for one `POST /api/v1/trips` attempt.
 final class CreateTripRequest extends Equatable {
   const CreateTripRequest({

@@ -348,6 +348,48 @@ void main() {
     },
   );
 
+  testWidgets(
+    'moves a restored multi-day draft forward when day 1 has already begun',
+    (tester) async {
+      final now = planningWallClockNow();
+      // Later today, but day 1 starts at 00:00, which is already over.
+      final drafted = now.add(const Duration(minutes: 1));
+      draftStore.draft = (
+        startLocation: const DeviceLocation(latitude: 16.05, longitude: 108.2),
+        startLabel: 'Sân bay Đà Nẵng',
+        explorationPoi: _poi(1, 'Cầu Rồng'),
+        endPoi: null,
+        mandatoryPois: [_poi(1, 'Cầu Rồng')],
+        startAt: drafted,
+        endTime: const TimeOfDay(hour: 20, minute: 0),
+        availableMinutes: 720,
+        durationError: null,
+        transportMode: TransportMode.motorbike,
+        restPreference: RestPreference.auto,
+        returnToStart: true,
+        searchRadiusKm: 10,
+        lunchBreak: false,
+        budgetText: '',
+        budgetVnd: null,
+        budgetError: null,
+        dayCount: 2,
+        tripTitle: '',
+        dayHours: const [
+          TripDayHours(startMinutes: 0, endMinutes: 600),
+          TripDayHours.standard,
+        ],
+        lodgingPoi: null,
+      );
+
+      await pumpForm(tester, multiDayTripsEnabled: true);
+
+      final expected = DateTime.utc(now.year, now.month, now.day + 1);
+      final actual = draftStore.draft!.startAt;
+      expect(DateTime.utc(actual.year, actual.month, actual.day), expected);
+      expect(find.textContaining('đã chuyển ngày đi sang'), findsOneWidget);
+    },
+  );
+
   testWidgets('429 locks submit button with countdown label', (tester) async {
     final tripRepo = _FakeTripRepo(
       error: const RateLimitFailure(
