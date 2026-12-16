@@ -144,6 +144,20 @@ void main() {
     expect(failure.message, 'Không tìm thấy nội dung yêu cầu.');
   });
 
+  test('explains that the trip already has a travel group', () {
+    final failure = ErrorMapper.toFailure(
+      responseError(
+        statusCode: 409,
+        data: {
+          'code': 'travel_group.trip_already_grouped',
+          'detail': 'This trip already has a travel group.',
+        },
+      ),
+    );
+
+    expect(failure, const ConflictFailure('Chuyến đi này đã có nhóm du lịch.'));
+  });
+
   test('maps HTTP 401 to AuthenticationFailure', () {
     final failure = ErrorMapper.toFailure(responseError(statusCode: 401));
 

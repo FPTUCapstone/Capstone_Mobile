@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
+import 'package:trip_mate_mobile/app/router/create_travel_group_route_args.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
@@ -115,6 +116,7 @@ void main() {
     ItinerarySuggestionRepository? suggestionRepo,
     int initialItineraryId = 101,
     MultiDayTrip? initialTrip,
+    void Function(Object? extra)? onCreateGroup,
   }) async {
     final router = GoRouter(
       initialLocation: '/home',
@@ -132,6 +134,13 @@ void main() {
               child: const Text('OPEN'),
             ),
           ),
+        ),
+        GoRoute(
+          path: AppRoutes.createTravelGroup,
+          builder: (_, state) {
+            onCreateGroup?.call(state.extra);
+            return const Scaffold(body: Text('CREATE_GROUP'));
+          },
         ),
         GoRoute(
           path: AppRoutes.itineraryDetail,
@@ -163,7 +172,7 @@ void main() {
   }
 
   testWidgets(
-    'shows trip header, lodging, unplacedPlaces, day tabs with lateMinutes, and hides Create Travel Group',
+    'shows trip header, lodging, unplacedPlaces, day tabs with lateMinutes',
     (tester) async {
       final itineraryRepo = _FakeItineraryRepo({101: _detail(id: 101)});
       final tripRepo = _FakeTripRepo([
@@ -189,9 +198,52 @@ void main() {
       expect(find.byKey(const Key('trip_day_tab_1')), findsOneWidget);
       expect(find.byKey(const Key('trip_day_tab_2')), findsOneWidget);
       expect(find.byKey(const Key('trip_day_late_2')), findsOneWidget);
-      expect(find.byKey(const Key('create_travel_group_button')), findsNothing);
     },
   );
+
+  testWidgets(
+    'the owner creates one travel group for the whole trip from a day',
+    (tester) async {
+      Object? args;
+      await pumpMultiDayDetail(
+        tester,
+        itineraryRepo: _FakeItineraryRepo({101: _detail(id: 101)}),
+        tripRepo: _FakeTripRepo([_trip()]),
+        onCreateGroup: (extra) => args = extra,
+      );
+
+      final button = find.byKey(const Key('create_travel_group_button'));
+      await tester.scrollUntilVisible(
+        button,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      expect(find.text('Một nhóm dùng chung cho cả chuyến.'), findsOneWidget);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      final group = args! as CreateTravelGroupRouteArgs;
+      expect(group.itineraryId, 101);
+      expect(group.itineraryTitle, 'Đà Nẵng 2 ngày');
+      expect(group.dateRange, allOf(contains('21'), contains('22')));
+    },
+  );
+
+  testWidgets('a trip member cannot create a travel group', (tester) async {
+    await pumpMultiDayDetail(
+      tester,
+      itineraryRepo: _FakeItineraryRepo({
+        101: _detail(id: 101, canManage: false),
+      }),
+      tripRepo: _FakeTripRepo([_trip()]),
+    );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('create_travel_group_button')), findsNothing);
+  });
 
   testWidgets(
     'switching day tab uses pushReplacement so Back returns to previous screen and fresh GET /trips is called',
