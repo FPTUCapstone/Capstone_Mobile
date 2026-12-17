@@ -7,10 +7,36 @@ import 'package:trip_mate_mobile/features/booking_cancellation/domain/usecases/g
 import 'package:trip_mate_mobile/features/booking_cancellation/presentation/cubit/booking_cancellation_cubit.dart';
 import 'package:trip_mate_mobile/features/booking_cancellation/presentation/cubit/booking_cancellation_state.dart';
 
+const _group = [
+  BookingCancellationParticipant(
+    participantId: 11,
+    fullName: 'An',
+    participantType: 'Adult',
+    isCancelled: false,
+    paidShare: 900000,
+  ),
+  BookingCancellationParticipant(
+    participantId: 12,
+    fullName: 'Binh',
+    participantType: 'Adult',
+    isCancelled: false,
+    paidShare: 900000,
+  ),
+  BookingCancellationParticipant(
+    participantId: 13,
+    fullName: 'Cuc',
+    participantType: 'Child',
+    isCancelled: false,
+    paidShare: 450000,
+  ),
+];
+
 BookingCancellationPreview preview({
   bool canCancel = true,
   String? blockingReasonCode,
   double estimatedRefundAmount = 300000,
+  bool partial = false,
+  String scope = 'Full',
 }) => BookingCancellationPreview(
   bookingId: 42,
   tourTitle: 'Hoi An Lantern Tour',
@@ -21,6 +47,9 @@ BookingCancellationPreview preview({
   blockingReasonCode: blockingReasonCode,
   estimatedRefundAmount: estimatedRefundAmount,
   refundStatus: estimatedRefundAmount > 0 ? 'Pending' : 'NotRequired',
+  participants: partial ? _group : const [],
+  partialCancellationAvailable: partial,
+  scope: scope,
 );
 
 final class FakeBookingCancellationRepository
@@ -28,10 +57,19 @@ final class FakeBookingCancellationRepository
   final List<Object> previewReads = [];
   final List<Object?> cancelCalls = [];
   final List<String> idempotencyKeysSeen = [];
+  final List<List<int>?> previewSelections = [];
+  final List<List<int>?> cancelSelections = [];
 
   @override
-  Future<BookingCancellationPreview> getPreview(int bookingId) async {
-    final next = previewReads.removeAt(0);
+  Future<BookingCancellationPreview> getPreview(
+    int bookingId, {
+    List<int>? participantIds,
+  }) async {
+    previewSelections.add(participantIds);
+    // The last queued answer is reused, so intermediate selections still get a preview.
+    final next = previewReads.length > 1
+        ? previewReads.removeAt(0)
+        : previewReads.first;
     if (next is BookingCancellationFailure) throw next;
     return next as BookingCancellationPreview;
   }
@@ -43,8 +81,10 @@ final class FakeBookingCancellationRepository
     String? reasonDetail,
     required bool confirmed,
     required String idempotencyKey,
+    List<int>? participantIds,
   }) async {
     idempotencyKeysSeen.add(idempotencyKey);
+    cancelSelections.add(participantIds);
     final next = cancelCalls.removeAt(0);
     if (next is BookingCancellationFailure) throw next;
   }
@@ -165,5 +205,94 @@ void main() {
     expect(cubit.state.phase, BookingCancellationPhase.failure);
     expect(cubit.state.preview, isNotNull);
     expect(cubit.state.failure, BookingCancellationFailureKind.system);
+  });
+
+  group('BR-158 partial cancellation', () {
+    test(
+      'selecting a traveller previews and cancels only that traveller',
+      () async {
+        repository.previewReads
+          ..add(preview(partial: true))
+          ..add(
+            preview(
+              partial: true,
+              scope: 'Partial',
+              estimatedRefundAmount: 900000,
+            ),
+          );
+        repository.cancelCalls.add('ok');
+        final cubit = buildCubit(repository);
+        await cubit.load();
+
+        cubit.setMode(BookingCancellationMode.partial);
+        cubit.toggleParticipant(12);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(repository.previewSelections.last, [12]);
+        expect(cubit.state.effectivePreview?.estimatedRefundAmount, 900000);
+        expect(cubit.state.canSubmit, isTrue);
+
+        await cubit.submit();
+
+        expect(cubit.state.phase, BookingCancellationPhase.success);
+        expect(repository.cancelSelections.single, [12]);
+      },
+    );
+
+    test('selecting every remaining traveller blocks submission', () async {
+      repository.previewReads.add(preview(partial: true));
+      final cubit = buildCubit(repository);
+      await cubit.load();
+
+      cubit.setMode(BookingCancellationMode.partial);
+      cubit
+        ..toggleParticipant(11)
+        ..toggleParticipant(12)
+        ..toggleParticipant(13);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(cubit.state.selectionCoversAll, isTrue);
+      expect(cubit.state.canSubmit, isFalse);
+    });
+
+    test('partial mode is unavailable when the server says so', () async {
+      repository.previewReads.add(preview());
+      final cubit = buildCubit(repository);
+      await cubit.load();
+
+      cubit.setMode(BookingCancellationMode.partial);
+
+      expect(cubit.state.mode, BookingCancellationMode.full);
+    });
+
+    test('a different selection uses a new idempotency key', () async {
+      repository.previewReads
+        ..add(preview(partial: true))
+        ..add(preview(partial: true, scope: 'Partial'))
+        ..add(preview(partial: true, scope: 'Partial'));
+      repository.cancelCalls
+        ..add(
+          const BookingCancellationFailure(
+            BookingCancellationFailureKind.system,
+          ),
+        )
+        ..add('ok');
+      final cubit = buildCubit(repository);
+      await cubit.load();
+      cubit.setMode(BookingCancellationMode.partial);
+      cubit.toggleParticipant(11);
+      await Future<void>.delayed(Duration.zero);
+      await cubit.submit();
+
+      cubit.toggleParticipant(12);
+      await Future<void>.delayed(Duration.zero);
+      cubit.toggleParticipant(11);
+      await Future<void>.delayed(Duration.zero);
+      await cubit.submit();
+
+      expect(repository.idempotencyKeysSeen, hasLength(2));
+      expect(repository.idempotencyKeysSeen.toSet(), hasLength(2));
+      expect(repository.cancelSelections.last, [12]);
+    });
   });
 }

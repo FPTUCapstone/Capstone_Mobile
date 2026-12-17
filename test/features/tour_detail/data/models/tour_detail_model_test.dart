@@ -586,4 +586,27 @@ void main() {
       expect(entity.hasDepositPolicy, isTrue);
     },
   );
+
+  test('reads whether a departure has reached its minimum participants', () {
+    final detail = TourDetailModel.fromJson(
+      _payload(
+        tweak: (json) => json
+          ..['schedules'] = [
+            {
+              ..._schedule(),
+              'minimumCapacity': 8,
+              'isDepartureGuaranteed': false,
+              'participantsNeededForGuarantee': 6,
+            },
+            {..._schedule(id: '502')},
+          ],
+      ),
+    ).toEntity();
+
+    final needsMore = detail.schedules.first;
+    expect(needsMore.showsGuarantee, isTrue);
+    expect(needsMore.isDepartureGuaranteed, isFalse);
+    expect(needsMore.participantsNeededForGuarantee, 6);
+    expect(detail.schedules.last.showsGuarantee, isFalse);
+  });
 }

@@ -154,6 +154,23 @@ class DepartureScheduleCard extends StatelessWidget {
                                     : formatVnd(infantPrice),
                               ),
                             ),
+                          if (schedule.showsGuarantee)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                schedule.isDepartureGuaranteed!
+                                    ? 'Đã đủ khách khởi hành'
+                                    : 'Cần thêm ${schedule.participantsNeededForGuarantee ?? 0} khách để chắc chắn khởi hành',
+                                key: const Key('departure-guarantee'),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: schedule.isDepartureGuaranteed!
+                                      ? c.brandTeal
+                                      : const Color(0xFFB45309),
+                                ),
+                              ),
+                            ),
                           if (meetingPoint != null && meetingPoint.isNotEmpty)
                             _DetailLine(
                               TourDetailStrings.meetingPointLine(meetingPoint),

@@ -1,5 +1,35 @@
 import 'package:equatable/equatable.dart';
 
+/// One traveller on the booking, as listed by the cancellation preview (BR-158).
+final class BookingCancellationParticipant extends Equatable {
+  const BookingCancellationParticipant({
+    required this.participantId,
+    required this.fullName,
+    required this.participantType,
+    required this.isCancelled,
+    required this.paidShare,
+  });
+
+  final int participantId;
+  final String fullName;
+
+  /// `Adult`, `Child` or `Infant`.
+  final String participantType;
+  final bool isCancelled;
+
+  /// The part of the booking's paid amount that belongs to this traveller.
+  final double paidShare;
+
+  @override
+  List<Object?> get props => [
+    participantId,
+    fullName,
+    participantType,
+    isCancelled,
+    paidShare,
+  ];
+}
+
 /// UC-41 preview shown before the Traveler confirms a cancellation
 /// (`GET /api/v1/bookings/{bookingId}/cancellation-preview`).
 final class BookingCancellationPreview extends Equatable {
@@ -14,6 +44,12 @@ final class BookingCancellationPreview extends Equatable {
     required this.refundStatus,
     this.blockingReasonCode,
     this.blockingReason,
+    this.participants = const [],
+    this.partialCancellationAvailable = false,
+    this.partialUnavailableReason,
+    this.scope = 'Full',
+    this.refundBaseAmount,
+    this.refundPercent,
   });
 
   final int bookingId;
@@ -30,6 +66,21 @@ final class BookingCancellationPreview extends Equatable {
   final double estimatedRefundAmount;
   final String refundStatus;
 
+  /// BR-158: every traveller ever on the booking (cancelled ones are flagged).
+  final List<BookingCancellationParticipant> participants;
+  final bool partialCancellationAvailable;
+  final String? partialUnavailableReason;
+
+  /// `Full` or `Partial`: what [estimatedRefundAmount] describes.
+  final String scope;
+
+  /// Paid amount the refund percentage is applied to.
+  final double? refundBaseAmount;
+  final double? refundPercent;
+
+  List<BookingCancellationParticipant> get activeParticipants =>
+      participants.where((participant) => !participant.isCancelled).toList();
+
   @override
   List<Object?> get props => [
     bookingId,
@@ -42,5 +93,11 @@ final class BookingCancellationPreview extends Equatable {
     blockingReason,
     estimatedRefundAmount,
     refundStatus,
+    participants,
+    partialCancellationAvailable,
+    partialUnavailableReason,
+    scope,
+    refundBaseAmount,
+    refundPercent,
   ];
 }

@@ -21,8 +21,31 @@ abstract final class BookingCancellationStrings {
   static const reasonRequired = 'Vui lòng nhập lý do hủy.';
   static const paymentNotRefundable =
       'Đơn đặt tour này không có giao dịch hợp lệ để hoàn tiền.';
-  static const windowClosed =
-      'Không thể hủy đơn đặt tour quá sát ngày khởi hành.';
+  static const windowClosed = 'Tour đã khởi hành hoặc đã quá thời hạn hủy đơn.';
+
+  // BR-158 partial cancellation.
+  static const modeFull = 'Hủy toàn bộ đơn';
+  static const modePartial = 'Hủy bớt người';
+  static const pickParticipants = 'Chọn hành khách không tham gia nữa';
+  static const pickHint =
+      'Những người còn lại vẫn đi tour bình thường, vé QR của họ vẫn dùng được.';
+  static const pickAtLeastOne = 'Chọn ít nhất một hành khách.';
+  static const keepAtLeastOne =
+      'Phải còn ít nhất một hành khách. Muốn hủy tất cả, hãy chọn "Hủy toàn bộ đơn".';
+  static const shareLabel = 'Phần đã trả của người được chọn';
+  static const percentLabel = 'Tỷ lệ hoàn theo chính sách';
+  static const partialConfirm = 'Xác nhận hủy bớt';
+  static const adult = 'Người lớn';
+  static const child = 'Trẻ em';
+  static const infant = 'Em bé';
+  static const partialUnavailable =
+      'Chỉ có thể hủy bớt người khi đơn đã thanh toán đủ.';
+  static const partialParticipantInvalid =
+      'Hành khách được chọn không còn trong đơn hoặc đã được điểm danh. Vui lòng tải lại.';
+  static const partialCoversAll =
+      'Bạn đang chọn tất cả hành khách. Hãy dùng "Hủy toàn bộ đơn".';
+  static const partialLeavesNoAdult =
+      'Trẻ em và em bé cần có ít nhất một người lớn đi cùng. Hãy giữ lại một người lớn hoặc hủy toàn bộ đơn.';
   static const idempotencyMismatch =
       'Không thể xử lý yêu cầu hủy này. Vui lòng thử lại.';
   static const system =

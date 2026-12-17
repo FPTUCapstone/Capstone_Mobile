@@ -22,7 +22,10 @@ final class _FakeDataSource implements BookingCancellationRemoteDataSource {
   final Object? cancelError;
 
   @override
-  Future<BookingCancellationPreview> getPreview(int bookingId) async {
+  Future<BookingCancellationPreview> getPreview(
+    int bookingId, {
+    List<int>? participantIds,
+  }) async {
     final error = previewError;
     if (error != null) throw error;
     return _preview;
@@ -35,6 +38,7 @@ final class _FakeDataSource implements BookingCancellationRemoteDataSource {
     String? reasonDetail,
     required bool confirmed,
     required String idempotencyKey,
+    List<int>? participantIds,
   }) async {
     final error = cancelError;
     if (error != null) throw error;

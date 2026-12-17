@@ -9,9 +9,15 @@ final class BookingCancellationRepositoryImpl
   final BookingCancellationRemoteDataSource _remote;
 
   @override
-  Future<BookingCancellationPreview> getPreview(int bookingId) async {
+  Future<BookingCancellationPreview> getPreview(
+    int bookingId, {
+    List<int>? participantIds,
+  }) async {
     try {
-      return await _remote.getPreview(bookingId);
+      return await _remote.getPreview(
+        bookingId,
+        participantIds: participantIds,
+      );
     } on BookingCancellationFailure {
       rethrow;
     } on Object {
@@ -28,6 +34,7 @@ final class BookingCancellationRepositoryImpl
     String? reasonDetail,
     required bool confirmed,
     required String idempotencyKey,
+    List<int>? participantIds,
   }) async {
     try {
       await _remote.cancel(
@@ -36,6 +43,7 @@ final class BookingCancellationRepositoryImpl
         reasonDetail: reasonDetail,
         confirmed: confirmed,
         idempotencyKey: idempotencyKey,
+        participantIds: participantIds,
       );
     } on BookingCancellationFailure {
       rethrow;

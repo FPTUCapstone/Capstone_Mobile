@@ -10,11 +10,13 @@ final class CancelBookingUseCase {
     String? reasonDetail,
     required bool confirmed,
     required String idempotencyKey,
+    List<int>? participantIds,
   }) => _repository.cancel(
     bookingId,
     reasonCategory: reasonCategory,
     reasonDetail: reasonDetail,
     confirmed: confirmed,
     idempotencyKey: idempotencyKey,
+    participantIds: participantIds,
   );
 }

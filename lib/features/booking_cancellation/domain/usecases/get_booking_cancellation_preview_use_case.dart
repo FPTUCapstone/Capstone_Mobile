@@ -5,6 +5,8 @@ final class GetBookingCancellationPreviewUseCase {
   const GetBookingCancellationPreviewUseCase(this._repository);
   final BookingCancellationRepository _repository;
 
-  Future<BookingCancellationPreview> call(int bookingId) =>
-      _repository.getPreview(bookingId);
+  Future<BookingCancellationPreview> call(
+    int bookingId, {
+    List<int>? participantIds,
+  }) => _repository.getPreview(bookingId, participantIds: participantIds);
 }

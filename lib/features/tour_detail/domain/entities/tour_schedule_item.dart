@@ -17,6 +17,9 @@ final class TourScheduleItem extends Equatable {
     this.childPrice,
     this.infantPrice,
     this.bookable,
+    this.minimumCapacity,
+    this.isDepartureGuaranteed,
+    this.participantsNeededForGuarantee,
   });
 
   final String scheduleId;
@@ -37,6 +40,17 @@ final class TourScheduleItem extends Equatable {
   /// Server decision: capacity left and registration still open. Null for data
   /// that does not carry it (demo fixtures); callers then fall back to [isSoldOut].
   final bool? bookable;
+
+  /// Minimum participants the operator needs to run this departure.
+  final int? minimumCapacity;
+
+  /// True once paid participants reach [minimumCapacity]. Null on older Backends.
+  final bool? isDepartureGuaranteed;
+  final int? participantsNeededForGuarantee;
+
+  /// Shown only when the operator set a real minimum (more than one traveller).
+  bool get showsGuarantee =>
+      isDepartureGuaranteed != null && (minimumCapacity ?? 1) > 1;
 
   bool get isSoldOut =>
       availabilityStatus == AvailabilityStatus.soldOut ||
@@ -60,5 +74,8 @@ final class TourScheduleItem extends Equatable {
     childPrice,
     infantPrice,
     bookable,
+    minimumCapacity,
+    isDepartureGuaranteed,
+    participantsNeededForGuarantee,
   ];
 }
