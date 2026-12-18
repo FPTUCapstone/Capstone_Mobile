@@ -5,7 +5,8 @@ import 'package:trip_mate_mobile/app/theme/coastal_palette.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_text.dart';
 
-/// The leg between two stops: "9,4 km · khoảng 22 phút · Xe máy [Đổi]".
+/// The leg between two stops:
+/// "9,4 km · khoảng 22 phút + 15 phút dự phòng · Xe máy [Đổi]".
 /// [onChangeMode] is null when the leg cannot be changed (read-only access,
 /// navigation in progress, or the leg leaves the starting point).
 final class ItineraryLegRow extends StatelessWidget {
@@ -13,6 +14,7 @@ final class ItineraryLegRow extends StatelessWidget {
     required this.minutes,
     required this.meters,
     required this.mode,
+    this.bufferMinutes = 0,
     this.destinationName,
     this.onChangeMode,
     this.showWalkHint = true,
@@ -20,6 +22,10 @@ final class ItineraryLegRow extends StatelessWidget {
   });
 
   final int minutes;
+
+  /// Minutes planned on this leg on top of the drive: the buffer and any wait
+  /// for opening time (BUG-02).
+  final int bufferMinutes;
   final int? meters;
   final TransportMode? mode;
 
@@ -35,7 +41,10 @@ final class ItineraryLegRow extends StatelessWidget {
     final mode = this.mode;
     final summary = [
       if (meters != null) formatLegDistance(meters),
-      'khoảng ${vietnameseDuration(minutes)}',
+      [
+        'khoảng ${vietnameseDuration(minutes)}',
+        ?legBufferLabel(bufferMinutes),
+      ].join(' + '),
       if (mode != null) transportLabel(mode),
     ].join(' · ');
     final showWalkHint =

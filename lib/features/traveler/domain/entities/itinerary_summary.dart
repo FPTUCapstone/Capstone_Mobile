@@ -20,6 +20,8 @@ final class ItinerarySummary extends Equatable {
     this.tripId,
     this.dayNo,
     this.dayCount,
+    this.totalEstimatedCost,
+    this.lateMinutes,
   });
 
   final int itineraryId;
@@ -47,6 +49,13 @@ final class ItinerarySummary extends Equatable {
   final int? dayNo;
   final int? dayCount;
 
+  /// Cost per person; the whole trip on a grouped row. Null on an older API.
+  final double? totalEstimatedCost;
+
+  /// Minutes past the end time the Traveler asked for; the latest day on a
+  /// grouped row.
+  final int? lateMinutes;
+
   /// Part of a multi-day trip.
   bool get isTripDay => tripId != null && dayNo != null && dayCount != null;
   bool get isTripInProgress => openNavigationSessionId != null;
@@ -68,6 +77,8 @@ final class ItinerarySummary extends Equatable {
     tripId,
     dayNo,
     dayCount,
+    totalEstimatedCost,
+    lateMinutes,
   ];
 }
 

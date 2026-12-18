@@ -62,7 +62,10 @@ void main() {
     expect(find.text('Được chia sẻ'), findsWidgets);
     expect(find.text('Bản nháp'), findsWidgets);
     // 02:03–04:40 UTC is 09:03–11:40 in Vietnam (2g 37p).
-    expect(find.text('09:03 – 11:40 (2g 37p) · 2 điểm'), findsNWidgets(2));
+    expect(
+      find.text('09:03 – 11:40 (2g 37p) · 2 điểm tham quan'),
+      findsNWidgets(2),
+    );
   });
 
   testWidgets(
@@ -123,6 +126,41 @@ void main() {
       expect(find.text('Chùa Cầu Hội An – Hội quán Quảng Đông'), findsNothing);
     },
   );
+
+  testWidgets('BUG-22: a card shows the cost and how late the plan is', (
+    tester,
+  ) async {
+    ItinerarySummary priced(int id, String status, double cost, int? late) =>
+        ItinerarySummary(
+          itineraryId: id,
+          title: 'Trip $id',
+          version: 1,
+          status: status,
+          validFrom: DateTime.utc(2026, 10, 10, 2),
+          validTo: DateTime.utc(2026, 10, 10, 4),
+          canManage: true,
+          stopCount: 3,
+          openNavigationSessionId: null,
+          totalEstimatedCost: cost,
+          lateMinutes: late,
+        );
+    await pumpTrips(
+      tester,
+      FakeItineraryListRepository({
+        1: tripPage([
+          priced(1, 'Active', 350000, 80),
+          priced(2, 'Draft', 0, 20),
+          priced(3, 'Draft', 0, null),
+        ]),
+      }),
+    );
+
+    expect(find.textContaining('Dự kiến 350.000 VNĐ'), findsOneWidget);
+    expect(find.textContaining('Miễn phí'), findsNWidgets(2));
+    expect(find.text('Trễ 1 giờ 20 phút'), findsOneWidget);
+    expect(find.text('Trễ 20 phút'), findsOneWidget);
+    expect(find.textContaining('Trễ'), findsNWidgets(2));
+  });
 
   testWidgets('a trip the traveler already finished is not listed', (
     tester,

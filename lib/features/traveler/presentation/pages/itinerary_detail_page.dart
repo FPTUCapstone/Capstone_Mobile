@@ -1313,12 +1313,6 @@ final class _DetailContent extends StatelessWidget {
                                 color: palette.ink,
                               ),
                             ),
-                            const Spacer(),
-                            _HeaderPill(
-                              label: '${visits.length} điểm mốc',
-                              bg: palette.softAccent,
-                              fg: palette.primary,
-                            ),
                           ],
                         ),
                         const SizedBox(height: 10),
@@ -1376,7 +1370,7 @@ final class _DetailContent extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Lộ trình tham quan chi tiết (${detail.items.length} điểm dừng)',
+                        'Lộ trình tham quan chi tiết (${stopCountLabel(visits: visits.length, rests: detail.items.length - visits.length)})',
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -1458,6 +1452,11 @@ final class _DetailContent extends StatelessWidget {
                       padding: const EdgeInsets.only(bottom: 6),
                       child: ItineraryLegRow(
                         minutes: initialLeg.durationMinutes,
+                        bufferMinutes: legBufferMinutes(
+                          detail.validFrom,
+                          detail.items.firstOrNull?.plannedArrival,
+                          initialLeg.durationMinutes,
+                        ),
                         meters: initialLeg.distanceMeters,
                         mode: initialLeg.transportMode,
                         destinationName: detail.items.isNotEmpty
@@ -1466,7 +1465,6 @@ final class _DetailContent extends StatelessWidget {
                         showWalkHint: false,
                       ),
                     ),
-                  if (detail.returnLeg == null) const _BoundaryBufferNote(),
                 ],
                 ...detail.items.asMap().entries.expand((entry) {
                   final item = entry.value;
@@ -1542,6 +1540,11 @@ final class _DetailContent extends StatelessWidget {
                         padding: const EdgeInsets.only(bottom: 6),
                         child: ItineraryLegRow(
                           minutes: travelMinutes,
+                          bufferMinutes: legBufferMinutes(
+                            previousItem?.plannedDeparture,
+                            item.plannedArrival,
+                            travelMinutes,
+                          ),
                           meters: item.travelDistanceFromPreviousMeters,
                           mode:
                               item.transportModeFromPrevious ??
@@ -1675,6 +1678,11 @@ final class _DetailContent extends StatelessWidget {
                       padding: const EdgeInsets.only(bottom: 6),
                       child: ItineraryLegRow(
                         minutes: returnLeg.durationMinutes,
+                        bufferMinutes: legBufferMinutes(
+                          detail.items.lastOrNull?.plannedDeparture,
+                          detail.validTo,
+                          returnLeg.durationMinutes,
+                        ),
                         meters: returnLeg.distanceMeters,
                         mode: returnLeg.transportMode,
                         destinationName: endLabel,
@@ -1695,7 +1703,6 @@ final class _DetailContent extends StatelessWidget {
                     },
                     title: endLabel,
                   ),
-                  const _BoundaryBufferNote(top: 2),
                 ],
                 if (canAddFood && visits.isNotEmpty)
                   Padding(
@@ -1978,14 +1985,21 @@ final class _DetailContent extends StatelessWidget {
     final hasRestaurant = state.detail?.visitItems.any(
       (item) => item.isFood && !item.isMandatory,
     );
-    if (hasRestaurant == true) {
+    final isAccepted = state.detail?.status != 'Draft';
+    if (hasRestaurant == true || isAccepted) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Tạo lại lịch trình?'),
-          content: const Text(
-            'Lịch trình mới được tạo lại từ yêu cầu ban đầu, nên các quán ăn '
-            'bạn đã thêm sẽ không được giữ lại.',
+          content: Text(
+            [
+              if (isAccepted)
+                'Lịch trình này đã được chấp nhận. Tạo lại thì lịch trở về bản '
+                    'nháp và bạn cần chấp nhận lại.',
+              if (hasRestaurant == true)
+                'Lịch trình mới được tạo lại từ yêu cầu ban đầu, nên các quán '
+                    'ăn bạn đã thêm sẽ không được giữ lại.',
+            ].join('\n\n'),
           ),
           actions: [
             TextButton(
@@ -2672,26 +2686,6 @@ final class _BoundaryAnchorRow extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-final class _BoundaryBufferNote extends StatelessWidget {
-  const _BoundaryBufferNote({this.top = 0});
-
-  final double top;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = CoastalPalette.of(context);
-    return Padding(
-      padding: EdgeInsets.only(left: 36, top: top, bottom: 8),
-      child: Text(
-        'đã tính thêm thời gian dự phòng',
-        style: Theme.of(
-          context,
-        ).textTheme.bodySmall?.copyWith(fontSize: 11, color: palette.secondary),
       ),
     );
   }

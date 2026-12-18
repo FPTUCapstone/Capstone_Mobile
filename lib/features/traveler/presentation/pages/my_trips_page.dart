@@ -775,38 +775,47 @@ final class _ConfirmedTripCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _StatusPill(
-                            label: 'Đã chốt',
-                            bg: palette.softAccent,
-                            fg: palette.primary,
+                          Expanded(
+                            child: Wrap(
+                              spacing: 5,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                _StatusPill(
+                                  label: 'Đã chốt',
+                                  bg: palette.softAccent,
+                                  fg: palette.primary,
+                                ),
+                                if (_lateLabel(trip) case final late?)
+                                  _StatusPill(
+                                    label: late,
+                                    bg: palette.errorBg,
+                                    fg: palette.error,
+                                  ),
+                                if (tripDurationBadgeLabel(trip)
+                                    case final tripBadge?)
+                                  _StatusPill(
+                                    label: tripBadge,
+                                    bg: palette.canvas,
+                                    fg: palette.primary,
+                                  ),
+                                if (trip.isTripInProgress)
+                                  _StatusPill(
+                                    label: 'Đang dẫn đường',
+                                    bg: palette.success.withValues(alpha: 0.14),
+                                    fg: palette.success,
+                                  ),
+                                if (!trip.canManage)
+                                  _StatusPill(
+                                    label: 'Được chia sẻ',
+                                    bg: palette.canvas,
+                                    fg: palette.secondary,
+                                  ),
+                              ],
+                            ),
                           ),
-                          if (tripDurationBadgeLabel(trip)
-                              case final tripBadge?) ...[
-                            const SizedBox(width: 5),
-                            _StatusPill(
-                              label: tripBadge,
-                              bg: palette.canvas,
-                              fg: palette.primary,
-                            ),
-                          ],
-                          if (trip.isTripInProgress) ...[
-                            const SizedBox(width: 5),
-                            _StatusPill(
-                              label: 'Đang dẫn đường',
-                              bg: palette.success.withValues(alpha: 0.14),
-                              fg: palette.success,
-                            ),
-                          ],
-                          if (!trip.canManage) ...[
-                            const SizedBox(width: 5),
-                            _StatusPill(
-                              label: 'Được chia sẻ',
-                              bg: palette.canvas,
-                              fg: palette.secondary,
-                            ),
-                          ],
-                          const Spacer(),
                           if (trip.validFrom case final from?) ...[
                             const SizedBox(width: 6),
                             Container(
@@ -861,7 +870,7 @@ final class _ConfirmedTripCard extends StatelessWidget {
                           Expanded(
                             child: Text(
                               metaLine,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
@@ -990,6 +999,12 @@ final class _DraftTripCard extends StatelessWidget {
                           bg: palette.warningBg,
                           fg: palette.warningText,
                         ),
+                        if (_lateLabel(trip) case final late?)
+                          _StatusPill(
+                            label: late,
+                            bg: palette.errorBg,
+                            fg: palette.error,
+                          ),
                         if (tripDurationBadgeLabel(trip) case final tripBadge?)
                           _StatusPill(
                             label: tripBadge,
@@ -1036,7 +1051,7 @@ final class _DraftTripCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       metaLine,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 10.5,
@@ -1120,6 +1135,13 @@ final class _LoadingSkeleton extends StatelessWidget {
   }
 }
 
+/// The plan ends after the time the Traveler asked for (BUG-22).
+String? _lateLabel(ItinerarySummary trip) {
+  final minutes = trip.lateMinutes;
+  if (minutes == null || minutes <= 0) return null;
+  return 'Trễ ${vietnameseDuration(minutes)}';
+}
+
 String _buildTripMeta(ItinerarySummary trip) {
   final parts = <String>[];
   final from = trip.validFrom;
@@ -1137,9 +1159,10 @@ String _buildTripMeta(ItinerarySummary trip) {
   } else if (from != null) {
     parts.add(tripClock(from));
   }
-  parts.add('${trip.stopCount} điểm');
+  parts.add('${trip.stopCount} điểm tham quan');
   if (trip.transportMode case final mode?) {
     parts.add(transportLabel(mode));
   }
+  if (formatTripCost(trip.totalEstimatedCost) case final cost?) parts.add(cost);
   return parts.join(' · ');
 }

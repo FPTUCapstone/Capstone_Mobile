@@ -2,6 +2,7 @@ import 'package:trip_mate_mobile/features/poi/data/models/cost_kind_json.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/json_readers.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
+import 'package:trip_mate_mobile/shared/formatters/address_format.dart';
 
 final class ItineraryDetailModel {
   const ItineraryDetailModel(this._json);
@@ -103,7 +104,10 @@ final class ItineraryDetailModel {
         json['transportModeFromPrevious'],
       ),
       costKind: parseCostKind(json['costKind']),
-      address: json['address'] as String?,
+      address: switch (json['address']) {
+        final String address => withoutPostcode(address),
+        _ => null,
+      },
       latitude: readDouble(json['latitude']),
       longitude: readDouble(json['longitude']),
       isStayCustom: json['isStayCustom'] == true,
@@ -169,8 +173,8 @@ final class ItineraryDetailModel {
     return ItineraryLocation(
       latitude: latitude,
       longitude: longitude,
-      address: address is String ? address : null,
-      name: name is String ? name : null,
+      address: address is String ? withoutPostcode(address) : null,
+      name: name is String ? withoutPostcode(name) : null,
     );
   }
 

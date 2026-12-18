@@ -28,11 +28,14 @@ import 'package:trip_mate_mobile/features/traveler/presentation/helpers/create_i
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_detail_route_extra.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_text.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/planning_poi_selection.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/travel_feasibility.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/coastal_date_time_sheets.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/infeasible_schedule_dialog.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/widgets/late_plan_confirm_dialog.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/lodging_picker_sheet.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/multi_day_schedule_section.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/widgets/trip_map.dart';
+import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 
 final class CreateItineraryPage extends StatefulWidget {
@@ -147,6 +150,10 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
   String? _formError;
   bool _waitingForCurrentLocation = false;
   bool _isInfeasibleDialogOpen = false;
+
+  /// A submit was refused for a missing place: those boxes turn red (BUG-17).
+  bool _markMissingPlaces = false;
+  final _scrollController = ScrollController();
   final _draftStore = locateOptional<CreateItineraryDraftStore>();
 
   @override
@@ -310,6 +317,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _budgetController.dispose();
     _tripTitleController.dispose();
     super.dispose();
@@ -339,6 +347,14 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
             }
           },
         ),
+        // The reason is shown above the form, out of sight from the button. Only
+        // the first failure scrolls: the retry countdown emits one per second.
+        BlocListener<CreateItineraryCubit, CreateItineraryState>(
+          listenWhen: (previous, current) =>
+              previous.status == CreateItineraryStatus.generating &&
+              current.status == CreateItineraryStatus.failure,
+          listener: (_, _) => _scrollToPlaces(),
+        ),
         BlocListener<CreateItineraryCubit, CreateItineraryState>(
           listener: (context, state) {
             if (state.status == CreateItineraryStatus.failure &&
@@ -351,6 +367,9 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
                   if (mounted) _showInfeasibleDialog(state);
                 });
               }
+            }
+            if (state.latePlan case final latePlan?) {
+              _showLatePlanDialog(latePlan);
             }
             if (state.status == CreateItineraryStatus.success &&
                 state.tripResult != null &&
@@ -406,6 +425,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: ListView(
+                    controller: _scrollController,
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(
@@ -430,10 +450,10 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
                         ),
                         const SizedBox(height: AppSpacing.sm),
                       ],
-                      if (_getTravelFeasibilityWarning()
-                          case final travelWarning?) ...[
+                      if (_travelFeasibility case final travel?
+                          when travel.isWarning) ...[
                         AppAlert(
-                          message: travelWarning,
+                          message: travel.message,
                           type: AppAlertType.warning,
                         ),
                         const SizedBox(height: AppSpacing.sm),
@@ -471,6 +491,21 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
                         onReturnChanged: isGenerating
                             ? null
                             : (value) => setState(() => _returnToStart = value),
+                        onClearStart: isGenerating
+                            ? null
+                            : () => setState(() {
+                                _startLocation = null;
+                                _startLabel = null;
+                              }),
+                        onClearExploration:
+                            isGenerating || _explorationPoi == null
+                            ? null
+                            : () => setState(
+                                () => _poiSelection = _poiSelection
+                                    .removeMandatory(_explorationPoi!),
+                              ),
+                        markMissing: _markMissingPlaces,
+                        endsWhereItStarts: _endsWhereItStarts,
                       ),
                       const SizedBox(height: 12),
                       _SearchRadiusMapCard(
@@ -619,43 +654,44 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     });
   }
 
-  double _calculateDistanceKm(
-    double lat1,
-    double lng1,
-    double lat2,
-    double lng2,
-  ) => _haversineDistanceKm(lat1, lng1, lat2, lng2);
+  static GeoPoint _pointOf(SelectablePoi poi) =>
+      (latitude: poi.latitude, longitude: poi.longitude);
 
-  String? _getTravelFeasibilityWarning() {
+  /// Null for a multi-day trip: its places are spread over several days.
+  TravelFeasibility? get _travelFeasibility {
     final start = _startLocation;
-    final exp = _explorationPoi;
     final available = _availableMinutes;
-    if (start == null || exp == null || available == null || available <= 0) {
-      return null;
-    }
-    final distKm = _calculateDistanceKm(
-      start.latitude,
-      start.longitude,
-      exp.latitude,
-      exp.longitude,
+    if (_dayCount > 1 || start == null || available == null) return null;
+    final end = _returnToStart ? null : _endPoi;
+    return estimateTravelFeasibility(
+      start: (latitude: start.latitude, longitude: start.longitude),
+      end: end == null ? null : _pointOf(end),
+      places: [
+        if (_explorationPoi case final exploration?) _pointOf(exploration),
+        for (final poi in _mandatoryPois) _pointOf(poi),
+      ],
+      transportMode: _transportMode,
+      availableMinutes: available,
+      multiDayEnabled: _multiDayTripsEnabled,
     );
-
-    final speedKmh = switch (_transportMode) {
-      TransportMode.walking => 4.5,
-      TransportMode.motorbike => 35.0,
-      TransportMode.car => 30.0,
-      TransportMode.publicTransit => 20.0,
-    };
-    final roundTripHours = (distKm * 2) / speedKmh;
-    final roundTripMinutes = (roundTripHours * 60).round();
-    if (roundTripMinutes > 0.5 * available) {
-      return 'Lưu ý về thời gian di chuyển: Thời gian di chuyển 2 chiều ước tính '
-          'khoảng $roundTripMinutes phút, chiếm hơn 50% thời lượng chuyến đi '
-          '($available phút). Bạn nên cân nhắc chọn phương tiện nhanh hơn hoặc '
-          'tăng thời lượng chuyến đi.';
-    }
-    return null;
   }
+
+  bool get _endsWhereItStarts {
+    final start = _startLocation;
+    final end = _endPoi;
+    if (_returnToStart || start == null || end == null) return false;
+    return _distanceKm(start, end) < samePlaceKm;
+  }
+
+  /// The hours each day of the trip visits places.
+  List<TripDayHours> get _plannedDays => _dayCount > 1
+      ? _resizeDayHours(_dayHours, _dayCount)
+      : [
+          TripDayHours(
+            startMinutes: _startAt.hour * 60 + _startAt.minute,
+            endMinutes: _endTime.hour * 60 + _endTime.minute,
+          ),
+        ];
 
   static ({int? minutes, bool nextDay, String? error}) _evaluateTimeRange(
     TimeOfDay start,
@@ -675,6 +711,15 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       );
     }
     if (total > maxAvailableMinutes) {
+      // 08:00 → 00:30 runs past midnight and is too long; 10:00 → 09:00 is
+      // nobody's 23-hour day, the times are swapped (BUG-14).
+      if (nextDay && end.hour >= 6) {
+        return (
+          minutes: null,
+          nextDay: nextDay,
+          error: 'Giờ kết thúc phải sau giờ xuất phát.',
+        );
+      }
       return (
         minutes: null,
         nextDay: nextDay,
@@ -818,8 +863,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
         ],
         child: _StartPlacePickerSheet(
           near: _startLocation ?? poiSearchCubit.state.currentLocation,
-          plannedStartMinutes: _startAt.hour * 60 + _startAt.minute,
-          plannedEndMinutes: _endTime.hour * 60 + _endTime.minute,
+          plannedDays: _plannedDays,
         ),
       ),
     );
@@ -879,8 +923,10 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
           maxSelectableCount: isExploration
               ? _poiSelection.maxFavoritesForExploration
               : _poiSelection.remainingSlots,
-          plannedStartMinutes: _startAt.hour * 60 + _startAt.minute,
-          plannedEndMinutes: _endTime.hour * 60 + _endTime.minute,
+          chosenPoiIds: target == _PoiTarget.end
+              ? const {}
+              : {for (final p in _poiSelection.mandatoryPois) p.id},
+          plannedDays: _plannedDays,
         ),
       ),
     );
@@ -905,7 +951,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       );
       return;
     }
-    if (target != _PoiTarget.end &&
+    if (target == _PoiTarget.mandatory &&
         _poiSelection.isFull &&
         !_poiSelection.mandatoryPois.any((poi) => poi.id == selected.id)) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -917,6 +963,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       _formError = null;
       switch (target) {
         case _PoiTarget.exploration:
+          _poiSelection = _poiSelection.replacePrimary(selected);
         case _PoiTarget.mandatory:
           _poiSelection = _poiSelection.addSingle(selected, fromSearch: true);
         case _PoiTarget.end:
@@ -976,6 +1023,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
           message: state.message!,
           feasibility: state.feasibility,
           selectedMandatoryPois: List.of(_mandatoryPois),
+          explorationPoiId: _explorationPoi?.id,
           tomorrowWindowLabel: spec.windowLabel,
           isNextDayOfSelected: spec.isNextDayOfSelected,
           onDropPois: _dropBlockedPoisAndResubmit,
@@ -993,7 +1041,53 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       _formError = null;
       _poiSelection = _poiSelection.dropMandatoryIds(dropIds);
     });
+    if (_explorationPoi == null) {
+      // Nothing is left to plan around (BUG-07).
+      setState(() => _markMissingPlaces = true);
+      _scrollToPlaces();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Đã bỏ điểm này. Hãy chọn khu vực khám phá khác.'),
+        ),
+      );
+      return;
+    }
     _submit();
+  }
+
+  Future<void> _showLatePlanDialog(VeryLatePlan plan) async {
+    String two(int value) => value.toString().padLeft(2, '0');
+    final choice = await showDialog<LatePlanChoice>(
+      context: context,
+      builder: (_) => LatePlanConfirmDialog(
+        lateMinutes: plan.lateMinutes,
+        endTime: '${two(_endTime.hour)}:${two(_endTime.minute)}',
+        dropNames: [
+          for (final poi in _mandatoryPois)
+            if (plan.droppedPoiIds.contains(poi.id)) poi.name,
+        ],
+        canSwitchToMotorbike: _transportMode == TransportMode.walking,
+      ),
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case LatePlanChoice.dropPlaces:
+        _dropBlockedPoisAndResubmit(plan.droppedPoiIds.toSet());
+      case LatePlanChoice.switchToMotorbike:
+        setState(() => _transportMode = TransportMode.motorbike);
+        _submit();
+      case LatePlanChoice.createAnyway:
+        _submit(acceptLate: true);
+    }
+  }
+
+  void _scrollToPlaces() {
+    if (!_scrollController.hasClients) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
   }
 
   void _shiftToTomorrowAndResubmit() {
@@ -1133,13 +1227,17 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     return null;
   }
 
-  void _submit() {
+  /// [acceptLate]: the Traveler has already said yes to a plan that is back
+  /// late.
+  void _submit({bool acceptLate = false}) {
     final startLocation = _startLocation;
     final explorationPoi = _explorationPoi;
     if (startLocation == null || explorationPoi == null) {
       setState(() {
         _formError = 'Vui lòng chọn điểm xuất phát và khu vực khám phá.';
+        _markMissingPlaces = true;
       });
+      _scrollToPlaces();
       return;
     }
 
@@ -1147,7 +1245,9 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       setState(() {
         _formError =
             'Vui lòng chọn điểm kết thúc hoặc bật "Quay về điểm xuất phát".';
+        _markMissingPlaces = true;
       });
+      _scrollToPlaces();
       return;
     }
 
@@ -1228,6 +1328,14 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
         budgetVnd: _budgetVnd,
         startLocationName: normalizeStartLocationName(_startLabel),
       ),
+      checkLate:
+          !acceptLate &&
+          _mandatoryPois.isNotEmpty &&
+          mayBeVeryLate(
+            _travelFeasibility?.transitMinutes ?? 0,
+            _mandatoryPois.length,
+            availableMinutes,
+          ),
     );
   }
 }
@@ -1267,6 +1375,10 @@ final class _JourneyCard extends StatelessWidget {
     required this.onQuickAreaTap,
     required this.onChooseEnd,
     required this.onReturnChanged,
+    required this.onClearStart,
+    required this.onClearExploration,
+    required this.markMissing,
+    required this.endsWhereItStarts,
   });
 
   final CoastalPalette palette;
@@ -1284,6 +1396,10 @@ final class _JourneyCard extends StatelessWidget {
   final ValueChanged<String>? onQuickAreaTap;
   final VoidCallback? onChooseEnd;
   final ValueChanged<bool>? onReturnChanged;
+  final VoidCallback? onClearStart;
+  final VoidCallback? onClearExploration;
+  final bool markMissing;
+  final bool endsWhereItStarts;
 
   @override
   Widget build(BuildContext context) {
@@ -1408,6 +1524,9 @@ final class _JourneyCard extends StatelessWidget {
                           text: startLabel ?? 'Chưa chọn điểm xuất phát',
                           actionLabel: startLabel == null ? 'Chọn' : 'Đổi',
                           hasValue: startLabel != null,
+                          hasError: markMissing && !hasStartLocation,
+                          clearTooltip: 'Bỏ điểm xuất phát',
+                          onClear: onClearStart,
                           onTap: onChooseStart,
                         ),
                       ],
@@ -1466,6 +1585,9 @@ final class _JourneyCard extends StatelessWidget {
                                 : 'Chọn điểm xuất phát trước để mở khóa'),
                         actionLabel: explorationName == null ? 'Chọn' : 'Đổi',
                         hasValue: explorationName != null,
+                        hasError: markMissing && explorationName == null,
+                        clearTooltip: 'Bỏ khu vực khám phá',
+                        onClear: onClearExploration,
                         onTap: onChooseExploration,
                       ),
                       const SizedBox(height: 8),
@@ -1566,8 +1688,53 @@ final class _JourneyCard extends StatelessWidget {
                         text: endName ?? 'Chọn nơi kết thúc chuyến đi...',
                         actionLabel: endName == null ? 'Chọn' : 'Đổi',
                         hasValue: endName != null,
+                        hasError: markMissing && endName == null,
                         onTap: onChooseEnd,
                       ),
+                      if (endsWhereItStarts) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          key: const Key('same_end_notice'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.warningBg,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: palette.warningBorder),
+                          ),
+                          child: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Điểm kết thúc trùng với điểm xuất phát.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: palette.warningText,
+                                ),
+                              ),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: palette.warningText,
+                                  padding: EdgeInsets.zero,
+                                ),
+                                onPressed: onReturnChanged == null
+                                    ? null
+                                    : () => onReturnChanged!(true),
+                                child: const Text(
+                                  'Bật "Quay về điểm xuất phát"',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    decoration: TextDecoration.underline,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1663,6 +1830,9 @@ final class _PickerBox extends StatelessWidget {
     required this.actionLabel,
     required this.hasValue,
     required this.onTap,
+    this.hasError = false,
+    this.onClear,
+    this.clearTooltip,
     super.key,
   });
 
@@ -1671,6 +1841,11 @@ final class _PickerBox extends StatelessWidget {
   final String actionLabel;
   final bool hasValue;
   final VoidCallback? onTap;
+  final bool hasError;
+
+  /// Shows a × while the box has a value.
+  final VoidCallback? onClear;
+  final String? clearTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -1679,7 +1854,10 @@ final class _PickerBox extends StatelessWidget {
       color: enabled ? palette.surface : palette.canvas,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(11),
-        side: BorderSide(color: palette.border),
+        side: BorderSide(
+          color: hasError ? palette.error : palette.border,
+          width: hasError ? 1.5 : 1,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1709,6 +1887,23 @@ final class _PickerBox extends StatelessWidget {
                   color: enabled ? palette.primary : palette.secondary,
                 ),
               ),
+              if (hasValue && onClear != null) ...[
+                const SizedBox(width: 4),
+                IconButton(
+                  onPressed: onClear,
+                  tooltip: clearTooltip,
+                  icon: const Icon(Icons.close, size: 17),
+                  color: palette.secondary,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 32,
+                    height: 28,
+                  ),
+                  style: IconButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -2924,7 +3119,8 @@ final class _StickyPlanFooter extends StatelessWidget {
     final shortDur = minutes % 60 == 0
         ? '${minutes ~/ 60}h'
         : '${minutes ~/ 60}h${minutes % 60}p';
-    return '$shortDur ($dd/$mm • ${_hhmm(startAt)}–${_hhmm(end)})';
+    final nextDay = end.day == startAt.day ? '' : ' (+1 ngày)';
+    return '$shortDur ($dd/$mm • ${_hhmm(startAt)}–${_hhmm(end)}$nextDay)';
   }
 
   @override
@@ -3049,20 +3245,10 @@ final class _SummaryPill extends StatelessWidget {
   }
 }
 
-double _haversineDistanceKm(
-  double lat1,
-  double lng1,
-  double lat2,
-  double lng2,
-) {
-  const earthRadiusKm = 6371.0;
-  final dLat = (lat2 - lat1) * math.pi / 180.0;
-  final dLng = (lng2 - lng1) * math.pi / 180.0;
-  final midLat = ((lat1 + lat2) / 2.0) * math.pi / 180.0;
-  final x = dLng * math.cos(midLat);
-  final y = dLat;
-  return math.sqrt(x * x + y * y) * earthRadiusKm;
-}
+double _distanceKm(DeviceLocation from, SelectablePoi poi) => distanceKmBetween(
+  (latitude: from.latitude, longitude: from.longitude),
+  (latitude: poi.latitude, longitude: poi.longitude),
+);
 
 final class _PoiPickerResult {
   const _PoiPickerResult.single(SelectablePoi poi)
@@ -3088,8 +3274,8 @@ final class _PoiPickerSheet extends StatefulWidget {
     this.initialFavoriteSelections = const [],
     this.alreadySelectedIds = const {},
     this.maxSelectableCount = PlanningPoiSelection.maxMandatoryPois,
-    this.plannedStartMinutes,
-    this.plannedEndMinutes,
+    this.chosenPoiIds = const {},
+    this.plannedDays = const [],
   });
 
   final DeviceLocation? near;
@@ -3103,8 +3289,11 @@ final class _PoiPickerSheet extends StatefulWidget {
   final List<SelectablePoi> initialFavoriteSelections;
   final Set<int> alreadySelectedIds;
   final int maxSelectableCount;
-  final int? plannedStartMinutes;
-  final int? plannedEndMinutes;
+
+  /// Places already on the list: marked in the search results, and not
+  /// pickable again except as a new main place (BUG-19).
+  final Set<int> chosenPoiIds;
+  final List<TripDayHours> plannedDays;
 
   @override
   State<_PoiPickerSheet> createState() => _PoiPickerSheetState();
@@ -3322,11 +3511,7 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
 
           final badgesById = <int, PoiHoursBadgeInfo?>{
             for (final poi in state.results)
-              poi.id: evaluatePoiHoursBadge(
-                poi,
-                plannedStartMinutes: widget.plannedStartMinutes,
-                plannedEndMinutes: widget.plannedEndMinutes,
-              ),
+              poi.id: evaluateTripHoursBadge(poi, widget.plannedDays),
           };
           final anyHasHours = badgesById.values.any((badge) => badge != null);
           final openCount = state.results
@@ -3354,8 +3539,7 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
                   totalCount: state.results.length,
                   openCount: openCount,
                   onlyOpen: _onlyOpenFilter,
-                  plannedStartMinutes: widget.plannedStartMinutes,
-                  plannedEndMinutes: widget.plannedEndMinutes,
+                  plannedDays: widget.plannedDays,
                   onChanged: (value) => setState(() => _onlyOpenFilter = value),
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -3400,15 +3584,29 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
                           }
                           final poi = visibleResults[index];
                           final kmLabel = widget.near != null
-                              ? '${_haversineDistanceKm(widget.near!.latitude, widget.near!.longitude, poi.latitude, poi.longitude).toStringAsFixed(1)} km'
+                              ? '${_distanceKm(widget.near!, poi).toStringAsFixed(1)} km'
                               : null;
+                          final isMain =
+                              widget.isExploration &&
+                              poi.id == widget.primaryPoiId;
+                          final isChosen = widget.chosenPoiIds.contains(poi.id);
+                          final colors = Theme.of(context).colorScheme;
                           return _PoiPickerRow(
                             poi: poi,
                             hoursBadge: badgesById[poi.id],
                             kmLabel: kmLabel,
-                            onTap: () => Navigator.of(
-                              context,
-                            ).pop(_PoiPickerResult.single(poi)),
+                            trailingBadge: isMain || isChosen
+                                ? _PickerBadge(
+                                    label: isMain ? '★ Điểm chính' : 'Đã chọn',
+                                    background: colors.primaryContainer,
+                                    foreground: colors.onPrimaryContainer,
+                                  )
+                                : null,
+                            onTap: isMain || (isChosen && !widget.isExploration)
+                                ? null
+                                : () => Navigator.of(
+                                    context,
+                                  ).pop(_PoiPickerResult.single(poi)),
                           );
                         },
                       ),
@@ -3473,11 +3671,7 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
           final hiddenCount = state.hiddenFavoriteCount;
           final badgesById = <int, PoiHoursBadgeInfo?>{
             for (final poi in state.favorites)
-              poi.id: evaluatePoiHoursBadge(
-                poi,
-                plannedStartMinutes: widget.plannedStartMinutes,
-                plannedEndMinutes: widget.plannedEndMinutes,
-              ),
+              poi.id: evaluateTripHoursBadge(poi, widget.plannedDays),
           };
           final anyHasHours = badgesById.values.any((badge) => badge != null);
           final openCount = state.favorites
@@ -3574,8 +3768,7 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
                   totalCount: state.favorites.length,
                   openCount: openCount,
                   onlyOpen: _onlyOpenFilter,
-                  plannedStartMinutes: widget.plannedStartMinutes,
-                  plannedEndMinutes: widget.plannedEndMinutes,
+                  plannedDays: widget.plannedDays,
                   onChanged: (value) => setState(() => _onlyOpenFilter = value),
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -3631,7 +3824,7 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
                               isLocked || (!isChecked && atSelectionLimit);
                           final isPrimary = poi.id == candidatePrimaryId;
                           final kmLabel = widget.near != null
-                              ? '${_haversineDistanceKm(widget.near!.latitude, widget.near!.longitude, poi.latitude, poi.longitude).toStringAsFixed(1)} km'
+                              ? '${_distanceKm(widget.near!, poi).toStringAsFixed(1)} km'
                               : null;
                           final hoursBadge = badgesById[poi.id];
 
@@ -3884,32 +4077,18 @@ final class _PoiHoursFilterBar extends StatelessWidget {
     required this.openCount,
     required this.onlyOpen,
     required this.onChanged,
-    this.plannedStartMinutes,
-    this.plannedEndMinutes,
+    required this.plannedDays,
   });
 
   final int totalCount;
   final int openCount;
   final bool onlyOpen;
-  final int? plannedStartMinutes;
-  final int? plannedEndMinutes;
+  final List<TripDayHours> plannedDays;
   final ValueChanged<bool> onChanged;
-
-  String? _formatWindowRange() {
-    if (plannedStartMinutes == null || plannedEndMinutes == null) return null;
-    String fmt(int mins) {
-      final normalized = mins % 1440;
-      final h = (normalized ~/ 60).toString().padLeft(2, '0');
-      final m = (normalized % 60).toString().padLeft(2, '0');
-      return '$h:$m';
-    }
-
-    return '${fmt(plannedStartMinutes!)}–${fmt(plannedEndMinutes!)}';
-  }
 
   @override
   Widget build(BuildContext context) {
-    final scheduleRange = _formatWindowRange();
+    final scheduleRange = plannedHoursLabel(plannedDays);
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -4126,6 +4305,7 @@ final class _PoiPickerRowBody extends StatelessWidget {
     this.kmLabel,
     this.trailingBadge,
     this.showCategoryTile = true,
+    this.showPrice = true,
   });
 
   final SelectablePoi poi;
@@ -4133,6 +4313,7 @@ final class _PoiPickerRowBody extends StatelessWidget {
   final String? kmLabel;
   final Widget? trailingBadge;
   final bool showCategoryTile;
+  final bool showPrice;
 
   @override
   Widget build(BuildContext context) {
@@ -4215,24 +4396,41 @@ final class _PoiPickerRowBody extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(child: _PoiHoursDotText(badge: hoursBadge)),
-                    if (kmLabel != null) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        kmLabel!,
-                        maxLines: 1,
-                        softWrap: false,
-                        style: textTheme.bodySmall?.copyWith(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: const Color(0xFF5B6E69),
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                SizedBox(
+                  width: double.infinity,
+                  // Wraps instead of overflowing on a narrow phone with large
+                  // text.
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    runSpacing: 2,
+                    children: [
+                      _PoiHoursDotText(badge: hoursBadge),
+                      if (showPrice)
+                        Text(
+                          switch (poi.estimatedVisitCost) {
+                            null => 'Chưa có giá',
+                            <= 0 => 'Miễn phí',
+                            final cost => formatVnd(cost),
+                          },
+                          style: textTheme.bodySmall?.copyWith(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF174B4A),
+                          ),
                         ),
-                      ),
+                      if (kmLabel != null)
+                        Text(
+                          kmLabel!,
+                          style: textTheme.bodySmall?.copyWith(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF5B6E69),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
                     ],
-                  ],
+                  ),
                 ),
               ],
             ),
@@ -4248,12 +4446,16 @@ final class _PoiPickerRow extends StatelessWidget {
     required this.poi,
     this.hoursBadge,
     this.kmLabel,
+    this.trailingBadge,
+    this.showPrice = true,
     this.onTap,
   });
 
   final SelectablePoi poi;
   final PoiHoursBadgeInfo? hoursBadge;
   final String? kmLabel;
+  final Widget? trailingBadge;
+  final bool showPrice;
   final VoidCallback? onTap;
 
   @override
@@ -4265,6 +4467,8 @@ final class _PoiPickerRow extends StatelessWidget {
         poi: poi,
         hoursBadge: hoursBadge,
         kmLabel: kmLabel,
+        trailingBadge: trailingBadge,
+        showPrice: showPrice,
       ),
     ),
   );
@@ -4301,16 +4505,11 @@ final class _PickerBadge extends StatelessWidget {
 
 /// Starting-point search over typed addresses (geocoded) and catalog places.
 final class _StartPlacePickerSheet extends StatefulWidget {
-  const _StartPlacePickerSheet({
-    this.near,
-    this.plannedStartMinutes,
-    this.plannedEndMinutes,
-  });
+  const _StartPlacePickerSheet({required this.plannedDays, this.near});
 
   /// Ranks addresses closer to the Traveler when a location is known.
   final DeviceLocation? near;
-  final int? plannedStartMinutes;
-  final int? plannedEndMinutes;
+  final List<TripDayHours> plannedDays;
 
   @override
   State<_StartPlacePickerSheet> createState() => _StartPlacePickerSheetState();
@@ -4493,13 +4692,14 @@ class _StartPlacePickerSheetState extends State<_StartPlacePickerSheet> {
                 ),
               _PoiPickerRow(
                 poi: state.results[i],
-                hoursBadge: evaluatePoiHoursBadge(
+                // A place to leave from: its ticket price does not matter.
+                showPrice: false,
+                hoursBadge: evaluateTripHoursBadge(
                   state.results[i],
-                  plannedStartMinutes: widget.plannedStartMinutes,
-                  plannedEndMinutes: widget.plannedEndMinutes,
+                  widget.plannedDays,
                 ),
                 kmLabel: _near != null
-                    ? '${_haversineDistanceKm(_near!.latitude, _near!.longitude, state.results[i].latitude, state.results[i].longitude).toStringAsFixed(1)} km'
+                    ? '${_distanceKm(_near!, state.results[i]).toStringAsFixed(1)} km'
                     : null,
                 onTap: () => Navigator.of(context).pop(
                   _StartChoice(

@@ -237,7 +237,7 @@ void main() {
     );
 
     testWidgets(
-      'renders Start/End anchors, read-only boundary pills, single buffer note, and keeps stop count unchanged',
+      'renders Start/End anchors, read-only boundary pills with their buffer, and keeps stop count unchanged',
       (tester) async {
         const start = ItineraryLocation(
           latitude: 16.068,
@@ -263,7 +263,7 @@ void main() {
         );
 
         expect(
-          find.text('Lộ trình tham quan chi tiết (2 điểm dừng)'),
+          find.text('Lộ trình tham quan chi tiết (2 điểm tham quan)'),
           findsOneWidget,
         );
         expect(find.byKey(const Key('motorbike_note')), findsOneWidget);
@@ -275,7 +275,10 @@ void main() {
         );
         expect(find.text('Chợ Cồn'), findsOneWidget);
         expect(find.text('08:00'), findsOneWidget);
-        expect(find.text('4,5 km · khoảng 11 phút · Xe máy'), findsOneWidget);
+        expect(
+          find.text('4,5 km · khoảng 11 phút + 10 phút dự phòng · Xe máy'),
+          findsOneWidget,
+        );
 
         await tester.scrollUntilVisible(
           find.byKey(const Key('boundary_end_anchor')),
@@ -284,9 +287,13 @@ void main() {
         );
         expect(find.text('Quay về Chợ Cồn'), findsOneWidget);
         expect(find.text('15:36'), findsOneWidget);
-        expect(find.text('800 m · khoảng 12 phút · Xe máy'), findsOneWidget);
-        // Single buffer note below End anchor
-        expect(find.text('đã tính thêm thời gian dự phòng'), findsOneWidget);
+        expect(
+          find.text('800 m · khoảng 12 phút + 15 phút dự phòng · Xe máy'),
+          findsOneWidget,
+        );
+        // BUG-02: the minutes are named per leg instead of one vague note.
+        expect(find.text('đã tính thêm thời gian dự phòng'), findsNothing);
+        expect(find.textContaining('điểm mốc'), findsNothing);
         // No walk hint on short boundary leg
         expect(find.textContaining('có thể đi bộ'), findsNothing);
         // Only the inter-stop leg has [Đổi] (never boundary legs)
@@ -346,7 +353,6 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('khoảng 0 phút'), findsNothing);
-        expect(find.text('đã tính thêm thời gian dự phòng'), findsOneWidget);
       },
     );
 
@@ -378,7 +384,7 @@ void main() {
     );
 
     testWidgets(
-      'shows the single buffer note under the approach leg when there is no return leg',
+      'names the buffer of the approach leg when there is no return leg',
       (tester) async {
         const start = ItineraryLocation(
           latitude: 16.068,
@@ -401,7 +407,10 @@ void main() {
 
         expect(find.byKey(const Key('boundary_start_anchor')), findsOneWidget);
         expect(find.byKey(const Key('boundary_end_anchor')), findsNothing);
-        expect(find.text('đã tính thêm thời gian dự phòng'), findsOneWidget);
+        expect(
+          find.text('4,5 km · khoảng 11 phút + 10 phút dự phòng · Xe máy'),
+          findsOneWidget,
+        );
       },
     );
 

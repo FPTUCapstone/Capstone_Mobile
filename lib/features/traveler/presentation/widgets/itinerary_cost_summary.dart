@@ -7,7 +7,7 @@ import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
 
 /// 2x2 KPI summary grid matching Web `ItinerarySummaryCards`:
 /// 1) Tổng thời lượng  2) Chi phí dự kiến / người (Vé · Ăn uống + unknown note)
-/// 3) Số điểm dừng     4) Nguồn lịch trình (tinted soft sage).
+/// 3) Số điểm tham quan 4) Nguồn lịch trình (tinted soft sage).
 final class ItineraryCostSummary extends StatelessWidget {
   const ItineraryCostSummary({required this.detail, super.key});
 
@@ -31,7 +31,10 @@ final class ItineraryCostSummary extends StatelessWidget {
       }
     }
     final palette = CoastalPalette.of(context);
-    final budget = detail.budgetVnd;
+    // A day of a trip gets what the earlier days left over, so "day cost / day
+    // budget" reads like more money than the trip has (BUG-15). The trip header
+    // above already shows the budget and cost of the whole trip.
+    final budget = detail.isTripDay ? null : detail.budgetVnd;
     final provenance = detail.provenance;
 
     final (sourceTitle, sourceSubtitle) = switch (provenance) {
@@ -130,9 +133,11 @@ final class ItineraryCostSummary extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          budget == null
-                              ? 'Chi phí dự kiến / người'
-                              : 'Tổng / ngân sách',
+                          budget != null
+                              ? 'Tổng / ngân sách'
+                              : detail.isTripDay
+                              ? 'Tổng của ngày này / người'
+                              : 'Chi phí dự kiến / người',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: labelStyle,
@@ -219,7 +224,7 @@ final class ItineraryCostSummary extends StatelessWidget {
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(
-                                'Số điểm dừng',
+                                'Số điểm tham quan',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: labelStyle,
@@ -228,12 +233,12 @@ final class ItineraryCostSummary extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 4),
-                        Text('${detail.items.length} điểm', style: valueStyle),
+                        Text('${visits.length} điểm', style: valueStyle),
                         const SizedBox(height: 3),
                         Text(
                           restCount > 0
-                              ? '${visits.length} tham quan · $restCount dừng nghỉ'
-                              : '${visits.length} điểm tham quan',
+                              ? 'Thêm $restCount chặng nghỉ'
+                              : 'Không có chặng nghỉ',
                           style: subStyle,
                         ),
                       ],

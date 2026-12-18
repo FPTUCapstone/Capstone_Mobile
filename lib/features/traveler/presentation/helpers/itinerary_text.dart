@@ -179,6 +179,42 @@ String formatLegDistance(int meters) {
   return '${text.replaceAll('.', ',')} km';
 }
 
+/// The time planned between two stops on top of the drive: the buffer, and any
+/// wait until the next place opens (BUG-02). 0 when a time is missing or there
+/// are no spare minutes.
+int legBufferMinutes(
+  DateTime? leavesAt,
+  DateTime? arrivesAt,
+  int travelMinutes,
+) {
+  if (leavesAt == null || arrivesAt == null) return 0;
+  final seconds = arrivesAt.difference(leavesAt).inSeconds;
+  final minutes = (seconds / 60).round() - travelMinutes;
+  return minutes > 0 ? minutes : 0;
+}
+
+/// The largest buffer the plan adds to one leg by default; anything longer also
+/// holds a wait.
+const _usualLegBufferMinutes = 15;
+
+String? legBufferLabel(int minutes) {
+  if (minutes <= 0) return null;
+  final wait = minutes > _usualLegBufferMinutes ? ' và chờ' : '';
+  return '${vietnameseDuration(minutes)} dự phòng$wait';
+}
+
+/// "3 điểm tham quan · 1 chặng nghỉ", the one way the number of stops is
+/// written. Rests, the start and the end are never counted as places (BUG-20).
+String stopCountLabel({required int visits, required int rests}) =>
+    '$visits điểm tham quan${rests > 0 ? ' · $rests chặng nghỉ' : ''}';
+
+/// "Dự kiến 350.000 VNĐ" on a trip card (BUG-22); null when the API sends no
+/// cost.
+String? formatTripCost(double? cost) {
+  if (cost == null) return null;
+  return cost > 0 ? 'Dự kiến ${formatVnd(cost)}' : 'Miễn phí';
+}
+
 String transportLabel(TransportMode mode) => switch (mode) {
   TransportMode.walking => 'Đi bộ',
   TransportMode.motorbike => 'Xe máy',

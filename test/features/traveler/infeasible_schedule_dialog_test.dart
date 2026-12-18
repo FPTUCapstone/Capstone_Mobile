@@ -207,7 +207,7 @@ void main() {
   });
 
   test(
-    'PlanningPoiSelection.dropMandatoryIds promotes next POI or keeps area anchor',
+    'PlanningPoiSelection.dropMandatoryIds promotes next POI and clears the area with the last one',
     () {
       const twoStops = PlanningPoiSelection(
         explorationPoi: blockedPoi,
@@ -220,7 +220,7 @@ void main() {
 
       final droppedAll = droppedOne.dropMandatoryIds({20});
       expect(droppedAll.mandatoryPois, isEmpty);
-      expect(droppedAll.explorationPoi?.id, 20);
+      expect(droppedAll.explorationPoi, isNull);
     },
   );
 

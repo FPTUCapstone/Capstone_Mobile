@@ -1,4 +1,5 @@
 import 'package:trip_mate_mobile/features/traveler/domain/entities/address_suggestion.dart';
+import 'package:trip_mate_mobile/shared/formatters/address_format.dart';
 
 /// Parses Mapbox Search Box responses. Entries without a usable identifier,
 /// name, or point are skipped rather than failing the whole search.
@@ -76,8 +77,8 @@ abstract final class MapboxSearchBoxModel {
   // which makes branches of one chain hard to tell apart, so the ward from
   // `context` is put back after the street.
   static String? _address(Map<String, dynamic> json) {
-    final address =
-        _text(json['full_address']) ?? _text(json['place_formatted']);
+    final raw = _text(json['full_address']) ?? _text(json['place_formatted']);
+    final address = raw == null ? null : withoutPostcode(raw);
     final ward = _ward(json['context']);
     if (address == null || ward == null || address.contains(ward)) {
       return address;

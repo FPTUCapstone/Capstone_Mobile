@@ -2,8 +2,18 @@ import 'package:equatable/equatable.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/plan_feasibility.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/travel_feasibility.dart';
 
-enum CreateItineraryStatus { initial, generating, success, failure }
+enum CreateItineraryStatus {
+  initial,
+  generating,
+  success,
+
+  /// Nothing was created: the plan would be back hours late, so the Traveler
+  /// is asked first.
+  veryLate,
+  failure,
+}
 
 final class CreateItineraryState extends Equatable {
   const CreateItineraryState._({
@@ -16,6 +26,7 @@ final class CreateItineraryState extends Equatable {
     this.retryAfterSeconds,
     this.feasibility,
     this.failedRequest,
+    this.latePlan,
   });
 
   const CreateItineraryState.initial()
@@ -26,6 +37,8 @@ final class CreateItineraryState extends Equatable {
     : this._(status: CreateItineraryStatus.success, result: result);
   const CreateItineraryState.tripSuccess(MultiDayTrip tripResult)
     : this._(status: CreateItineraryStatus.success, tripResult: tripResult);
+  const CreateItineraryState.veryLate(VeryLatePlan latePlan)
+    : this._(status: CreateItineraryStatus.veryLate, latePlan: latePlan);
   const CreateItineraryState.failure(
     String message, {
     bool isConstraintFailure = false,
@@ -52,6 +65,7 @@ final class CreateItineraryState extends Equatable {
   final int? retryAfterSeconds;
   final PlanFeasibility? feasibility;
   final ItineraryGenerationRequest? failedRequest;
+  final VeryLatePlan? latePlan;
 
   @override
   List<Object?> get props => [
@@ -64,5 +78,6 @@ final class CreateItineraryState extends Equatable {
     retryAfterSeconds,
     feasibility,
     failedRequest,
+    latePlan,
   ];
 }

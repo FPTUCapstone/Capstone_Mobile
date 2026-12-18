@@ -68,9 +68,6 @@ final class ItineraryRepositoryImpl
       }
       return ItineraryGenerationModel.fromJson(data).toEntity();
     } catch (error) {
-      if (error is DioException && error.response?.statusCode == 429) {
-        throw RoutingProviderFailure();
-      }
       if (error is DioException &&
           ErrorMapper.extractErrorCode(error.response?.data) ==
               'planning.generation_contended') {
@@ -248,11 +245,27 @@ final class ItineraryRepositoryImpl
     try {
       final response = await _dioClient.dio.post<Map<String, dynamic>>(
         '$_itineraryPath/$itineraryId/regenerate',
-        options: Options(headers: {'Idempotency-Key': idempotencyKey}),
+        options: Options(
+          headers: {'Idempotency-Key': idempotencyKey},
+          // As slow as a generation; see [generate].
+          receiveTimeout: const Duration(seconds: 120),
+        ),
       );
       return _detail(response.data);
     } catch (error) {
-      throw ErrorMapper.toFailure(error);
+      final failure = ErrorMapper.toFailure(error);
+      // The backend sent no Vietnamese reason.
+      if (failure == const ConstraintFailure() &&
+          error is DioException &&
+          ErrorMapper.extractErrorCode(error.response?.data) ==
+              'itinerary.constraints_infeasible') {
+        throw const ConstraintFailure(
+          'Không tạo lại được vì các địa điểm đã chọn không vừa với thời gian, '
+          'giờ mở cửa và ngân sách của chuyến. Hãy bỏ bớt điểm rồi thử lại. '
+          'Lịch trình hiện tại vẫn được giữ nguyên.',
+        );
+      }
+      throw failure;
     }
   }
 

@@ -1,4 +1,5 @@
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
+import 'package:trip_mate_mobile/shared/formatters/address_format.dart';
 
 final class SelectablePoiModel {
   const SelectablePoiModel(this._json);
@@ -21,7 +22,10 @@ final class SelectablePoiModel {
   SelectablePoi toEntity() => SelectablePoi(
     id: _json['id'] as int,
     name: (_json['name'] as String).trim(),
-    address: _json['address'] as String?,
+    address: switch (_json['address']) {
+      final String address => withoutPostcode(address),
+      _ => null,
+    },
     latitude: (_json['latitude'] as num).toDouble(),
     longitude: (_json['longitude'] as num).toDouble(),
     averageVisitDurationMinutes: _json['averageVisitDurationMinutes'] as int,
