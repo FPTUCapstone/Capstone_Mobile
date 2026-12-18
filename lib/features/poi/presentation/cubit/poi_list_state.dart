@@ -60,17 +60,35 @@ final class PoiListState extends Equatable {
 
   bool get canLoadMore => page < totalPages;
 
+  PoiSort get defaultSort => isTraveler ? PoiSort.popular : PoiSort.name;
+
+  bool get hasCustomSort {
+    if (feed == PoiFeed.nearby && query.sort == PoiSort.distance) {
+      return false;
+    }
+    return query.sort != defaultSort;
+  }
+
+  /// Count of secondary filters controlled inside the unified Filter Bottom Sheet.
+  int get filterSheetCount {
+    var count = 0;
+    if (query.openNow) count++;
+    if (query.categoryId != null) count++;
+    if (query.maxDistanceKm != null) count++;
+    if (hasCustomSort) count++;
+    return count;
+  }
+
   bool get hasActiveFilters =>
-      query.hasActiveFilters || (isTraveler && feed == PoiFeed.favorites);
+      (query.search?.trim().isNotEmpty ?? false) ||
+      (query.city?.trim().isNotEmpty ?? false) ||
+      filterSheetCount > 0 ||
+      (isTraveler && feed == PoiFeed.favorites);
 
   int get activeFilterCount {
-    var count = 0;
+    var count = filterSheetCount;
     if (query.search?.trim().isNotEmpty ?? false) count++;
     if (query.city?.trim().isNotEmpty ?? false) count++;
-    if (query.categoryId != null) count++;
-    if (query.openNow) count++;
-    if (query.maxDistanceKm != null) count++;
-    if (query.sort != PoiSort.name) count++;
     return count;
   }
 

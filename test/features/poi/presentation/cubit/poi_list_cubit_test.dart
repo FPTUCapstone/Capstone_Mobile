@@ -611,6 +611,93 @@ void main() {
         await cubit.close();
       },
     );
+
+    test(
+      'syncs sort with discovery feeds and switches off personalized on explicit sort',
+      () async {
+        final discovery = _StubDiscoveryRepository();
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_PagingRepository()),
+          getLocation: GetPoiLocationUseCase(
+            _FixedLocationService(
+              const PoiLocation(latitude: 16.0544, longitude: 108.2022),
+            ),
+          ),
+          discoverPois: DiscoverPoisUseCase(discovery),
+        );
+
+        await cubit.loadInitial(isTraveler: true);
+        expect(cubit.state.feed, PoiFeed.personalized);
+        expect(cubit.state.query.sort, PoiSort.popular);
+        expect(cubit.state.hasActiveFilters, isFalse);
+
+        await cubit.setFeed(PoiFeed.popular);
+        expect(cubit.state.feed, PoiFeed.popular);
+        expect(cubit.state.query.sort, PoiSort.popular);
+
+        await cubit.setFeed(PoiFeed.nearby);
+        expect(cubit.state.feed, PoiFeed.nearby);
+        expect(cubit.state.query.sort, PoiSort.distance);
+        expect(cubit.state.query.hasOrigin, isTrue);
+
+        await cubit.setMaxDistanceKm(5);
+        expect(cubit.state.query.maxDistanceKm, 5);
+        await cubit.setMaxDistanceKm(null);
+        expect(cubit.state.query.maxDistanceKm, isNull);
+
+        await cubit.setFeed(PoiFeed.personalized);
+        await cubit.setSort(PoiSort.rating);
+        expect(cubit.state.feed, PoiFeed.popular);
+        expect(cubit.state.query.sort, PoiSort.rating);
+
+        await cubit.applyFilters(
+          openNow: true,
+          categoryId: 2,
+          maxDistanceKm: 10,
+          sort: PoiSort.popular,
+        );
+        expect(cubit.state.query.openNow, isTrue);
+        expect(cubit.state.query.categoryId, 2);
+        expect(cubit.state.query.maxDistanceKm, 10);
+        expect(cubit.state.filterSheetCount, 3);
+
+        await cubit.close();
+      },
+    );
+
+    test(
+      'un-favoriting on favorites feed removes item immediately and rolls back on failure',
+      () async {
+        final discovery = _StubDiscoveryRepository();
+        final favorites = _StubFavoriteRepository();
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_PagingRepository()),
+          discoverPois: DiscoverPoisUseCase(discovery),
+          setFavorite: SetPoiFavoriteUseCase(favorites),
+        );
+
+        await cubit.loadInitial(isTraveler: true);
+        await cubit.setFeed(PoiFeed.favorites);
+        expect(cubit.state.items.map((item) => item.id), [1]);
+        expect(cubit.state.favoriteIds, contains(1));
+
+        // Failure restores both favoriteIds and items/totalCount
+        favorites.shouldFail = true;
+        await cubit.toggleFavorite(1);
+        expect(cubit.state.items.map((item) => item.id), [1]);
+        expect(cubit.state.totalCount, 1);
+        expect(cubit.state.favoriteIds, contains(1));
+
+        // Success removes item from favorites list immediately
+        favorites.shouldFail = false;
+        await cubit.toggleFavorite(1);
+        expect(cubit.state.items, isEmpty);
+        expect(cubit.state.totalCount, 0);
+        expect(cubit.state.favoriteIds, isNot(contains(1)));
+
+        await cubit.close();
+      },
+    );
   });
 }
 

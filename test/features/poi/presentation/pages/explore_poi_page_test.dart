@@ -5,11 +5,14 @@ import 'package:trip_mate_mobile/features/poi/domain/entities/paged_poi_result.d
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_category_option.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_city_option.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_detail.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/poi_location.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_query.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_summary.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_discovery_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_favorite_repository.dart';
+import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_location_service.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_repository.dart';
+import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_location_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_pois_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/poi_discovery_use_cases.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/set_poi_favorite_use_case.dart';
@@ -60,7 +63,7 @@ void main() {
   });
 
   testWidgets(
-    'traveler sees discovery feeds, cities, recommendation reason, and quick favorite at 320px',
+    'traveler uses city picker, unified filter sheet (including clearing radius), and quick favorite at 320px',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -68,6 +71,7 @@ void main() {
       final favorites = _FakeFavoriteRepository();
       final cubit = PoiListCubit(
         getPois: GetPoisUseCase(_PageRepository()),
+        getLocation: GetPoiLocationUseCase(_FakeLocationService()),
         discoverPois: DiscoverPoisUseCase(discovery),
         getCities: GetPoiCitiesUseCase(discovery),
         getCategories: GetPoiCategoriesUseCase(discovery),
@@ -76,6 +80,7 @@ void main() {
       );
       addTearDown(cubit.close);
       await cubit.loadInitial(isTraveler: true);
+      await cubit.requestLocation();
 
       await tester.pumpWidget(
         BlocProvider.value(
@@ -95,17 +100,46 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Dành cho bạn'), findsOneWidget);
-      expect(find.text('Đà Nẵng (2454)'), findsOneWidget);
       expect(find.text('1 địa điểm phù hợp được xếp trước.'), findsOneWidget);
       expect(find.text('Phù hợp với sở thích thiên nhiên'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
+      // City picker bottom sheet selects Đà Nẵng and displays it on the chip
+      await tester.tap(find.byKey(const Key('poi-city-picker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Đà Nẵng'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.query.city, 'Đà Nẵng');
+
+      // Unified Filter Bottom Sheet sets 5 km radius, then clears back to Mọi khoảng cách
+      await tester.tap(find.byKey(const Key('poi-filter-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('5 km'));
+      await tester.tap(find.text('Áp dụng'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.query.maxDistanceKm, 5.0);
+
+      await tester.tap(find.byKey(const Key('poi-filter-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mọi khoảng cách'));
+      await tester.tap(find.text('Áp dụng'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.query.maxDistanceKm, isNull);
+
+      // Quick favorite heart button toggles cleanly
       await tester.tap(find.byKey(const Key('poi-favorite-1')));
       await tester.pumpAndSettle();
       expect(favorites.saved[1], isTrue);
       expect(cubit.state.favoriteIds, contains(1));
+      expect(tester.takeException(), isNull);
     },
   );
+}
+
+class _FakeLocationService implements PoiLocationService {
+  @override
+  Future<PoiLocation> requestCurrentLocation() async =>
+      const PoiLocation(latitude: 16.0544, longitude: 108.2022);
 }
 
 class _PageRepository implements PoiRepository {

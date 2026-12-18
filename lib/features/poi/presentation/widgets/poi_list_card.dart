@@ -28,6 +28,17 @@ class PoiListCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final favorite = isFavorite ?? false;
     final reason = poi.recommendationReason?.trim();
+    final effectiveTrailing =
+        trailing ??
+        (onToggleFavorite != null
+            ? _QuickFavoriteButton(
+                poiId: poi.id,
+                poiName: poi.name,
+                isFavorite: favorite,
+                isPending: isFavoritePending,
+                onPressed: onToggleFavorite!,
+              )
+            : null);
     return Semantics(
       button: true,
       label: 'Xem chi tiết ${poi.name}',
@@ -50,31 +61,14 @@ class PoiListCard extends StatelessWidget {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox.square(
-                      dimension: imageSize,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: PoiImage(
-                              url: poi.thumbnailUrl,
-                              semanticLabel: 'Ảnh ${poi.name}',
-                            ),
-                          ),
-                          if (onToggleFavorite != null)
-                            Positioned(
-                              top: 4,
-                              right: 4,
-                              child: _QuickFavoriteButton(
-                                poiId: poi.id,
-                                poiName: poi.name,
-                                isFavorite: favorite,
-                                isPending: isFavoritePending,
-                                onPressed: onToggleFavorite!,
-                              ),
-                            ),
-                        ],
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox.square(
+                        dimension: imageSize,
+                        child: PoiImage(
+                          url: poi.thumbnailUrl,
+                          semanticLabel: 'Ảnh ${poi.name}',
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -98,9 +92,9 @@ class PoiListCard extends StatelessWidget {
                                       ),
                                 ),
                               ),
-                              if (trailing != null) ...[
-                                const SizedBox(width: 4),
-                                trailing!,
+                              if (effectiveTrailing != null) ...[
+                                const SizedBox(width: 2),
+                                effectiveTrailing,
                               ],
                             ],
                           ),
@@ -216,34 +210,25 @@ class _QuickFavoriteButton extends StatelessWidget {
       button: true,
       toggled: isFavorite,
       label: isFavorite ? 'Bỏ yêu thích $poiName' : 'Yêu thích $poiName',
-      child: Material(
+      child: IconButton(
         key: Key('poi-favorite-$poiId'),
-        color: isFavorite ? Colors.white : const Color(0xCCFFFFFF),
-        shape: const CircleBorder(),
-        elevation: 1,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: isPending ? null : onPressed,
-          child: SizedBox.square(
-            dimension: 30,
-            child: Center(
-              child: isPending
-                  ? const SizedBox.square(
-                      dimension: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      isFavorite
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      size: 17,
-                      color: isFavorite
-                          ? const Color(0xFFE11D48)
-                          : PoiPalette.navy,
-                    ),
-            ),
-          ),
-        ),
+        tooltip: isFavorite ? 'Bỏ yêu thích' : 'Yêu thích',
+        onPressed: isPending ? null : onPressed,
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+        icon: isPending
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(
+                isFavorite
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                size: 21,
+                color: isFavorite ? const Color(0xFFE11D48) : PoiPalette.muted,
+              ),
       ),
     );
   }

@@ -36,6 +36,7 @@ class ExplorePoiPage extends StatefulWidget {
 
 class _ExplorePoiPageState extends State<ExplorePoiPage> {
   late final TextEditingController _searchController;
+  late final ScrollController _scrollController;
 
   @override
   void initState() {
@@ -43,11 +44,13 @@ class _ExplorePoiPageState extends State<ExplorePoiPage> {
     _searchController = TextEditingController(
       text: context.read<PoiListCubit>().state.query.search,
     );
+    _scrollController = ScrollController();
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -59,29 +62,50 @@ class _ExplorePoiPageState extends State<ExplorePoiPage> {
     return Scaffold(
       backgroundColor: PoiPalette.background,
       body: SafeArea(
-        child: BlocBuilder<PoiListCubit, PoiListState>(
+        child: BlocConsumer<PoiListCubit, PoiListState>(
+          listenWhen: (previous, current) =>
+              previous.query.copyWith(page: 1) !=
+                  current.query.copyWith(page: 1) ||
+              previous.feed != current.feed,
+          listener: (context, state) {
+            if (_scrollController.hasClients && _scrollController.offset > 0) {
+              _scrollController.jumpTo(0);
+            }
+            if ((state.query.search == null || state.query.search!.isEmpty) &&
+                _searchController.text.isNotEmpty) {
+              _searchController.clear();
+            }
+          },
           builder: (context, state) {
             final cubit = context.read<PoiListCubit>();
             final showCategoryPreview =
                 widget.showCategoryPreview ?? _categoryPreviewEnabled();
+            final categories = _resolveCategories(state, showCategoryPreview);
             return Column(
               children: [
                 _ExploreHeader(
                   controller: _searchController,
                   isTraveler: widget.isTraveler,
+                  filterCount: state.filterSheetCount,
                   onSearch: cubit.submitSearch,
                   onClearSearch: () {
                     _searchController.clear();
                     cubit.submitSearch('');
                   },
+                  onOpenFilters: () => _openFilterSheet(
+                    context,
+                    state: state,
+                    cubit: cubit,
+                    categories: categories,
+                  ),
                 ),
                 _ExploreControls(
                   state: state,
                   cubit: cubit,
                   isTraveler: widget.isTraveler,
+                  categories: categories,
                   onOpenTours: widget.onOpenTours,
                   showStays: widget.isTraveler,
-                  showCategoryPreview: showCategoryPreview,
                   onResetFilters: () {
                     _searchController.clear();
                     cubit.resetFilters();
@@ -121,6 +145,7 @@ class _ExplorePoiPageState extends State<ExplorePoiPage> {
                       : _PoiListBody(
                           state: state,
                           cubit: cubit,
+                          scrollController: _scrollController,
                           isTraveler: widget.isTraveler,
                           canAddToItinerary: canAddToItinerary,
                           onToggleFavorite: (poi) =>
@@ -140,6 +165,23 @@ class _ExplorePoiPageState extends State<ExplorePoiPage> {
         ),
       ),
     );
+  }
+
+  List<PoiCategoryOption> _resolveCategories(
+    PoiListState state,
+    bool showCategoryPreview,
+  ) {
+    if (state.categories.isNotEmpty) return state.categories;
+    if (!showCategoryPreview) return const [];
+    return poiCategoryPreviewFixtures
+        .map(
+          (fixture) => PoiCategoryOption(
+            id: fixture.id,
+            name: fixture.name,
+            poiCount: 0,
+          ),
+        )
+        .toList(growable: false);
   }
 
   void _handleFavoriteTap(
@@ -188,9 +230,238 @@ class _ExplorePoiPageState extends State<ExplorePoiPage> {
       );
   }
 
+  Future<void> _openFilterSheet(
+    BuildContext context, {
+    required PoiListState state,
+    required PoiListCubit cubit,
+    required List<PoiCategoryOption> categories,
+  }) async {
+    var openNow = state.query.openNow;
+    var categoryId = state.query.categoryId;
+    var maxDistanceKm = state.query.maxDistanceKm;
+    var sort = state.query.sort;
+    final hasOrigin = state.query.hasOrigin;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.82,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Bộ lọc & sắp xếp',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    color: PoiPalette.navy,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Đóng bộ lọc',
+                            onPressed: () => Navigator.of(sheetContext).pop(),
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1, color: PoiPalette.line),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              activeThumbColor: PoiPalette.teal,
+                              title: const Text(
+                                'Chỉ hiện nơi đang mở cửa',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: PoiPalette.navy,
+                                ),
+                              ),
+                              value: openNow,
+                              onChanged: (value) =>
+                                  setModalState(() => openNow = value),
+                            ),
+                            const SizedBox(height: 8),
+                            const _SheetSectionTitle('Sắp xếp theo'),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                _CategoryChip(
+                                  label: 'Nổi bật',
+                                  selected: sort == PoiSort.popular,
+                                  onSelected: () => setModalState(
+                                    () => sort = PoiSort.popular,
+                                  ),
+                                ),
+                                _CategoryChip(
+                                  label: 'Đánh giá cao',
+                                  selected: sort == PoiSort.rating,
+                                  onSelected: () => setModalState(
+                                    () => sort = PoiSort.rating,
+                                  ),
+                                ),
+                                if (hasOrigin)
+                                  _CategoryChip(
+                                    label: 'Gần nhất',
+                                    selected: sort == PoiSort.distance,
+                                    onSelected: () => setModalState(
+                                      () => sort = PoiSort.distance,
+                                    ),
+                                  ),
+                                _CategoryChip(
+                                  label: 'Tên A–Z',
+                                  selected: sort == PoiSort.name,
+                                  onSelected: () =>
+                                      setModalState(() => sort = PoiSort.name),
+                                ),
+                              ],
+                            ),
+                            if (hasOrigin) ...[
+                              const SizedBox(height: 16),
+                              const _SheetSectionTitle('Bán kính tìm kiếm'),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  _CategoryChip(
+                                    label: 'Mọi khoảng cách',
+                                    selected: maxDistanceKm == null,
+                                    onSelected: () => setModalState(
+                                      () => maxDistanceKm = null,
+                                    ),
+                                  ),
+                                  for (final km in const [2.0, 5.0, 10.0, 25.0])
+                                    _CategoryChip(
+                                      label: '${km.toInt()} km',
+                                      selected: maxDistanceKm == km,
+                                      onSelected: () => setModalState(
+                                        () => maxDistanceKm = km,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                            if (categories.isNotEmpty) ...[
+                              const SizedBox(height: 16),
+                              const _SheetSectionTitle('Danh mục'),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  _CategoryChip(
+                                    label: 'Tất cả',
+                                    selected: categoryId == null,
+                                    onSelected: () =>
+                                        setModalState(() => categoryId = null),
+                                  ),
+                                  for (final category in categories)
+                                    _CategoryChip(
+                                      label: category.poiCount > 0
+                                          ? '${category.name} (${category.poiCount})'
+                                          : category.name,
+                                      selected: categoryId == category.id,
+                                      onSelected: () => setModalState(
+                                        () => categoryId = category.id,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const Divider(height: 1, color: PoiPalette.line),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () {
+                                Navigator.of(sheetContext).pop();
+                                _searchController.clear();
+                                cubit.resetFilters();
+                              },
+                              child: const Text('Xóa bộ lọc'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: PoiPalette.teal,
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: () {
+                                Navigator.of(sheetContext).pop();
+                                cubit.applyFilters(
+                                  openNow: openNow,
+                                  categoryId: categoryId,
+                                  maxDistanceKm: maxDistanceKm,
+                                  sort: sort,
+                                );
+                              },
+                              child: const Text('Áp dụng'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   bool _categoryPreviewEnabled() {
     if (!serviceLocator.isRegistered<AppConfig>()) return false;
     return serviceLocator<AppConfig>().categoryPreviewEnabled;
+  }
+}
+
+class _SheetSectionTitle extends StatelessWidget {
+  const _SheetSectionTitle(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+        color: PoiPalette.navy,
+        fontWeight: FontWeight.w700,
+      ),
+    );
   }
 }
 
@@ -198,14 +469,18 @@ class _ExploreHeader extends StatelessWidget {
   const _ExploreHeader({
     required this.controller,
     required this.isTraveler,
+    required this.filterCount,
     required this.onSearch,
     required this.onClearSearch,
+    required this.onOpenFilters,
   });
 
   final TextEditingController controller;
   final bool isTraveler;
+  final int filterCount;
   final ValueChanged<String> onSearch;
   final VoidCallback onClearSearch;
+  final VoidCallback onOpenFilters;
 
   @override
   Widget build(BuildContext context) {
@@ -216,34 +491,21 @@ class _ExploreHeader extends StatelessWidget {
         border: Border(bottom: BorderSide(color: PoiPalette.line, width: 1)),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Khám phá miền Trung',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: PoiPalette.navy,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        'TripMate',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: PoiPalette.muted,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    'Khám phá miền Trung',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: PoiPalette.navy,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
                 if (!isTraveler) ...[
@@ -251,7 +513,7 @@ class _ExploreHeader extends StatelessWidget {
                   FilledButton(
                     onPressed: () => context.go(AppRoutes.login),
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 34),
+                      minimumSize: const Size(0, 32),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       backgroundColor: PoiPalette.teal,
@@ -269,74 +531,117 @@ class _ExploreHeader extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: controller,
-              builder: (context, value, _) {
-                final hasText = value.text.trim().isNotEmpty;
-                return TextField(
-                  controller: controller,
-                  maxLength: 200,
-                  maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: onSearch,
-                  decoration: InputDecoration(
-                    hintText: 'Tìm danh lam, bãi biển, quán ăn…',
-                    counterText: '',
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    prefixIcon: const Icon(
-                      Icons.search,
-                      size: 19,
-                      color: PoiPalette.muted,
-                    ),
-                    suffixIcon: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (hasText)
-                          IconButton(
-                            constraints: const BoxConstraints.tightFor(
-                              width: 36,
-                              height: 36,
-                            ),
-                            tooltip: 'Xóa từ khóa',
-                            onPressed: onClearSearch,
-                            icon: const Icon(
-                              Icons.close_rounded,
-                              size: 17,
-                              color: PoiPalette.muted,
+            Row(
+              children: [
+                Expanded(
+                  child: ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: controller,
+                    builder: (context, value, _) {
+                      final hasText = value.text.trim().isNotEmpty;
+                      return TextField(
+                        controller: controller,
+                        maxLength: 200,
+                        maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: onSearch,
+                        decoration: InputDecoration(
+                          hintText: 'Tìm danh lam, bãi biển, quán ăn…',
+                          counterText: '',
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          prefixIcon: const Icon(
+                            Icons.search,
+                            size: 19,
+                            color: PoiPalette.muted,
+                          ),
+                          suffixIcon: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (hasText)
+                                IconButton(
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 34,
+                                    height: 34,
+                                  ),
+                                  tooltip: 'Xóa từ khóa',
+                                  onPressed: onClearSearch,
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 16,
+                                    color: PoiPalette.muted,
+                                  ),
+                                ),
+                              IconButton(
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 36,
+                                  height: 36,
+                                ),
+                                tooltip: 'Tìm kiếm',
+                                onPressed: () => onSearch(controller.text),
+                                icon: const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 18,
+                                  color: PoiPalette.teal,
+                                ),
+                              ),
+                            ],
+                          ),
+                          filled: true,
+                          fillColor: PoiPalette.background,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: PoiPalette.line,
                             ),
                           ),
-                        IconButton(
-                          constraints: const BoxConstraints.tightFor(
-                            width: 40,
-                            height: 40,
-                          ),
-                          tooltip: 'Tìm kiếm',
-                          onPressed: () => onSearch(controller.text),
-                          icon: const Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 18,
-                            color: PoiPalette.teal,
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: PoiPalette.line,
+                            ),
                           ),
                         ),
-                      ],
-                    ),
-                    filled: true,
-                    fillColor: PoiPalette.background,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: PoiPalette.line),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: PoiPalette.line),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Semantics(
+                  button: true,
+                  label: filterCount > 0
+                      ? 'Mở bộ lọc ($filterCount đang áp dụng)'
+                      : 'Mở bộ lọc',
+                  child: Badge(
+                    isLabelVisible: filterCount > 0,
+                    label: Text('$filterCount'),
+                    backgroundColor: PoiPalette.teal,
+                    child: IconButton.outlined(
+                      key: const Key('poi-filter-button'),
+                      tooltip: 'Bộ lọc',
+                      onPressed: onOpenFilters,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(42, 42),
+                        backgroundColor: filterCount > 0
+                            ? PoiPalette.tealSoft
+                            : Colors.white,
+                        foregroundColor: PoiPalette.teal,
+                        side: BorderSide(
+                          color: filterCount > 0
+                              ? PoiPalette.teal
+                              : PoiPalette.line,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.tune_rounded, size: 20),
                     ),
                   ),
-                );
-              },
+                ),
+              ],
             ),
           ],
         ),
@@ -350,7 +655,7 @@ class _ExploreControls extends StatelessWidget {
     required this.state,
     required this.cubit,
     required this.isTraveler,
-    required this.showCategoryPreview,
+    required this.categories,
     required this.showStays,
     required this.onResetFilters,
     this.onOpenTours,
@@ -359,56 +664,54 @@ class _ExploreControls extends StatelessWidget {
   final PoiListState state;
   final PoiListCubit cubit;
   final bool isTraveler;
-  final bool showCategoryPreview;
+  final List<PoiCategoryOption> categories;
   final bool showStays;
   final VoidCallback onResetFilters;
   final VoidCallback? onOpenTours;
 
-  List<PoiCategoryOption> get _resolvedCategories {
-    if (state.categories.isNotEmpty) return state.categories;
-    if (!showCategoryPreview) return const [];
-    return poiCategoryPreviewFixtures
-        .map(
-          (fixture) => PoiCategoryOption(
-            id: fixture.id,
-            name: fixture.name,
-            poiCount: 0,
-          ),
-        )
-        .toList(growable: false);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final categories = _resolvedCategories;
     final selectedCategoryName = categories
         .where((category) => category.id == state.query.categoryId)
         .map((category) => category.name)
         .firstOrNull;
+
+    final activeChips = <Widget>[
+      if (state.query.openNow)
+        _RemovableChip(
+          label: 'Đang mở cửa',
+          onRemove: () => cubit.setOpenNow(false),
+        ),
+      if (selectedCategoryName != null)
+        _RemovableChip(
+          label: selectedCategoryName,
+          onRemove: () => cubit.selectCategory(null),
+        ),
+      if (state.query.maxDistanceKm != null)
+        _RemovableChip(
+          label: '${state.query.maxDistanceKm!.toStringAsFixed(0)} km',
+          onRemove: () => cubit.setMaxDistanceKm(null),
+        ),
+      if (state.hasCustomSort)
+        _RemovableChip(
+          label: _sortLabel(state.query.sort),
+          onRemove: () => cubit.setSort(state.defaultSort),
+        ),
+    ];
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: SegmentedButton<bool>(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                SegmentedButton<bool>(
                   segments: const [
-                    ButtonSegment(
-                      value: false,
-                      label: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text('Danh sách'),
-                      ),
-                    ),
-                    ButtonSegment(
-                      value: true,
-                      label: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text('Bản đồ'),
-                      ),
-                    ),
+                    ButtonSegment(value: false, label: Text('Danh sách')),
+                    ButtonSegment(value: true, label: Text('Bản đồ')),
                   ],
                   selected: {state.isMapView},
                   showSelectedIcon: false,
@@ -416,11 +719,11 @@ class _ExploreControls extends StatelessWidget {
                     cubit.setMapView(selection.first);
                   },
                   style: ButtonStyle(
-                    minimumSize: const WidgetStatePropertyAll(Size(0, 38)),
+                    minimumSize: const WidgetStatePropertyAll(Size(0, 34)),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     visualDensity: VisualDensity.compact,
                     padding: const WidgetStatePropertyAll(
-                      EdgeInsets.symmetric(horizontal: 6),
+                      EdgeInsets.symmetric(horizontal: 10),
                     ),
                     side: const WidgetStatePropertyAll(
                       BorderSide(color: PoiPalette.line),
@@ -437,55 +740,15 @@ class _ExploreControls extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          if (isTraveler) ...[
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _CategoryChip(
-                    label: 'Dành cho bạn',
-                    selected: state.feed == PoiFeed.personalized,
-                    onSelected: () => cubit.setFeed(PoiFeed.personalized),
-                  ),
-                  const SizedBox(width: 6),
-                  _CategoryChip(
-                    label: 'Nổi bật',
-                    selected: state.feed == PoiFeed.popular,
-                    onSelected: () => cubit.setFeed(PoiFeed.popular),
-                  ),
-                  const SizedBox(width: 6),
-                  _CategoryChip(
-                    label: 'Gần bạn',
-                    selected: state.feed == PoiFeed.nearby,
-                    onSelected: () => cubit.setFeed(PoiFeed.nearby),
-                  ),
-                  const SizedBox(width: 6),
-                  _CategoryChip(
-                    label: 'Đã lưu',
-                    selected: state.feed == PoiFeed.favorites,
-                    onSelected: () => cubit.setFeed(PoiFeed.favorites),
+                if (state.cities.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  _CityPickerChip(
+                    cities: state.cities,
+                    selectedCity: state.query.city,
+                    onSelectCity: cubit.selectCity,
                   ),
                 ],
-              ),
-            ),
-          ],
-          if (state.cities.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            _CityChipsRow(
-              cities: state.cities,
-              selectedCity: state.query.city,
-              onSelectCity: cubit.selectCity,
-            ),
-          ],
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
+                const SizedBox(width: 6),
                 ActionChip(
                   avatar: state.isLocating
                       ? const SizedBox.square(
@@ -528,105 +791,49 @@ class _ExploreControls extends StatelessWidget {
                   visualDensity: VisualDensity.compact,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                if (state.query.hasOrigin) ...[
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                if (isTraveler) ...[
+                  _CategoryChip(
+                    label: 'Dành cho bạn',
+                    selected: state.feed == PoiFeed.personalized,
+                    onSelected: () => cubit.setFeed(PoiFeed.personalized),
+                  ),
                   const SizedBox(width: 6),
-                  PopupMenuButton<double?>(
-                    onSelected: cubit.setMaxDistanceKm,
-                    itemBuilder: (_) => const [
-                      PopupMenuItem<double?>(
-                        value: null,
-                        child: Text('Mọi khoảng cách'),
-                      ),
-                      PopupMenuItem<double?>(
-                        value: 2,
-                        child: Text('Trong 2 km'),
-                      ),
-                      PopupMenuItem<double?>(
-                        value: 5,
-                        child: Text('Trong 5 km'),
-                      ),
-                      PopupMenuItem<double?>(
-                        value: 10,
-                        child: Text('Trong 10 km'),
-                      ),
-                      PopupMenuItem<double?>(
-                        value: 25,
-                        child: Text('Trong 25 km'),
-                      ),
-                    ],
-                    child: _ControlChip(
-                      icon: Icons.radar_rounded,
-                      label: state.query.maxDistanceKm == null
-                          ? 'Bán kính'
-                          : '${state.query.maxDistanceKm!.toStringAsFixed(0)} km',
-                    ),
+                  _CategoryChip(
+                    label: 'Nổi bật',
+                    selected: state.feed == PoiFeed.popular,
+                    onSelected: () => cubit.setFeed(PoiFeed.popular),
                   ),
-                ],
-                const SizedBox(width: 6),
-                FilterChip(
-                  label: const Text('Đang mở cửa'),
-                  avatar: const Icon(
-                    Icons.schedule_outlined,
-                    size: 15,
-                    color: PoiPalette.teal,
-                  ),
-                  selected: state.query.openNow,
-                  onSelected: cubit.setOpenNow,
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                const SizedBox(width: 6),
-                PopupMenuButton<PoiSort>(
-                  onSelected: cubit.setSort,
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(
-                      value: PoiSort.popular,
-                      child: Text('Nổi bật'),
-                    ),
-                    const PopupMenuItem(
-                      value: PoiSort.name,
-                      child: Text('Tên A–Z'),
-                    ),
-                    if (state.query.hasOrigin)
-                      const PopupMenuItem(
-                        value: PoiSort.distance,
-                        child: Text('Gần nhất'),
-                      ),
-                    const PopupMenuItem(
-                      value: PoiSort.rating,
-                      child: Text('Đánh giá cao'),
-                    ),
-                  ],
-                  child: _ControlChip(
-                    icon: Icons.sort_rounded,
-                    label: switch (state.query.sort) {
-                      PoiSort.popular => 'Nổi bật',
-                      PoiSort.name => 'Tên A–Z',
-                      PoiSort.distance => 'Gần nhất',
-                      PoiSort.rating => 'Đánh giá cao',
-                    },
-                  ),
-                ),
-                if (categories.isNotEmpty) ...[
                   const SizedBox(width: 6),
-                  ActionChip(
-                    avatar: const Icon(
-                      Icons.tune_rounded,
-                      size: 15,
-                      color: PoiPalette.teal,
-                    ),
-                    label: Text(selectedCategoryName ?? 'Danh mục'),
-                    onPressed: () => _openCategorySheet(
-                      context,
-                      categories: categories,
-                      selectedId: state.query.categoryId,
-                      onSelect: cubit.selectCategory,
-                    ),
+                  _CategoryChip(
+                    label: 'Gần bạn',
+                    selected: state.feed == PoiFeed.nearby,
+                    onSelected: () => cubit.setFeed(PoiFeed.nearby),
+                  ),
+                  const SizedBox(width: 6),
+                  _CategoryChip(
+                    label: 'Đã lưu',
+                    selected: state.feed == PoiFeed.favorites,
+                    onSelected: () => cubit.setFeed(PoiFeed.favorites),
+                  ),
+                  const SizedBox(width: 6),
+                ] else ...[
+                  FilterChip(
+                    label: const Text('Đang mở cửa'),
+                    selected: state.query.openNow,
+                    onSelected: cubit.setOpenNow,
                     visualDensity: VisualDensity.compact,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
+                  const SizedBox(width: 6),
                 ],
-                const SizedBox(width: 6),
                 ActionChip(
                   avatar: const Icon(
                     Icons.tour_outlined,
@@ -654,13 +861,24 @@ class _ExploreControls extends StatelessWidget {
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                 ],
-                if (state.hasActiveFilters) ...[
-                  const SizedBox(width: 6),
+              ],
+            ),
+          ),
+          if (activeChips.isNotEmpty || state.hasActiveFilters) ...[
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final chip in activeChips) ...[
+                    chip,
+                    const SizedBox(width: 6),
+                  ],
                   TextButton(
                     onPressed: onResetFilters,
                     style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(0, 30),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       foregroundColor: PoiPalette.teal,
                       textStyle: Theme.of(context).textTheme.labelMedium
@@ -669,80 +887,50 @@ class _ExploreControls extends StatelessWidget {
                     child: const Text('Xóa bộ lọc'),
                   ),
                 ],
-              ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
   }
 
-  Future<void> _openCategorySheet(
-    BuildContext context, {
-    required List<PoiCategoryOption> categories,
-    required int? selectedId,
-    required ValueChanged<int?> onSelect,
-  }) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Chọn danh mục',
-                  style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
-                    color: PoiPalette.navy,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _CategoryChip(
-                          label: 'Tất cả',
-                          selected: selectedId == null,
-                          onSelected: () {
-                            onSelect(null);
-                            Navigator.of(sheetContext).pop();
-                          },
-                        ),
-                        for (final category in categories)
-                          _CategoryChip(
-                            label: category.poiCount > 0
-                                ? '${category.name} (${category.poiCount})'
-                                : category.name,
-                            selected: selectedId == category.id,
-                            onSelected: () {
-                              onSelect(category.id);
-                              Navigator.of(sheetContext).pop();
-                            },
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+  String _sortLabel(PoiSort sort) => switch (sort) {
+    PoiSort.popular => 'Nổi bật',
+    PoiSort.name => 'Tên A–Z',
+    PoiSort.distance => 'Gần nhất',
+    PoiSort.rating => 'Đánh giá cao',
+  };
+}
+
+class _RemovableChip extends StatelessWidget {
+  const _RemovableChip({required this.label, required this.onRemove});
+
+  final String label;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return InputChip(
+      label: Text(label),
+      onDeleted: onRemove,
+      deleteIconColor: PoiPalette.teal,
+      backgroundColor: PoiPalette.tealSoft,
+      side: BorderSide.none,
+      shape: const StadiumBorder(),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      labelStyle: const TextStyle(
+        color: PoiPalette.tealDark,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
     );
   }
 }
 
-class _CityChipsRow extends StatelessWidget {
-  const _CityChipsRow({
+class _CityPickerChip extends StatelessWidget {
+  const _CityPickerChip({
     required this.cities,
     required this.selectedCity,
     required this.onSelectCity,
@@ -754,36 +942,39 @@ class _CityChipsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final visibleCities = cities.length > 4 ? cities.take(3).toList() : cities;
-    final hasOverflow = cities.length > 4;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
+    final isSelected = selectedCity != null;
+    return ActionChip(
+      key: const Key('poi-city-picker'),
+      avatar: Icon(
+        Icons.place_outlined,
+        size: 15,
+        color: isSelected ? Colors.white : PoiPalette.teal,
+      ),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _CategoryChip(
-            label: 'Tất cả điểm đến',
-            selected: selectedCity == null,
-            onSelected: () => onSelectCity(null),
+          Text(
+            selectedCity ?? 'Tất cả điểm đến',
+            style: TextStyle(
+              color: isSelected ? Colors.white : PoiPalette.navy,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          for (final option in visibleCities) ...[
-            const SizedBox(width: 6),
-            _CategoryChip(
-              label: '${option.city} (${option.poiCount})',
-              selected: selectedCity == option.city,
-              onSelected: () => onSelectCity(option.city),
-            ),
-          ],
-          if (hasOverflow) ...[
-            const SizedBox(width: 6),
-            ActionChip(
-              label: const Text('Xem thêm'),
-              onPressed: () => _openCityPicker(context),
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-          ],
+          const SizedBox(width: 2),
+          Icon(
+            Icons.keyboard_arrow_down_rounded,
+            size: 16,
+            color: isSelected ? Colors.white : PoiPalette.muted,
+          ),
         ],
       ),
+      backgroundColor: isSelected ? PoiPalette.teal : Colors.white,
+      side: BorderSide(color: isSelected ? PoiPalette.teal : PoiPalette.line),
+      shape: const StadiumBorder(),
+      onPressed: () => _openCityPicker(context),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 
@@ -890,6 +1081,7 @@ class _PoiListBody extends StatelessWidget {
   const _PoiListBody({
     required this.state,
     required this.cubit,
+    required this.scrollController,
     required this.isTraveler,
     required this.canAddToItinerary,
     required this.onToggleFavorite,
@@ -899,6 +1091,7 @@ class _PoiListBody extends StatelessWidget {
 
   final PoiListState state;
   final PoiListCubit cubit;
+  final ScrollController scrollController;
   final bool isTraveler;
   final bool canAddToItinerary;
   final ValueChanged<PoiSummary> onToggleFavorite;
@@ -952,6 +1145,7 @@ class _PoiListBody extends StatelessWidget {
       child: RefreshIndicator(
         onRefresh: cubit.refresh,
         child: ListView.separated(
+          controller: scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           itemCount: state.items.length + 2,
@@ -999,44 +1193,6 @@ class _PoiListBody extends StatelessWidget {
               onTap: () => context.push(AppRoutes.poiDetail(poi.id)),
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _ControlChip extends StatelessWidget {
-  const _ControlChip({required this.icon, required this.label});
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 34),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: PoiPalette.line),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: PoiPalette.teal),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: PoiPalette.navy,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
