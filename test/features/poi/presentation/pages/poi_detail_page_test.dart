@@ -69,6 +69,38 @@ void main() {
     },
   );
 
+  testWidgets('Traveler can start a new trip from the place', (tester) async {
+    final cubit = PoiDetailCubit(GetPoiDetailUseCase(_DetailRepository()));
+    addTearDown(cubit.close);
+    await cubit.load('1');
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => BlocProvider.value(
+            value: cubit,
+            child: const PoiDetailPage(isTraveler: true),
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.createItinerary,
+          builder: (_, _) => const Scaffold(body: Text('planning form')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+
+    final button = find.text('Lập lịch chuyến mới');
+    await tester.scrollUntilVisible(button, 250);
+    expect(find.textContaining('chọn nó ở tab "Yêu thích"'), findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(find.text('planning form'), findsOneWidget);
+  });
+
   for (final (category, label, route) in [
     ('Khách sạn', 'Xem chi tiết lưu trú', AppRoutes.stayDetailPattern),
     (

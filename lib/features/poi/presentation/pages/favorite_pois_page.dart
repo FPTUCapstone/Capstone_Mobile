@@ -91,12 +91,28 @@ class _Body extends StatelessWidget {
           separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (context, index) {
             if (index == 0) {
-              return Text(
-                '${state.totalCount} địa điểm',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: PoiPalette.navy,
-                  fontWeight: FontWeight.w700,
-                ),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${state.totalCount} địa điểm',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: PoiPalette.navy,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: () => context.push(AppRoutes.createItinerary),
+                    icon: const Icon(Icons.edit_calendar_outlined),
+                    label: const Text('Lập lịch chuyến mới'),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Trong form lập lịch, mở tab "Yêu thích" để chọn các địa điểm đã lưu.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
               );
             }
             if (index > state.items.length) {
