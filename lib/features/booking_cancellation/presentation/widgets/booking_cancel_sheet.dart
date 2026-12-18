@@ -58,6 +58,14 @@ class _BookingCancelSheetState extends State<BookingCancelSheet> {
       BookingCancellationStrings.windowClosed,
     BookingCancellationFailureKind.idempotencyMismatch =>
       BookingCancellationStrings.idempotencyMismatch,
+    BookingCancellationFailureKind.partialUnavailable =>
+      BookingCancellationStrings.partialUnavailable,
+    BookingCancellationFailureKind.partialParticipantInvalid =>
+      BookingCancellationStrings.partialParticipantInvalid,
+    BookingCancellationFailureKind.partialCoversAll =>
+      BookingCancellationStrings.partialCoversAll,
+    BookingCancellationFailureKind.partialLeavesNoAdult =>
+      BookingCancellationStrings.partialLeavesNoAdult,
     BookingCancellationFailureKind.system => BookingCancellationStrings.system,
   };
 
@@ -126,27 +134,119 @@ class _Body extends StatelessWidget {
   final TextEditingController reasonController;
   final String Function(BookingCancellationFailureKind) failureMessage;
 
+  static String _vnd(double amount) {
+    final digits = amount.toStringAsFixed(0);
+    final grouped = digits.replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => '.',
+    );
+    return '$grouped VND';
+  }
+
+  static String _typeLabel(String type) => switch (type) {
+    'Child' => BookingCancellationStrings.child,
+    'Infant' => BookingCancellationStrings.infant,
+    _ => BookingCancellationStrings.adult,
+  };
+
   @override
   Widget build(BuildContext context) {
-    final preview = state.preview;
+    final basePreview = state.preview;
+    final preview = state.effectivePreview;
     final cubit = context.read<BookingCancellationCubit>();
     final submitting = state.phase == BookingCancellationPhase.submitting;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (preview != null) ...[
+        if (basePreview != null) ...[
           Text(
-            preview.tourTitle,
+            basePreview.tourTitle,
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: AppSpacing.sm),
+          if (state.canChoosePartial) ...[
+            SegmentedButton<BookingCancellationMode>(
+              segments: const [
+                ButtonSegment(
+                  value: BookingCancellationMode.full,
+                  label: Text(BookingCancellationStrings.modeFull),
+                ),
+                ButtonSegment(
+                  value: BookingCancellationMode.partial,
+                  label: Text(BookingCancellationStrings.modePartial),
+                ),
+              ],
+              selected: {state.mode},
+              onSelectionChanged: submitting
+                  ? null
+                  : (selection) => cubit.setMode(selection.first),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          if (state.isPartial) ...[
+            Text(
+              BookingCancellationStrings.pickParticipants,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            for (final participant in basePreview.activeParticipants)
+              CheckboxListTile(
+                key: ValueKey(
+                  'cancel-participant-${participant.participantId}',
+                ),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: state.selectedParticipantIds.contains(
+                  participant.participantId,
+                ),
+                onChanged: submitting
+                    ? null
+                    : (_) => cubit.toggleParticipant(participant.participantId),
+                title: Text(participant.fullName),
+                subtitle: Text(
+                  '${_typeLabel(participant.participantType)} · ${_vnd(participant.paidShare)}',
+                ),
+              ),
+            Text(
+              BookingCancellationStrings.pickHint,
+              style: const TextStyle(fontSize: 12),
+            ),
+            if (state.selectedParticipantIds.isEmpty)
+              Text(
+                BookingCancellationStrings.pickAtLeastOne,
+                style: TextStyle(color: AppColors.warning, fontSize: 12),
+              ),
+            if (state.selectionCoversAll)
+              Text(
+                BookingCancellationStrings.keepAtLeastOne,
+                style: TextStyle(color: AppColors.warning, fontSize: 12),
+              ),
+            if (state.partialPreviewLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                child: LinearProgressIndicator(),
+              ),
+            if (preview?.refundBaseAmount != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                '${BookingCancellationStrings.shareLabel}: ${_vnd(preview!.refundBaseAmount!)}',
+              ),
+              if (preview.refundPercent != null)
+                Text(
+                  '${BookingCancellationStrings.percentLabel}: ${preview.refundPercent!.toStringAsFixed(0)}%',
+                ),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+          ],
+        ],
+        if (preview != null) ...[
           Wrap(
             children: [
               Text('${BookingCancellationStrings.refundLabel}: '),
               Text(
                 preview.estimatedRefundAmount > 0
-                    ? '${preview.estimatedRefundAmount.toStringAsFixed(0)} VND'
+                    ? _vnd(preview.estimatedRefundAmount)
                     : BookingCancellationStrings.noRefund,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
@@ -181,6 +281,8 @@ class _Body extends StatelessWidget {
               ],
             ),
           ],
+        ],
+        if (basePreview != null) ...[
           const SizedBox(height: AppSpacing.sm),
           TextField(
             controller: reasonController,
@@ -221,7 +323,9 @@ class _Body extends StatelessWidget {
                       )
                     : null,
                 child: Text(
-                  BookingCancellationStrings.confirm,
+                  state.isPartial
+                      ? BookingCancellationStrings.partialConfirm
+                      : BookingCancellationStrings.confirm,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

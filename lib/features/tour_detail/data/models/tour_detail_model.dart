@@ -152,6 +152,14 @@ TourScheduleItem _schedule(Object? entry, String currency) {
     remainingSlots: _optionalWholeNumber(json, 'remainingSlots'),
     availabilityStatus: _availability(json),
     bookable: _bool(json, 'bookable'),
+    minimumCapacity: _optionalWholeNumber(json, 'minimumCapacity'),
+    isDepartureGuaranteed: json['isDepartureGuaranteed'] is bool
+        ? json['isDepartureGuaranteed'] as bool
+        : null,
+    participantsNeededForGuarantee: _optionalWholeNumber(
+      json,
+      'participantsNeededForGuarantee',
+    ),
   );
 }
 

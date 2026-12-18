@@ -6,7 +6,10 @@ import 'package:trip_mate_mobile/features/booking_cancellation/domain/entities/b
 import 'package:trip_mate_mobile/features/booking_cancellation/domain/entities/booking_cancellation_preview.dart';
 
 abstract interface class BookingCancellationRemoteDataSource {
-  Future<BookingCancellationPreview> getPreview(int bookingId);
+  Future<BookingCancellationPreview> getPreview(
+    int bookingId, {
+    List<int>? participantIds,
+  });
 
   Future<void> cancel(
     int bookingId, {
@@ -14,6 +17,7 @@ abstract interface class BookingCancellationRemoteDataSource {
     String? reasonDetail,
     required bool confirmed,
     required String idempotencyKey,
+    List<int>? participantIds,
   });
 }
 
@@ -25,11 +29,18 @@ final class DioBookingCancellationRemoteDataSource
   static const _bookings = '/api/v1/bookings';
 
   @override
-  Future<BookingCancellationPreview> getPreview(int bookingId) async {
+  Future<BookingCancellationPreview> getPreview(
+    int bookingId, {
+    List<int>? participantIds,
+  }) async {
     final Map<String, dynamic> raw;
+    // Repeated `participantIds=` keys, the shape ASP.NET binds to `long[]`.
+    final query = participantIds == null || participantIds.isEmpty
+        ? ''
+        : '?${participantIds.map((id) => 'participantIds=$id').join('&')}';
     try {
       final response = await _dio.get<Map<String, dynamic>>(
-        '$_bookings/$bookingId/cancellation-preview',
+        '$_bookings/$bookingId/cancellation-preview$query',
       );
       raw = _unwrap(response.data);
     } on DioException catch (error) {
@@ -55,6 +66,7 @@ final class DioBookingCancellationRemoteDataSource
     String? reasonDetail,
     required bool confirmed,
     required String idempotencyKey,
+    List<int>? participantIds,
   }) async {
     try {
       await _dio.post<Object?>(
@@ -63,6 +75,8 @@ final class DioBookingCancellationRemoteDataSource
           'reasonCategory': reasonCategory,
           'reasonDetail': reasonDetail,
           'confirmed': confirmed,
+          if (participantIds != null && participantIds.isNotEmpty)
+            'participantIds': participantIds,
         },
         options: Options(headers: {'Idempotency-Key': idempotencyKey}),
       );
@@ -116,7 +130,37 @@ final class DioBookingCancellationRemoteDataSource
       blockingReason: _nullableText(raw['blockingReason']),
       estimatedRefundAmount: estimatedRefundAmount,
       refundStatus: refundStatus,
+      participants: _parseParticipants(raw['participants']),
+      partialCancellationAvailable: raw['partialCancellationAvailable'] == true,
+      partialUnavailableReason: _nullableText(raw['partialUnavailableReason']),
+      scope: _nullableText(raw['scope']) ?? 'Full',
+      refundBaseAmount: _double(raw['refundBaseAmount']),
+      refundPercent: _double(raw['refundPercent']),
     );
+  }
+
+  /// Older Backends omit the list; a malformed row is skipped instead of failing the preview.
+  static List<BookingCancellationParticipant> _parseParticipants(
+    Object? value,
+  ) {
+    if (value is! List) return const [];
+    final participants = <BookingCancellationParticipant>[];
+    for (final item in value) {
+      if (item is! Map) continue;
+      final id = _int(item['participantId']);
+      final name = _nullableText(item['fullName']);
+      if (id == null || name == null) continue;
+      participants.add(
+        BookingCancellationParticipant(
+          participantId: id,
+          fullName: name,
+          participantType: _nullableText(item['participantType']) ?? 'Adult',
+          isCancelled: item['isCancelled'] == true,
+          paidShare: _double(item['paidShare']) ?? 0,
+        ),
+      );
+    }
+    return participants;
   }
 
   /// Only reviewed codes become specific failures; no server text ever reaches the user.
@@ -158,6 +202,22 @@ final class DioBookingCancellationRemoteDataSource
       'booking.cancellation.idempotency_payload_mismatch' =>
         const BookingCancellationFailure(
           BookingCancellationFailureKind.idempotencyMismatch,
+        ),
+      'booking.cancellation.partial_unavailable' =>
+        const BookingCancellationFailure(
+          BookingCancellationFailureKind.partialUnavailable,
+        ),
+      'booking.cancellation.partial_participant_invalid' =>
+        const BookingCancellationFailure(
+          BookingCancellationFailureKind.partialParticipantInvalid,
+        ),
+      'booking.cancellation.partial_covers_all' =>
+        const BookingCancellationFailure(
+          BookingCancellationFailureKind.partialCoversAll,
+        ),
+      'booking.cancellation.partial_leaves_no_adult' =>
+        const BookingCancellationFailure(
+          BookingCancellationFailureKind.partialLeavesNoAdult,
         ),
       _ => const BookingCancellationFailure(
         BookingCancellationFailureKind.system,

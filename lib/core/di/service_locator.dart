@@ -71,6 +71,9 @@ import 'package:trip_mate_mobile/features/booking_invoice/data/repositories/book
 import 'package:trip_mate_mobile/features/booking_invoice/domain/repositories/booking_invoice_repository.dart';
 import 'package:trip_mate_mobile/features/booking_invoice/domain/usecases/booking_invoice_use_cases.dart';
 import 'package:trip_mate_mobile/features/booking_invoice/presentation/cubit/booking_invoice_cubit.dart';
+import 'package:trip_mate_mobile/features/booking_participants/data/datasources/booking_participants_remote_data_source.dart';
+import 'package:trip_mate_mobile/features/booking_participants/domain/repositories/booking_participants_repository.dart';
+import 'package:trip_mate_mobile/features/booking_participants/presentation/cubit/booking_participants_cubit.dart';
 import 'package:trip_mate_mobile/features/booking_refund/data/datasources/booking_refund_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/booking_refund/data/repositories/booking_refund_repository_impl.dart';
 import 'package:trip_mate_mobile/features/booking_refund/domain/repositories/booking_refund_repository.dart';
@@ -1347,6 +1350,15 @@ Future<void> configureDependencies({AppConfig? config}) async {
     )
     ..registerFactory<CancelBookingUseCase>(
       () => CancelBookingUseCase(serviceLocator()),
+    )
+    ..registerLazySingleton<BookingParticipantsRepository>(
+      () => DioBookingParticipantsRepository(serviceLocator()),
+    )
+    ..registerFactoryParam<BookingParticipantsCubit, int, void>(
+      (bookingId, _) => BookingParticipantsCubit(
+        bookingId: bookingId,
+        repository: serviceLocator(),
+      ),
     )
     ..registerFactoryParam<BookingCancellationCubit, int, void>(
       (bookingId, _) => BookingCancellationCubit(

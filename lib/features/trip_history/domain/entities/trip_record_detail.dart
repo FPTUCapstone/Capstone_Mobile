@@ -2,13 +2,20 @@ import 'package:equatable/equatable.dart';
 import 'package:trip_mate_mobile/features/trip_history/domain/entities/trip_record.dart';
 
 final class TripTourInfo extends Equatable {
-  const TripTourInfo({required this.title, required this.destinationSummary});
+  const TripTourInfo({
+    required this.title,
+    required this.destinationSummary,
+    this.tourId,
+  });
 
   final String title;
   final String destinationSummary;
 
+  /// Lets a Traveler whose departure was cancelled pick another date of the same tour.
+  final String? tourId;
+
   @override
-  List<Object?> get props => [title, destinationSummary];
+  List<Object?> get props => [title, destinationSummary, tourId];
 }
 
 final class TripScheduleInfo extends Equatable {

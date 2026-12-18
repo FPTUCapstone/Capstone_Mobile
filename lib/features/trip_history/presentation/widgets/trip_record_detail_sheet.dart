@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/coastal_palette.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
+import 'package:trip_mate_mobile/features/booking_participants/presentation/widgets/booking_participants_sheet.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/widgets/post_trip_complaint_entry_action.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_text.dart';
 import 'package:trip_mate_mobile/features/trip_history/domain/entities/trip_record.dart';
@@ -19,10 +20,14 @@ class TripRecordDetailSheet extends StatelessWidget {
   const TripRecordDetailSheet({
     required this.title,
     this.highlightRefund = false,
+    this.isDemo = false,
     super.key,
   });
 
   final String title;
+
+  /// Demo records have no server booking, so server-backed actions stay hidden.
+  final bool isDemo;
 
   /// Marks the refund section when the sheet was opened from the refund action.
   final bool highlightRefund;
@@ -58,6 +63,7 @@ class TripRecordDetailSheet extends StatelessWidget {
         child: TripRecordDetailSheet(
           title: displayTitle,
           highlightRefund: highlightRefund,
+          isDemo: isDemo,
         ),
       ),
     );
@@ -117,6 +123,7 @@ class TripRecordDetailSheet extends StatelessWidget {
                         TripRecordDetailStatus.ready => _Content(
                           detail: state.detail!,
                           highlightRefund: highlightRefund,
+                          isDemo: isDemo,
                         ),
                       },
                     ),
@@ -208,10 +215,15 @@ class _Failure extends StatelessWidget {
 }
 
 class _Content extends StatelessWidget {
-  const _Content({required this.detail, required this.highlightRefund});
+  const _Content({
+    required this.detail,
+    required this.highlightRefund,
+    required this.isDemo,
+  });
 
   final TripRecordDetail detail;
   final bool highlightRefund;
+  final bool isDemo;
 
   @override
   Widget build(BuildContext context) {
@@ -219,6 +231,7 @@ class _Content extends StatelessWidget {
       final BookingTripDetail booking => _BookingContent(
         detail: booking,
         highlightRefund: highlightRefund,
+        isDemo: isDemo,
       ),
       final ItineraryTripDetail itinerary => _ItineraryContent(
         detail: itinerary,
@@ -228,10 +241,15 @@ class _Content extends StatelessWidget {
 }
 
 class _BookingContent extends StatelessWidget {
-  const _BookingContent({required this.detail, required this.highlightRefund});
+  const _BookingContent({
+    required this.detail,
+    required this.highlightRefund,
+    this.isDemo = false,
+  });
 
   final BookingTripDetail detail;
   final bool highlightRefund;
+  final bool isDemo;
 
   @override
   Widget build(BuildContext context) {
@@ -281,7 +299,28 @@ class _BookingContent extends StatelessWidget {
         ),
         _Section(
           title: TripHistoryStringsEn.participantsSectionTitle,
-          children: [for (final text in counts) _Line(text)],
+          children: [
+            for (final text in counts) _Line(text),
+            if (!isDemo &&
+                const {
+                  'PendingPayment',
+                  'DepositPaid',
+                  'Confirmed',
+                  'Completed',
+                }.contains(detail.record.status))
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('trip-detail-participants'),
+                  onPressed: () => BookingParticipantsSheet.show(
+                    context,
+                    bookingId: detail.record.reviewableRecord.id,
+                  ),
+                  icon: const Icon(Icons.badge_outlined, size: 18),
+                  label: const Text('Xem / sửa thông tin hành khách'),
+                ),
+              ),
+          ],
         ),
         if (cancellation != null)
           _Section(
@@ -298,6 +337,21 @@ class _BookingContent extends StatelessWidget {
                 _Row(
                   TripHistoryStringsEn.labelCancelReason,
                   cancellation.reason!,
+                ),
+              if (detail.tour.tourId != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const Key('trip-detail-other-departures'),
+                    onPressed: () {
+                      final router = GoRouter.maybeOf(context);
+                      if (router == null) return;
+                      Navigator.of(context).pop();
+                      router.push(AppRoutes.tourDetail(detail.tour.tourId!));
+                    },
+                    icon: const Icon(Icons.event_repeat, size: 18),
+                    label: const Text('Xem ngày khởi hành khác của tour này'),
+                  ),
                 ),
             ],
           ),

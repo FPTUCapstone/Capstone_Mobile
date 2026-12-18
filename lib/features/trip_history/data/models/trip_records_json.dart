@@ -147,9 +147,11 @@ abstract final class TripRecordsJson {
 
   static TripTourInfo _tour(Object? value) {
     final source = _map(value);
+    final tourId = source['tourId']?.toString().trim();
     return TripTourInfo(
       title: _text(source['title']),
       destinationSummary: _text(source['destinationSummary']),
+      tourId: tourId == null || tourId.isEmpty ? null : tourId,
     );
   }
 

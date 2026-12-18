@@ -274,4 +274,87 @@ void main() {
       expect(failure.kind, BookingCancellationFailureKind.system);
     },
   );
+
+  test('BR-158: previews a selection and reads the participant list', () async {
+    final built = _build(
+      _Adapter(
+        body: jsonEncode({
+          ..._previewBody(estimatedRefundAmount: 450000),
+          'participants': [
+            {
+              'participantId': 11,
+              'fullName': 'An',
+              'participantType': 'Adult',
+              'isCancelled': false,
+              'paidShare': 900000,
+            },
+            {
+              'participantId': 12,
+              'fullName': 'Binh',
+              'participantType': 'Child',
+              'isCancelled': true,
+              'paidShare': 450000,
+            },
+            {'participantId': 'bad'},
+          ],
+          'partialCancellationAvailable': true,
+          'scope': 'Partial',
+          'refundBaseAmount': 900000,
+          'refundPercent': 50,
+        }),
+      ),
+    );
+
+    final preview = await built.dataSource.getPreview(
+      42,
+      participantIds: [11, 13],
+    );
+
+    expect(
+      built.adapter.requests.single.uri.query,
+      'participantIds=11&participantIds=13',
+    );
+    expect(preview.participants, hasLength(2));
+    expect(preview.activeParticipants.single.participantId, 11);
+    expect(preview.partialCancellationAvailable, isTrue);
+    expect(preview.scope, 'Partial');
+    expect(preview.refundPercent, 50);
+  });
+
+  test(
+    'BR-158: sends the selected participants with the cancellation',
+    () async {
+      final built = _build(_Adapter(body: '{}'));
+
+      await built.dataSource.cancel(
+        42,
+        confirmed: false,
+        idempotencyKey: 'key-1',
+        participantIds: [12],
+      );
+
+      final data = built.adapter.requests.single.data as Map<String, dynamic>;
+      expect(data['participantIds'], [12]);
+    },
+  );
+
+  test('BR-158: maps the no-adult rule to its own failure', () async {
+    final built = _build(
+      _Adapter(
+        status: 422,
+        body: _problem('booking.cancellation.partial_leaves_no_adult'),
+      ),
+    );
+
+    final failure = await _failureOf(
+      built.dataSource.cancel(
+        42,
+        confirmed: false,
+        idempotencyKey: 'key-1',
+        participantIds: [11],
+      ),
+    );
+
+    expect(failure.kind, BookingCancellationFailureKind.partialLeavesNoAdult);
+  });
 }
