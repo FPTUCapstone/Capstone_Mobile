@@ -8,6 +8,8 @@ final class PoiPageModel {
     required this.totalCount,
     required this.totalPages,
     required this.items,
+    this.hasPreferences = false,
+    this.personalizedCount = 0,
   });
 
   factory PoiPageModel.fromJson(Map<String, Object?> json) {
@@ -17,6 +19,12 @@ final class PoiPageModel {
       totalCount: _requiredInt(json, 'totalCount'),
       totalPages: _requiredInt(json, 'totalPages'),
       items: _objectList(json, 'items').map(PoiSummaryModel.fromJson).toList(),
+      hasPreferences: json['hasPreferences'] is bool
+          ? json['hasPreferences']! as bool
+          : false,
+      personalizedCount: json['personalizedCount'] is num
+          ? (json['personalizedCount']! as num).toInt()
+          : 0,
     );
   }
 
@@ -25,6 +33,8 @@ final class PoiPageModel {
   final int totalCount;
   final int totalPages;
   final List<PoiSummaryModel> items;
+  final bool hasPreferences;
+  final int personalizedCount;
 
   PagedPoiResult toEntity() => PagedPoiResult(
     page: page,
@@ -32,6 +42,8 @@ final class PoiPageModel {
     totalCount: totalCount,
     totalPages: totalPages,
     items: items.map((item) => item.toEntity()).toList(growable: false),
+    hasPreferences: hasPreferences,
+    personalizedCount: personalizedCount,
   );
 }
 
@@ -52,6 +64,9 @@ final class PoiSummaryModel {
     this.averageRating,
     this.thumbnailUrl,
     this.distanceKm,
+    this.city,
+    this.recommendationReason,
+    this.isHighlight = false,
   });
 
   factory PoiSummaryModel.fromJson(Map<String, Object?> json) {
@@ -74,6 +89,11 @@ final class PoiSummaryModel {
       thumbnailUrl: _nullableString(json['thumbnailUrl']),
       distanceKm: _nullableDouble(json['distanceKm']),
       isOpenNow: _requiredBool(json, 'isOpenNow'),
+      city: _nullableString(json['city']),
+      recommendationReason: _nullableString(json['recommendationReason']),
+      isHighlight: json['isHighlight'] is bool
+          ? json['isHighlight']! as bool
+          : false,
     );
   }
 
@@ -92,6 +112,9 @@ final class PoiSummaryModel {
   final String? thumbnailUrl;
   final double? distanceKm;
   final bool isOpenNow;
+  final String? city;
+  final String? recommendationReason;
+  final bool isHighlight;
 
   PoiSummary toEntity() => PoiSummary(
     id: id,
@@ -109,6 +132,9 @@ final class PoiSummaryModel {
     thumbnailUrl: thumbnailUrl,
     distanceKm: distanceKm,
     isOpenNow: isOpenNow,
+    city: city,
+    recommendationReason: recommendationReason,
+    isHighlight: isHighlight,
   );
 }
 

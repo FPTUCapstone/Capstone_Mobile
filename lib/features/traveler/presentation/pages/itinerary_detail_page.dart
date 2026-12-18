@@ -1605,8 +1605,12 @@ final class _DetailContent extends StatelessWidget {
                             ? (value) =>
                                   onStayMinutesChanged!(item.itemId, value)
                             : null,
+                        // A lunch break or free rest without a place: the chosen
+                        // food or drink place goes right after the stop before
+                        // it, and the backend then drops the break.
                         onChooseFood:
-                            ItineraryStops.isLunchBreak(item) &&
+                            item.itemKind == ItineraryItemKind.rest &&
+                                item.poiId == null &&
                                 canAddFood &&
                                 previousItem != null
                             ? () => _addFood(context, previousItem)

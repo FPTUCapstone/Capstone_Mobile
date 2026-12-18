@@ -537,7 +537,7 @@ final class ItineraryStopCard extends StatelessWidget {
               ),
             ],
           ),
-          if (isLunchBreak && onChooseFood != null) ...[
+          if (onChooseFood != null) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(
               key: Key('choose_food_${item.itemId}'),

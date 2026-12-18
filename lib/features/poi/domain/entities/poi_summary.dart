@@ -17,6 +17,9 @@ final class PoiSummary extends Equatable {
     this.averageRating,
     this.thumbnailUrl,
     this.distanceKm,
+    this.city,
+    this.recommendationReason,
+    this.isHighlight = false,
   });
 
   final int id;
@@ -34,6 +37,9 @@ final class PoiSummary extends Equatable {
   final String? thumbnailUrl;
   final double? distanceKm;
   final bool isOpenNow;
+  final String? city;
+  final String? recommendationReason;
+  final bool isHighlight;
 
   @override
   List<Object?> get props => [
@@ -52,5 +58,8 @@ final class PoiSummary extends Equatable {
     thumbnailUrl,
     distanceKm,
     isOpenNow,
+    city,
+    recommendationReason,
+    isHighlight,
   ];
 }
