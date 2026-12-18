@@ -107,6 +107,7 @@ void main() {
       // City picker bottom sheet selects Đà Nẵng and displays it on the chip
       await tester.tap(find.byKey(const Key('poi-city-picker')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Đà Nẵng'));
       await tester.tap(find.text('Đà Nẵng'));
       await tester.pumpAndSettle();
       expect(cubit.state.query.city, 'Đà Nẵng');
@@ -114,6 +115,7 @@ void main() {
       // Unified Filter Bottom Sheet sets 5 km radius, then clears back to Mọi khoảng cách
       await tester.tap(find.byKey(const Key('poi-filter-button')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('5 km'));
       await tester.tap(find.text('5 km'));
       await tester.tap(find.text('Áp dụng'));
       await tester.pumpAndSettle();
@@ -121,6 +123,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('poi-filter-button')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Mọi khoảng cách'));
       await tester.tap(find.text('Mọi khoảng cách'));
       await tester.tap(find.text('Áp dụng'));
       await tester.pumpAndSettle();

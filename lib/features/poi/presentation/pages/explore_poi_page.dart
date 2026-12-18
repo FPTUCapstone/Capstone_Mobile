@@ -708,6 +708,14 @@ class _ExploreControls extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
+                if (state.cities.isNotEmpty) ...[
+                  _CityPickerChip(
+                    cities: state.cities,
+                    selectedCity: state.query.city,
+                    onSelectCity: cubit.selectCity,
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 SegmentedButton<bool>(
                   segments: const [
                     ButtonSegment(value: false, label: Text('Danh sách')),
@@ -740,14 +748,6 @@ class _ExploreControls extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (state.cities.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  _CityPickerChip(
-                    cities: state.cities,
-                    selectedCity: state.query.city,
-                    onSelectCity: cubit.selectCity,
-                  ),
-                ],
                 const SizedBox(width: 6),
                 ActionChip(
                   avatar: state.isLocating
@@ -945,6 +945,7 @@ class _CityPickerChip extends StatelessWidget {
     final isSelected = selectedCity != null;
     return ActionChip(
       key: const Key('poi-city-picker'),
+      tooltip: 'Chọn điểm đến',
       avatar: Icon(
         Icons.place_outlined,
         size: 15,
@@ -954,7 +955,7 @@ class _CityPickerChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            selectedCity ?? 'Tất cả điểm đến',
+            selectedCity ?? 'Tất cả',
             style: TextStyle(
               color: isSelected ? Colors.white : PoiPalette.navy,
               fontSize: 12.5,
