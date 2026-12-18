@@ -699,17 +699,22 @@ void main() {
       },
     );
 
-    test('guest loadInitial defaults to popular sort with no active filters', () async {
-      final cubit = PoiListCubit(getPois: GetPoisUseCase(_PagingRepository()));
+    test(
+      'guest loadInitial defaults to popular sort with no active filters',
+      () async {
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_PagingRepository()),
+        );
 
-      await cubit.loadInitial();
+        await cubit.loadInitial();
 
-      expect(cubit.state.query.sort, PoiSort.popular);
-      expect(cubit.state.defaultSort, PoiSort.popular);
-      expect(cubit.state.hasActiveFilters, isFalse);
+        expect(cubit.state.query.sort, PoiSort.popular);
+        expect(cubit.state.defaultSort, PoiSort.popular);
+        expect(cubit.state.hasActiveFilters, isFalse);
 
-      await cubit.close();
-    });
+        await cubit.close();
+      },
+    );
 
     test(
       'favorites tab does not count as an active filter and resetFilters keeps favorites tab',

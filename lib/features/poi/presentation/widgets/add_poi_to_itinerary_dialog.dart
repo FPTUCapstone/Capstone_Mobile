@@ -259,7 +259,8 @@ class _AddPoiToItineraryDialogState extends State<AddPoiToItineraryDialog> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            if (widget.poiName case final name? when name.trim().isNotEmpty) ...[
+            if (widget.poiName case final name?
+                when name.trim().isNotEmpty) ...[
               const SizedBox(height: 2),
               Text(
                 name.trim(),

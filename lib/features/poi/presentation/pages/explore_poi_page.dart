@@ -1165,8 +1165,7 @@ class _PoiListBody extends StatelessWidget {
         return _CenteredState(
           icon: Icons.favorite_border_rounded,
           title: 'Chưa có địa điểm yêu thích',
-          message:
-              'Nhấn biểu tượng trái tim trên địa điểm để lưu lại xem sau.',
+          message: 'Nhấn biểu tượng trái tim trên địa điểm để lưu lại xem sau.',
           actionLabel: 'Khám phá địa điểm',
           onAction: () => cubit.setFeed(PoiFeed.personalized),
         );
