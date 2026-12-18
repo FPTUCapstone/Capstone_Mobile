@@ -50,8 +50,7 @@ final class PoiListCubit extends Cubit<PoiListState> {
   PoiFeed get _defaultFeed =>
       _hasTravelerDiscovery ? PoiFeed.personalized : PoiFeed.popular;
 
-  PoiSort get _defaultSort =>
-      _hasTravelerDiscovery ? PoiSort.popular : PoiSort.name;
+  PoiSort get _defaultSort => PoiSort.popular;
 
   Future<void> loadInitial({bool isTraveler = false}) {
     _isTraveler = isTraveler;
@@ -149,13 +148,16 @@ final class PoiListCubit extends Cubit<PoiListState> {
 
   Future<void> resetFilters() {
     _manualCitySelected = true;
+    final nextFeed = state.feed == PoiFeed.favorites
+        ? PoiFeed.favorites
+        : _defaultFeed;
     return _replace(
       PoiQuery(
         originLatitude: state.query.originLatitude,
         originLongitude: state.query.originLongitude,
         sort: _defaultSort,
       ),
-      feed: _defaultFeed,
+      feed: nextFeed,
     );
   }
 
@@ -335,7 +337,16 @@ final class PoiListCubit extends Cubit<PoiListState> {
   Future<void> requestLocation({PoiFeed? targetFeed}) async {
     if (isClosed || _getLocation == null || state.isLocating) return;
     final requestEpoch = ++_requestEpoch;
-    emit(state.copyWith(isLocating: true, locationMessage: null));
+    final previousFeed = state.feed;
+    final previousStatus = state.status;
+    emit(
+      state.copyWith(
+        feed: targetFeed ?? state.feed,
+        status: targetFeed != null ? PoiListStatus.loading : state.status,
+        isLocating: true,
+        locationMessage: targetFeed != null ? 'Đang xác định vị trí…' : null,
+      ),
+    );
     try {
       final location = await _getLocation();
       if (isClosed || requestEpoch != _requestEpoch) return;
@@ -382,11 +393,33 @@ final class PoiListCubit extends Cubit<PoiListState> {
     } on LocationPermissionFailure catch (failure) {
       if (isClosed || requestEpoch != _requestEpoch) return;
       _latestResolvedEpoch = requestEpoch;
-      emit(state.copyWith(isLocating: false, locationMessage: failure.message));
+      emit(
+        state.copyWith(
+          feed: targetFeed != null ? previousFeed : state.feed,
+          status: targetFeed != null
+              ? (previousStatus == PoiListStatus.initial
+                    ? PoiListStatus.success
+                    : previousStatus)
+              : state.status,
+          isLocating: false,
+          locationMessage: failure.message,
+        ),
+      );
     } on Failure catch (failure) {
       if (isClosed || requestEpoch != _requestEpoch) return;
       _latestResolvedEpoch = requestEpoch;
-      emit(state.copyWith(isLocating: false, locationMessage: failure.message));
+      emit(
+        state.copyWith(
+          feed: targetFeed != null ? previousFeed : state.feed,
+          status: targetFeed != null
+              ? (previousStatus == PoiListStatus.initial
+                    ? PoiListStatus.success
+                    : previousStatus)
+              : state.status,
+          isLocating: false,
+          locationMessage: failure.message,
+        ),
+      );
     }
   }
 
@@ -427,7 +460,10 @@ final class PoiListCubit extends Cubit<PoiListState> {
   }
 
   Future<PagedPoiResult> _fetchPage(PoiQuery query, PoiFeed feed) async {
-    if (_hasTravelerDiscovery) {
+    final usesDiscoveryEndpoint =
+        _hasTravelerDiscovery &&
+        (feed == PoiFeed.personalized || feed == PoiFeed.favorites);
+    if (usesDiscoveryEndpoint) {
       try {
         return await _discoverPois!(query, feed: feed);
       } on Failure catch (failure) {

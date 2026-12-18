@@ -30,7 +30,7 @@ final class PoiQuery extends Equatable {
     this.originLongitude,
     this.maxDistanceKm,
     this.openNow = false,
-    this.sort = PoiSort.name,
+    this.sort = PoiSort.popular,
     this.page = 1,
     this.pageSize = 20,
   });
@@ -56,7 +56,7 @@ final class PoiQuery extends Equatable {
       (city?.trim().isNotEmpty ?? false) ||
       openNow ||
       maxDistanceKm != null ||
-      sort != PoiSort.name;
+      sort != PoiSort.popular;
 
   Map<String, Object> toQueryParameters() {
     final normalizedSearch = search?.trim();
@@ -85,7 +85,7 @@ final class PoiQuery extends Equatable {
         ? maxDistanceKm
         : null;
     final safeSort = sort == PoiSort.distance && !hasOrigin
-        ? PoiSort.name
+        ? PoiSort.popular
         : sort;
 
     final parameters = <String, Object>{

@@ -319,12 +319,15 @@ String formatTripDateRange(DateTime from, DateTime to) {
 }
 
 /// Title shown in single-day itinerary pickers (add POI / share itinerary):
+/// replaces boilerplate generated titles with scannable stop/date titles and
 /// appends `(Ngày k/N)` for rows belonging to a multi-day trip.
 String formatItineraryPickerTitle(ItinerarySummary item) {
-  final trimmed = item.title?.trim();
-  final base = trimmed != null && trimmed.isNotEmpty
-      ? trimmed
-      : 'Lịch trình #${item.itineraryId}';
+  final base = formatTripDisplayTitle(
+    title: item.title,
+    previewStopNames: item.previewStopNames,
+    validFrom: item.validFrom,
+    fallback: 'Lịch trình #${item.itineraryId}',
+  );
   if (item.isTripDay) {
     return '$base (Ngày ${item.dayNo}/${item.dayCount})';
   }

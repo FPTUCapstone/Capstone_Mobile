@@ -60,7 +60,7 @@ final class PoiListState extends Equatable {
 
   bool get canLoadMore => page < totalPages;
 
-  PoiSort get defaultSort => isTraveler ? PoiSort.popular : PoiSort.name;
+  PoiSort get defaultSort => PoiSort.popular;
 
   bool get hasCustomSort {
     if (feed == PoiFeed.nearby && query.sort == PoiSort.distance) {
@@ -82,8 +82,7 @@ final class PoiListState extends Equatable {
   bool get hasActiveFilters =>
       (query.search?.trim().isNotEmpty ?? false) ||
       (query.city?.trim().isNotEmpty ?? false) ||
-      filterSheetCount > 0 ||
-      (isTraveler && feed == PoiFeed.favorites);
+      filterSheetCount > 0;
 
   int get activeFilterCount {
     var count = filterSheetCount;

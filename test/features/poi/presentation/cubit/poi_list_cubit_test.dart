@@ -660,6 +660,10 @@ void main() {
         expect(cubit.state.query.categoryId, 2);
         expect(cubit.state.query.maxDistanceKm, 10);
         expect(cubit.state.filterSheetCount, 3);
+        expect(
+          discovery.calledFeeds,
+          everyElement(isIn([PoiFeed.personalized, PoiFeed.favorites])),
+        );
 
         await cubit.close();
       },
@@ -698,7 +702,95 @@ void main() {
         await cubit.close();
       },
     );
+
+    test(
+      'guest loadInitial defaults to popular sort with no active filters',
+      () async {
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_PagingRepository()),
+        );
+
+        await cubit.loadInitial();
+
+        expect(cubit.state.query.sort, PoiSort.popular);
+        expect(cubit.state.defaultSort, PoiSort.popular);
+        expect(cubit.state.hasActiveFilters, isFalse);
+
+        await cubit.close();
+      },
+    );
+
+    test(
+      'favorites tab does not count as an active filter and resetFilters keeps favorites tab',
+      () async {
+        final discovery = _StubDiscoveryRepository();
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_PagingRepository()),
+          discoverPois: DiscoverPoisUseCase(discovery),
+        );
+
+        await cubit.loadInitial(isTraveler: true);
+        await cubit.setFeed(PoiFeed.favorites);
+        expect(cubit.state.feed, PoiFeed.favorites);
+        expect(cubit.state.hasActiveFilters, isFalse);
+
+        await cubit.selectCity('Đà Nẵng');
+        expect(cubit.state.hasActiveFilters, isTrue);
+
+        await cubit.resetFilters();
+        expect(cubit.state.feed, PoiFeed.favorites);
+        expect(cubit.state.query.city, isNull);
+        expect(cubit.state.hasActiveFilters, isFalse);
+
+        await cubit.close();
+      },
+    );
+
+    test(
+      'setFeed(nearby) switches tab immediately while locating and restores previous feed on failure',
+      () async {
+        final discovery = _StubDiscoveryRepository();
+        final locationCompleter = Completer<PoiLocation>();
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_PagingRepository()),
+          getLocation: GetPoiLocationUseCase(
+            _PendingLocationService(locationCompleter),
+          ),
+          discoverPois: DiscoverPoisUseCase(discovery),
+        );
+
+        await cubit.loadInitial(isTraveler: true);
+        await cubit.setFeed(PoiFeed.favorites);
+        expect(cubit.state.feed, PoiFeed.favorites);
+
+        final pendingNearby = cubit.setFeed(PoiFeed.nearby);
+        expect(cubit.state.feed, PoiFeed.nearby);
+        expect(cubit.state.isLocating, isTrue);
+        expect(cubit.state.status, PoiListStatus.loading);
+
+        locationCompleter.completeError(
+          const LocationPermissionFailure('Quyền vị trí bị từ chối.'),
+        );
+        await pendingNearby;
+
+        expect(cubit.state.feed, PoiFeed.favorites);
+        expect(cubit.state.isLocating, isFalse);
+        expect(cubit.state.status, PoiListStatus.success);
+        expect(cubit.state.locationMessage, 'Quyền vị trí bị từ chối.');
+
+        await cubit.close();
+      },
+    );
   });
+}
+
+final class _PendingLocationService implements PoiLocationService {
+  _PendingLocationService(this._completer);
+
+  final Completer<PoiLocation> _completer;
+
+  @override
+  Future<PoiLocation> requestCurrentLocation() => _completer.future;
 }
 
 PagedPoiResult _resultFor(
@@ -838,19 +930,24 @@ class _FixedLocationService implements PoiLocationService {
 }
 
 class _StubDiscoveryRepository implements PoiDiscoveryRepository {
+  final List<PoiFeed> calledFeeds = [];
+
   @override
   Future<PagedPoiResult> discoverPois(
     PoiQuery query, {
     required PoiFeed feed,
-  }) async => PagedPoiResult(
-    page: query.page,
-    pageSize: 20,
-    totalCount: 1,
-    totalPages: 1,
-    hasPreferences: true,
-    personalizedCount: 1,
-    items: [_poi(1, 'Cầu Rồng')],
-  );
+  }) async {
+    calledFeeds.add(feed);
+    return PagedPoiResult(
+      page: query.page,
+      pageSize: 20,
+      totalCount: 1,
+      totalPages: 1,
+      hasPreferences: true,
+      personalizedCount: 1,
+      items: [_poi(1, 'Cầu Rồng')],
+    );
+  }
 
   @override
   Future<List<PoiCityOption>> getCities() async => const [
