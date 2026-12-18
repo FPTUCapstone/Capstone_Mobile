@@ -364,4 +364,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'separates right user bubble from left AI bubble and renders POI photo carousel',
+    (tester) async {
+      await mount(tester);
+      await tester.enterText(
+        find.bySemanticsLabel('Tin nhắn'),
+        'Gợi ý điểm check-in Sơn Trà',
+      );
+      await tester.tap(find.byTooltip('Gửi tin nhắn'));
+      await tester.pump();
+      expect(find.text('Đang kiểm tra…'), findsOneWidget);
+
+      repository.pending.complete(
+        const SupportChatReply(
+          answer: 'Hai địa điểm nổi bật tại Sơn Trà:',
+          sources: [],
+          actions: [
+            SupportChatAction(
+              type: SupportChatActionType.navigate,
+              label: 'Chùa Linh Ứng',
+              description: 'Tâm linh · Đang mở · 4.8★',
+              url: '/pois/12',
+              imageUrl: 'https://cdn.example.test/linh-ung.jpg',
+            ),
+            SupportChatAction(
+              type: SupportChatActionType.navigate,
+              label: 'Đỉnh Bàn Cờ',
+              url: '/pois/18',
+              imageUrl: 'https://cdn.example.test/ban-co.jpg',
+            ),
+            SupportChatAction(
+              type: SupportChatActionType.navigate,
+              label: 'Khám phá địa điểm',
+              url: '/pois',
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bạn'), findsOneWidget);
+      expect(find.text('Hỗ trợ TripMate'), findsOneWidget);
+      expect(find.text('AI'), findsNWidgets(2));
+      expect(find.bySemanticsLabel('Chùa Linh Ứng'), findsOneWidget);
+      expect(find.bySemanticsLabel('Đỉnh Bàn Cờ'), findsOneWidget);
+      expect(find.bySemanticsLabel('Khám phá địa điểm'), findsOneWidget);
+      expect(find.text('Xem địa điểm →'), findsNWidgets(2));
+
+      final userLeft = tester.getTopLeft(find.text('Bạn')).dx;
+      final aiLeft = tester.getTopLeft(find.text('Hỗ trợ TripMate')).dx;
+      expect(userLeft, greaterThan(aiLeft));
+    },
+  );
 }

@@ -8,6 +8,8 @@ void main() {
       '/traveler/itineraries/create',
     );
     expect(SupportChatNavigation.locationFor('/pois'), '/explore');
+    expect(SupportChatNavigation.locationFor('/pois/12'), '/explore/poi/12');
+    expect(SupportChatNavigation.locationFor('/pois/0'), isNull);
     expect(
       SupportChatNavigation.locationFor('/account/profile'),
       '/traveler/profile',

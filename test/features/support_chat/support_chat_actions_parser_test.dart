@@ -189,4 +189,39 @@ void main() {
       );
     }
   });
+
+  test('parses valid POI imageUrl and rejects unsafe imageUrl values', () {
+    final reply = SupportChatResponseModel.fromJson({
+      'answer': 'POI gợi ý',
+      'sources': [],
+      'actions': [
+        {
+          'type': 'navigate',
+          'label': 'Chùa Linh Ứng',
+          'url': '/pois/12',
+          'imageUrl': 'https://cdn.example.test/linh-ung.jpg',
+        },
+      ],
+    }).toDomain();
+    expect(
+      reply.actions.single.imageUrl,
+      'https://cdn.example.test/linh-ung.jpg',
+    );
+
+    expect(
+      () => SupportChatResponseModel.fromJson({
+        'answer': 'Bad image',
+        'sources': [],
+        'actions': [
+          {
+            'type': 'navigate',
+            'label': 'Chùa Linh Ứng',
+            'url': '/pois/12',
+            'imageUrl': 'javascript:alert(1)',
+          },
+        ],
+      }),
+      throwsFormatException,
+    );
+  });
 }
