@@ -660,6 +660,10 @@ void main() {
         expect(cubit.state.query.categoryId, 2);
         expect(cubit.state.query.maxDistanceKm, 10);
         expect(cubit.state.filterSheetCount, 3);
+        expect(
+          discovery.calledFeeds,
+          everyElement(isIn([PoiFeed.personalized, PoiFeed.favorites])),
+        );
 
         await cubit.close();
       },
@@ -926,19 +930,24 @@ class _FixedLocationService implements PoiLocationService {
 }
 
 class _StubDiscoveryRepository implements PoiDiscoveryRepository {
+  final List<PoiFeed> calledFeeds = [];
+
   @override
   Future<PagedPoiResult> discoverPois(
     PoiQuery query, {
     required PoiFeed feed,
-  }) async => PagedPoiResult(
-    page: query.page,
-    pageSize: 20,
-    totalCount: 1,
-    totalPages: 1,
-    hasPreferences: true,
-    personalizedCount: 1,
-    items: [_poi(1, 'Cầu Rồng')],
-  );
+  }) async {
+    calledFeeds.add(feed);
+    return PagedPoiResult(
+      page: query.page,
+      pageSize: 20,
+      totalCount: 1,
+      totalPages: 1,
+      hasPreferences: true,
+      personalizedCount: 1,
+      items: [_poi(1, 'Cầu Rồng')],
+    );
+  }
 
   @override
   Future<List<PoiCityOption>> getCities() async => const [

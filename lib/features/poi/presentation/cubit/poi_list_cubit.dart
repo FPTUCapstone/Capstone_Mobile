@@ -460,7 +460,10 @@ final class PoiListCubit extends Cubit<PoiListState> {
   }
 
   Future<PagedPoiResult> _fetchPage(PoiQuery query, PoiFeed feed) async {
-    if (_hasTravelerDiscovery) {
+    final usesDiscoveryEndpoint =
+        _hasTravelerDiscovery &&
+        (feed == PoiFeed.personalized || feed == PoiFeed.favorites);
+    if (usesDiscoveryEndpoint) {
       try {
         return await _discoverPois!(query, feed: feed);
       } on Failure catch (failure) {
