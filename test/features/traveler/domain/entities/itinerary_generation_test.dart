@@ -9,6 +9,27 @@ void main() {
     expect(formatPlanningDateTime(planning), '2026-10-20T08:30:00.000+07:00');
   });
 
+  test(
+    'defaultItineraryStartAt avoids overnight window for evening planners',
+    () {
+      // 10:00 VN (03:00 UTC) -> 10:30 VN same day
+      expect(
+        defaultItineraryStartAt(DateTime.utc(2026, 12, 18, 3, 0)),
+        DateTime.utc(2026, 12, 18, 10, 30),
+      );
+      // 20:59 VN (13:59 UTC) -> 08:00 VN next morning
+      expect(
+        defaultItineraryStartAt(DateTime.utc(2026, 12, 18, 13, 59)),
+        DateTime.utc(2026, 12, 19, 8, 0),
+      );
+      // 02:00 VN (19:00 UTC prev day) -> 08:00 VN same morning
+      expect(
+        defaultItineraryStartAt(DateTime.utc(2026, 12, 17, 19, 0)),
+        DateTime.utc(2026, 12, 18, 8, 0),
+      );
+    },
+  );
+
   test('formats a Vietnam planning time with its explicit UTC offset', () {
     final formatted = formatPlanningDateTime(DateTime(2026, 10, 20, 8, 0));
 

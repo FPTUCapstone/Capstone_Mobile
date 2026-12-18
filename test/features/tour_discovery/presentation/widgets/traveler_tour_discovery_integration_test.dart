@@ -179,11 +179,11 @@ void main() {
           // Verify legitimate real tour data from backend appears
           expect(find.text('Tour Di Sản Cố Đô Huế'), findsOneWidget);
           expect(find.text('Hue Heritage Operator'), findsOneWidget);
-          expect(find.text('890,000 VND'), findsOneWidget);
+          expect(find.text('890.000 VNĐ'), findsOneWidget);
 
           expect(find.text('Tour Cầu Rồng & Bà Nà Hills'), findsOneWidget);
           expect(find.text('Danang Travel Corp'), findsOneWidget);
-          expect(find.text('1,290,000 VND'), findsOneWidget);
+          expect(find.text('1.290.000 VNĐ'), findsOneWidget);
 
           expect(find.byType(FeaturedTourEditorialCard), findsOneWidget);
           expect(find.byType(CompactHorizontalTourCard), findsNWidgets(2));

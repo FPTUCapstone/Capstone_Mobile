@@ -79,7 +79,7 @@ void main() {
       expect(find.text('Đà Nẵng • Hội An'), findsOneWidget);
       expect(find.text('Công ty Du lịch Miền Trung'), findsOneWidget);
       expect(find.text('3 ngày'), findsOneWidget);
-      expect(find.text('1.500.000₫'), findsOneWidget);
+      expect(find.text('1.500.000 VNĐ'), findsOneWidget);
       expect(find.textContaining('Còn 6 chỗ'), findsOneWidget);
       expect(find.textContaining('01/10/2026'), findsOneWidget);
     });

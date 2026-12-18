@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_typography.dart';
-import 'package:trip_mate_mobile/features/trip_history/utils/trip_formatters.dart';
+import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
 
 class RatingInline extends StatelessWidget {
   const RatingInline({super.key, required this.rating, this.fontSize = 12});
@@ -83,13 +83,15 @@ class OperatorAndScheduleMeta extends StatelessWidget {
 
 /// Formats tour price with currency integrity.
 ///
-/// For VND, formats as Vietnamese Dong using [TripFormatters.formatCurrencyVnd].
-/// For non-VND or unsupported currencies, formats the numeric amount with thousand
-/// separators and appends the explicit currency code, preventing silent mislabeling.
+/// For VND, formats using Vietnamese thousands separators (`1.250.000 VNĐ`),
+/// matching POI Detail, Itinerary, and Tour Search screens.
+/// For non-VND currencies, formats with comma thousands separators and appends
+/// the explicit currency code.
 String formatTourDiscoveryPrice(int amount, [String currency = 'VND']) {
   final upper = currency.toUpperCase().trim();
   if (upper == 'VND' || upper.isEmpty) {
-    return TripFormatters.formatCurrencyVnd(amount);
+    if (amount == 0) return 'Miễn phí';
+    return formatVnd(amount);
   }
   final s = amount.toString();
   final buffer = StringBuffer();

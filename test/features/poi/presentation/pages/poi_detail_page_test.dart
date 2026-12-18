@@ -21,6 +21,7 @@ import 'package:trip_mate_mobile/features/poi/presentation/pages/poi_detail_page
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_stop.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_summary.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_list_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/usecases/add_poi_to_itinerary_use_case.dart';
@@ -73,6 +74,7 @@ void main() {
     final cubit = PoiDetailCubit(GetPoiDetailUseCase(_DetailRepository()));
     addTearDown(cubit.close);
     await cubit.load('1');
+    Object? receivedExtra;
     final router = GoRouter(
       routes: [
         GoRoute(
@@ -84,7 +86,10 @@ void main() {
         ),
         GoRoute(
           path: AppRoutes.createItinerary,
-          builder: (_, _) => const Scaffold(body: Text('planning form')),
+          builder: (_, state) {
+            receivedExtra = state.extra;
+            return const Scaffold(body: Text('planning form'));
+          },
         ),
       ],
     );
@@ -94,11 +99,13 @@ void main() {
 
     final button = find.text('Lập lịch chuyến mới');
     await tester.scrollUntilVisible(button, 250);
-    expect(find.textContaining('chọn nó ở tab "Yêu thích"'), findsOneWidget);
+    expect(find.textContaining('chọn nó ở tab "Yêu thích"'), findsNothing);
     await tester.tap(button);
     await tester.pumpAndSettle();
 
     expect(find.text('planning form'), findsOneWidget);
+    expect(receivedExtra, isA<SelectablePoi>());
+    expect((receivedExtra! as SelectablePoi).id, 1);
   });
 
   for (final (category, label, route) in [

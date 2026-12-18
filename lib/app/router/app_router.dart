@@ -123,6 +123,7 @@ import 'package:trip_mate_mobile/features/tour_search/presentation/cubit/tour_se
 import 'package:trip_mate_mobile/features/tour_search/presentation/pages/tour_search_page.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_group_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_repository.dart';
@@ -614,7 +615,12 @@ GoRouter createAppRouter(
         name: AppRouteNames.createItinerary,
         builder: (_, state) {
           final poiId = _positiveId(state.uri.queryParameters['stayPoiId']);
-          if (poiId == null) return _createItineraryPage();
+          if (poiId == null) {
+            final initialPoi = state.extra is SelectablePoi
+                ? state.extra! as SelectablePoi
+                : null;
+            return _createItineraryPage(initialPoi: initialPoi);
+          }
           final extra = state.extra;
           if (extra is StayFacility &&
               extra.poiId == poiId &&
@@ -1351,8 +1357,11 @@ int? _positiveId(String? raw) {
   return id != null && id > 0 ? id : null;
 }
 
-Widget _createItineraryPage({StayFacility? initialStay}) => MultiBlocProvider(
-  key: ValueKey(initialStay?.poiId),
+Widget _createItineraryPage({
+  StayFacility? initialStay,
+  SelectablePoi? initialPoi,
+}) => MultiBlocProvider(
+  key: ValueKey(initialStay?.poiId ?? initialPoi?.id),
   providers: [
     BlocProvider(
       create: (_) => CreateItineraryCubit(
@@ -1370,6 +1379,7 @@ Widget _createItineraryPage({StayFacility? initialStay}) => MultiBlocProvider(
   ],
   child: CreateItineraryPage(
     initialStay: initialStay,
+    initialPoi: initialPoi,
     multiDayTripsEnabled:
         locateOptional<AppConfig>()?.multiDayTripsEnabled ?? false,
     stayRepository: locateOptional<StayRepository>(),

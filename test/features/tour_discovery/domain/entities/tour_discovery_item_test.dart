@@ -249,9 +249,9 @@ void main() {
 
   group('Currency Formatting & Integrity (formatTourDiscoveryPrice)', () {
     test('formats standard VND amounts using Vietnamese Dong convention', () {
-      expect(formatTourDiscoveryPrice(850000, 'VND'), '850,000 VND');
-      expect(formatTourDiscoveryPrice(1250000, 'vnd'), '1,250,000 VND');
-      expect(formatTourDiscoveryPrice(5600000), '5,600,000 VND');
+      expect(formatTourDiscoveryPrice(850000, 'VND'), '850.000 VNĐ');
+      expect(formatTourDiscoveryPrice(1250000, 'vnd'), '1.250.000 VNĐ');
+      expect(formatTourDiscoveryPrice(5600000), '5.600.000 VNĐ');
     });
 
     test('preserves free label for zero VND amounts', () {

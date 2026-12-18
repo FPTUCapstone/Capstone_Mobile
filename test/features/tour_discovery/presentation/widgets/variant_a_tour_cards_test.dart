@@ -44,7 +44,7 @@ void main() {
         expect(find.text(tour.title), findsOneWidget);
         expect(find.textContaining('Huế'), findsWidgets);
         expect(find.text(tour.operatorName), findsOneWidget);
-        expect(find.text('850,000 VND'), findsOneWidget);
+        expect(find.text('850.000 VNĐ'), findsOneWidget);
         expect(find.text('4.9'), findsOneWidget);
 
         await tester.tap(find.byType(FeaturedTourEditorialCard));
@@ -66,7 +66,7 @@ void main() {
 
         expect(find.text(tour.title), findsOneWidget);
         expect(find.text(tour.operatorName), findsOneWidget);
-        expect(find.text('1,250,000 VND'), findsOneWidget);
+        expect(find.text('1.250.000 VNĐ'), findsOneWidget);
         expect(find.text('4.8'), findsOneWidget);
 
         await tester.tap(find.byType(CompactHorizontalTourCard));

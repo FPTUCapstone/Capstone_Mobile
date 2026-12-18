@@ -251,4 +251,70 @@ void main() {
       expect(find.text('Itinerary 101'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'supports search, hides technical #id · vN, separates past confirmed trips, and groups drafts by date',
+    (tester) async {
+      final now = DateTime.now().toUtc();
+      final upcomingDate = now.add(const Duration(days: 2));
+      final pastDate = now.subtract(const Duration(days: 5));
+      await pumpTrips(
+        tester,
+        FakeItineraryListRepository({
+          1: tripPage([
+            ItinerarySummary(
+              itineraryId: 901,
+              title: 'Chuyến sắp đi Đà Nẵng',
+              version: 3,
+              status: 'Active',
+              validFrom: upcomingDate,
+              validTo: upcomingDate.add(const Duration(hours: 6)),
+              canManage: true,
+              stopCount: 4,
+              openNavigationSessionId: null,
+              previewStopNames: const ['Chợ Hàn', 'Cầu Rồng'],
+            ),
+            ItinerarySummary(
+              itineraryId: 902,
+              title: 'Chuyến đã qua Hội An',
+              version: 2,
+              status: 'Active',
+              validFrom: pastDate,
+              validTo: pastDate.add(const Duration(hours: 5)),
+              canManage: true,
+              stopCount: 3,
+              openNavigationSessionId: null,
+              previewStopNames: const ['Chùa Cầu'],
+            ),
+            ItinerarySummary(
+              itineraryId: 903,
+              title: 'Nháp Mỹ Khê',
+              version: 1,
+              status: 'Draft',
+              validFrom: DateTime.utc(2026, 12, 19, 1, 0),
+              validTo: DateTime.utc(2026, 12, 19, 8, 0),
+              canManage: true,
+              stopCount: 2,
+              openNavigationSessionId: null,
+              previewStopNames: const ['Bãi Mỹ Khê'],
+            ),
+          ]),
+        }),
+      );
+
+      expect(find.text('CHUYẾN SẮP TỚI · ĐÃ CHỐT (1)'), findsOneWidget);
+      expect(find.text('ĐÃ QUA NGÀY · ĐÃ CHỐT (1)'), findsOneWidget);
+      expect(find.textContaining('19/12/2026'), findsOneWidget);
+      expect(find.text('#901 · v3'), findsNothing);
+      expect(find.text('#903 · v1'), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const Key('my-trips-search')),
+        'my khe',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Nháp Mỹ Khê'), findsOneWidget);
+      expect(find.text('Chuyến sắp đi Đà Nẵng'), findsNothing);
+    },
+  );
 }
