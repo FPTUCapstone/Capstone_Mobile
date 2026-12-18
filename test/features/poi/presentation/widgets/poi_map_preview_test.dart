@@ -742,6 +742,48 @@ void main() {
 
       expect(fakeController.isDisposed, isTrue);
     });
+
+    testWidgets(
+      'hides technical Mapbox badge and supports dismissing and restoring preview card',
+      (tester) async {
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_TestPoiRepository()),
+          getLocation: GetPoiLocationUseCase(_TestLocationService()),
+        );
+        addTearDown(cubit.close);
+
+        const state = PoiListState(
+          status: PoiListStatus.success,
+          items: [samplePoi1],
+          selectedPoiId: 101,
+        );
+        final fakeController = _FakePoiMapController();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: PoiMapPreview(
+                state: state,
+                cubit: cubit,
+                controller: fakeController,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Bản đồ Mapbox'), findsNothing);
+        expect(find.text('ĐANG CHỌN'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Ẩn xem trước'));
+        await tester.pumpAndSettle();
+        expect(find.text('ĐANG CHỌN'), findsNothing);
+
+        fakeController.onPoiSelected?.call(101);
+        await tester.pumpAndSettle();
+        expect(find.text('ĐANG CHỌN'), findsOneWidget);
+      },
+    );
   });
 }
 

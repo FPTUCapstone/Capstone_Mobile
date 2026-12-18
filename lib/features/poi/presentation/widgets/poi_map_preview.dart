@@ -83,6 +83,7 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
   bool _hasInitialFramed = false;
   double _currentZoom = 10.0;
   String? _annotationInitError;
+  int? _dismissedPoiId;
 
   @override
   void initState() {
@@ -129,6 +130,10 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
     final itemsChanged = !listEquals(oldWidget.state.items, widget.state.items);
     final selectedChanged =
         oldWidget.state.selectedPoiId != widget.state.selectedPoiId;
+
+    if (selectedChanged && _dismissedPoiId != null) {
+      _dismissedPoiId = null;
+    }
 
     if (itemsChanged || selectedChanged) {
       _scheduleSync(fit: itemsChanged, easeToSelected: selectedChanged);
@@ -207,54 +212,10 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
                     ),
             ),
 
-            // Top Status Badge: Mapbox Active
-            Positioned(
-              top: 14,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Colors.black26,
-                        blurRadius: 8,
-                        offset: Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.circle,
-                          size: 9,
-                          color: AppColors.freshGreen,
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          'Bản đồ Mapbox',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
             // Floating Location Button
             Positioned(
               right: 16,
-              top: 68,
+              top: 16,
               child: Semantics(
                 button: true,
                 label: 'Dùng vị trí hiện tại',
@@ -295,7 +256,7 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
             // Essential Annotation Manager Initialization Error Banner with Retry
             if (_annotationInitError case final errorMessage?)
               Positioned(
-                top: 68,
+                top: 16,
                 left: 16,
                 right: 76,
                 child: Card(
@@ -343,12 +304,13 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
               ),
 
             // Bottom Selected POI Preview Card
-            if (widget.state.selectedPoi case final poi?)
+            if (widget.state.selectedPoi case final poi?
+                when _dismissedPoiId != poi.id)
               Align(
                 alignment: Alignment.bottomCenter,
                 child: SafeArea(
                   top: false,
-                  minimum: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  minimum: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight: constraints.maxHeight * 0.65,
@@ -359,6 +321,9 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
                         poi: poi,
                         onDetails: () =>
                             context.push(AppRoutes.poiDetail(poi.id)),
+                        onDismiss: () => setState(() {
+                          _dismissedPoiId = poi.id;
+                        }),
                       ),
                     ),
                   ),
@@ -388,7 +353,7 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
     if (!mounted) return;
 
     final success = await controller.initAnnotationManagers(
-      onPoiSelected: widget.cubit.selectPoi,
+      onPoiSelected: _handlePoiSelected,
     );
     if (!mounted) return;
 
@@ -409,6 +374,15 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
     _hasInitialFramed = true;
   }
 
+  void _handlePoiSelected(int poiId) {
+    if (_dismissedPoiId != null && mounted) {
+      setState(() {
+        _dismissedPoiId = null;
+      });
+    }
+    widget.cubit.selectPoi(poiId);
+  }
+
   Future<void> _retryAnnotationInit() async {
     final controller = _controller;
     if (controller == null || !mounted) return;
@@ -418,7 +392,7 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
     });
 
     final success = await controller.initAnnotationManagers(
-      onPoiSelected: widget.cubit.selectPoi,
+      onPoiSelected: _handlePoiSelected,
     );
     if (!mounted) return;
 
@@ -474,10 +448,15 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _MapPreviewCard extends StatelessWidget {
-  const _MapPreviewCard({required this.poi, required this.onDetails});
+  const _MapPreviewCard({
+    required this.poi,
+    required this.onDetails,
+    this.onDismiss,
+  });
 
   final PoiSummary poi;
   final VoidCallback onDetails;
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -485,52 +464,72 @@ class _MapPreviewCard extends StatelessWidget {
       elevation: 6,
       color: Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         side: const BorderSide(color: AppColors.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(10),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final isCompact = constraints.maxWidth < 300;
-            final imageSize = isCompact ? 64.0 : 80.0;
+            final imageSize = isCompact ? 56.0 : 68.0;
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   child: SizedBox.square(
                     dimension: imageSize,
                     child: PoiImage(url: poi.thumbnailUrl),
                   ),
                 ),
-                SizedBox(width: isCompact ? 10 : 12),
+                SizedBox(width: isCompact ? 8 : 10),
                 Expanded(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primarySoft,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Text(
-                          'ĐANG CHỌN',
-                          style: TextStyle(
-                            color: AppColors.secondary,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 10,
-                            letterSpacing: 0.5,
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'ĐANG CHỌN',
+                              style: TextStyle(
+                                color: AppColors.secondary,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 10,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
                           ),
-                        ),
+                          const Spacer(),
+                          if (onDismiss != null)
+                            IconButton(
+                              onPressed: onDismiss,
+                              tooltip: 'Ẩn xem trước',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 28,
+                                height: 28,
+                              ),
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                size: 18,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Text(
                         poi.name,
                         maxLines: 2,
@@ -541,7 +540,7 @@ class _MapPreviewCard extends StatelessWidget {
                           height: 1.2,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Wrap(
                         spacing: 8,
                         runSpacing: 4,
@@ -560,15 +559,15 @@ class _MapPreviewCard extends StatelessWidget {
                           PoiOpenStatus(isOpen: poi.isOpenNow),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Align(
                         alignment: Alignment.centerRight,
                         child: FilledButton.tonal(
                           onPressed: onDetails,
                           style: FilledButton.styleFrom(
                             visualDensity: VisualDensity.compact,
-                            minimumSize: const Size(0, 36),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            minimumSize: const Size(0, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
                             ),
