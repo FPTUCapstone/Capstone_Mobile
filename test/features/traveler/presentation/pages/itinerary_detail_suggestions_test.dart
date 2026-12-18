@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/cost_kind.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_stop.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_suggestion.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_detail_cubit.dart';
@@ -147,6 +148,60 @@ void main() {
       ]);
     },
   );
+
+  /// Museum 08:00–10:00, free rest 10:00–10:30, beach 10:40–11:55, then a
+  /// restaurant (so no separate lunch card).
+  ItineraryDetail freeRestPlan() => editablePlan(
+    validTo: vn(15, 0),
+    items: [
+      planItem(1, 'Cham Museum', vn(8, 0), stay: 120),
+      ItineraryDetailItem(
+        itemId: 99,
+        sequenceNo: 2,
+        poiId: null,
+        poiName: null,
+        category: null,
+        itemKind: ItineraryItemKind.rest,
+        plannedArrival: vn(10, 0),
+        plannedDeparture: vn(10, 30),
+        travelDurationFromPreviousMinutes: 0,
+        stayDurationMinutes: 30,
+        estimatedCost: null,
+        isMandatory: false,
+        recommendationReason: 'Nghỉ tự do',
+        isUnavailable: false,
+      ),
+      planItem(3, 'My Khe Beach', vn(10, 40), travelMinutes: 10, stay: 75),
+      planItem(
+        4,
+        'Bún chả cá',
+        vn(12, 10),
+        travelMinutes: 15,
+        costKind: CostKind.averageSpend,
+      ),
+    ],
+  );
+
+  testWidgets('a free rest offers a place that takes the rest\'s place', (
+    tester,
+  ) async {
+    final (repository, suggestions) = await pump(tester, freeRestPlan());
+
+    await tester.tap(find.text('Chọn quán'));
+    await tester.pumpAndSettle();
+
+    // Suggested after the stop before the rest, so the place replaces it.
+    expect(suggestions.requests.single, (10, SuggestionKind.food, 10));
+    await tester.tap(find.text('Bún chả cá Bà Lữ'));
+    await tester.pumpAndSettle();
+
+    expect(repository.sentStops.single.map((stop) => stop.poiId), [
+      1,
+      501,
+      3,
+      4,
+    ]);
+  });
 
   testWidgets('no lunch card when a restaurant is planned', (tester) async {
     await pump(tester, editablePlan(validTo: vn(15, 0)));
