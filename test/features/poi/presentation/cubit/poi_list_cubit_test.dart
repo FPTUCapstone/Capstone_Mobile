@@ -4,14 +4,20 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/paged_poi_result.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/poi_category_option.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/poi_city_option.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_detail.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_location.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_query.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_summary.dart';
+import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_discovery_repository.dart';
+import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_favorite_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_location_service.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_location_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_pois_use_case.dart';
+import 'package:trip_mate_mobile/features/poi/domain/usecases/poi_discovery_use_cases.dart';
+import 'package:trip_mate_mobile/features/poi/domain/usecases/set_poi_favorite_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_state.dart';
 
@@ -520,6 +526,92 @@ void main() {
       },
     );
   });
+
+  group('Discovery sync, GPS city detection & quick favorites', () {
+    test(
+      'auto-detects nearby city on GPS when no manual city is selected',
+      () async {
+        final discovery = _StubDiscoveryRepository();
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_PagingRepository()),
+          getLocation: GetPoiLocationUseCase(
+            _FixedLocationService(
+              const PoiLocation(latitude: 16.0544, longitude: 108.2022),
+            ),
+          ),
+          discoverPois: DiscoverPoisUseCase(discovery),
+          getCities: GetPoiCitiesUseCase(discovery),
+          getNearbyCity: GetNearbyPoiCityUseCase(discovery),
+          getCategories: GetPoiCategoriesUseCase(discovery),
+          getFavoriteStatuses: GetPoiFavoriteStatusesUseCase(discovery),
+        );
+
+        await cubit.loadInitial(isTraveler: true);
+        await pumpEventQueue();
+        expect(cubit.state.feed, PoiFeed.personalized);
+        expect(cubit.state.favoriteIds, {1});
+
+        await cubit.toggleLocation();
+        expect(cubit.state.query.city, 'Đà Nẵng');
+        expect(cubit.state.query.hasOrigin, isTrue);
+
+        await cubit.toggleLocation();
+        expect(cubit.state.query.hasOrigin, isFalse);
+
+        await cubit.close();
+      },
+    );
+
+    test(
+      'preserves manual city selection when GPS activates in another city',
+      () async {
+        final discovery = _StubDiscoveryRepository();
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_PagingRepository()),
+          getLocation: GetPoiLocationUseCase(
+            _FixedLocationService(
+              const PoiLocation(latitude: 16.0544, longitude: 108.2022),
+            ),
+          ),
+          discoverPois: DiscoverPoisUseCase(discovery),
+          getNearbyCity: GetNearbyPoiCityUseCase(discovery),
+        );
+
+        await cubit.loadInitial(isTraveler: true);
+        await cubit.selectCity('Hội An');
+        await cubit.requestLocation();
+
+        expect(cubit.state.query.city, 'Hội An');
+        expect(cubit.state.query.hasOrigin, isTrue);
+
+        await cubit.close();
+      },
+    );
+
+    test(
+      'toggleFavorite updates optimistically and rolls back on failure',
+      () async {
+        final discovery = _StubDiscoveryRepository();
+        final favorites = _StubFavoriteRepository()..shouldFail = true;
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_PagingRepository()),
+          discoverPois: DiscoverPoisUseCase(discovery),
+          getFavoriteStatuses: GetPoiFavoriteStatusesUseCase(discovery),
+          setFavorite: SetPoiFavoriteUseCase(favorites),
+        );
+
+        await cubit.loadInitial(isTraveler: true);
+        await pumpEventQueue();
+        expect(cubit.state.favoriteIds, {1});
+
+        await cubit.toggleFavorite(1);
+        expect(cubit.state.favoriteIds, {1});
+        expect(cubit.state.favoriteErrorMessage, 'Không thể lưu yêu thích');
+
+        await cubit.close();
+      },
+    );
+  });
 }
 
 PagedPoiResult _resultFor(
@@ -648,4 +740,84 @@ class _ValidationRepository implements PoiRepository {
 
   @override
   Future<PoiDetail> getPoiDetail(int id) => throw UnimplementedError();
+}
+
+class _FixedLocationService implements PoiLocationService {
+  const _FixedLocationService(this.location);
+  final PoiLocation location;
+
+  @override
+  Future<PoiLocation> requestCurrentLocation() async => location;
+}
+
+class _StubDiscoveryRepository implements PoiDiscoveryRepository {
+  @override
+  Future<PagedPoiResult> discoverPois(
+    PoiQuery query, {
+    required PoiFeed feed,
+  }) async => PagedPoiResult(
+    page: query.page,
+    pageSize: 20,
+    totalCount: 1,
+    totalPages: 1,
+    hasPreferences: true,
+    personalizedCount: 1,
+    items: [_poi(1, 'Cầu Rồng')],
+  );
+
+  @override
+  Future<List<PoiCityOption>> getCities() async => const [
+    PoiCityOption(
+      city: 'Đà Nẵng',
+      poiCount: 2454,
+      centerLatitude: 16.0544,
+      centerLongitude: 108.2022,
+    ),
+    PoiCityOption(
+      city: 'Hội An',
+      poiCount: 231,
+      centerLatitude: 15.8801,
+      centerLongitude: 108.338,
+    ),
+  ];
+
+  @override
+  Future<PoiCityOption?> getNearbyCity({
+    required double latitude,
+    required double longitude,
+  }) async => const PoiCityOption(
+    city: 'Đà Nẵng',
+    poiCount: 2454,
+    centerLatitude: 16.0544,
+    centerLongitude: 108.2022,
+  );
+
+  @override
+  Future<List<PoiCategoryOption>> getCategories() async => const [
+    PoiCategoryOption(id: 1, name: 'Danh thắng', poiCount: 40),
+  ];
+
+  @override
+  Future<Set<int>> getFavoriteStatuses(List<int> poiIds) async => {1};
+}
+
+class _StubFavoriteRepository implements PoiFavoriteRepository {
+  bool shouldFail = false;
+
+  @override
+  Future<bool> isFavorite(int poiId) async => false;
+
+  @override
+  Future<bool> setFavorite(int poiId, {required bool isFavorite}) async {
+    if (shouldFail) {
+      throw const ServerFailure('Không thể lưu yêu thích');
+    }
+    return isFavorite;
+  }
+
+  @override
+  Future<PagedPoiResult> listFavorites({
+    required int page,
+    required int pageSize,
+  }) => throw UnimplementedError();
 }

@@ -2,11 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/paged_poi_result.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/poi_category_option.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/poi_city_option.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_detail.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_query.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_summary.dart';
+import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_discovery_repository.dart';
+import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_favorite_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_pois_use_case.dart';
+import 'package:trip_mate_mobile/features/poi/domain/usecases/poi_discovery_use_cases.dart';
+import 'package:trip_mate_mobile/features/poi/domain/usecases/set_poi_favorite_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/pages/explore_poi_page.dart';
 
@@ -52,6 +58,54 @@ void main() {
     expect(find.text('Xem chi tiết'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'traveler sees discovery feeds, cities, recommendation reason, and quick favorite at 320px',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final discovery = _FakeDiscoveryRepository();
+      final favorites = _FakeFavoriteRepository();
+      final cubit = PoiListCubit(
+        getPois: GetPoisUseCase(_PageRepository()),
+        discoverPois: DiscoverPoisUseCase(discovery),
+        getCities: GetPoiCitiesUseCase(discovery),
+        getCategories: GetPoiCategoriesUseCase(discovery),
+        getFavoriteStatuses: GetPoiFavoriteStatusesUseCase(discovery),
+        setFavorite: SetPoiFavoriteUseCase(favorites),
+      );
+      addTearDown(cubit.close);
+      await cubit.loadInitial(isTraveler: true);
+
+      await tester.pumpWidget(
+        BlocProvider.value(
+          value: cubit,
+          child: MaterialApp(
+            builder: (context, child) {
+              final media = MediaQuery.of(context);
+              return MediaQuery(
+                data: media.copyWith(textScaler: const TextScaler.linear(1.3)),
+                child: child!,
+              );
+            },
+            home: const ExplorePoiPage(isTraveler: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dành cho bạn'), findsOneWidget);
+      expect(find.text('Đà Nẵng (2454)'), findsOneWidget);
+      expect(find.text('1 địa điểm phù hợp được xếp trước.'), findsOneWidget);
+      expect(find.text('Phù hợp với sở thích thiên nhiên'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const Key('poi-favorite-1')));
+      await tester.pumpAndSettle();
+      expect(favorites.saved[1], isTrue);
+      expect(cubit.state.favoriteIds, contains(1));
+    },
+  );
 }
 
 class _PageRepository implements PoiRepository {
@@ -84,4 +138,83 @@ class _PageRepository implements PoiRepository {
 
   @override
   Future<PoiDetail> getPoiDetail(int id) => throw UnimplementedError();
+}
+
+class _FakeDiscoveryRepository implements PoiDiscoveryRepository {
+  @override
+  Future<PagedPoiResult> discoverPois(
+    PoiQuery query, {
+    required PoiFeed feed,
+  }) async {
+    return const PagedPoiResult(
+      page: 1,
+      pageSize: 20,
+      totalCount: 1,
+      totalPages: 1,
+      hasPreferences: true,
+      personalizedCount: 1,
+      items: [
+        PoiSummary(
+          id: 1,
+          name: 'Ngũ Hành Sơn (Marble Mountains)',
+          categoryId: 3,
+          categoryName: 'Di sản & Danh thắng',
+          latitude: 16.0036,
+          longitude: 108.263,
+          indoorOutdoor: 'Mixed',
+          averageVisitDurationMinutes: 90,
+          hasShelter: true,
+          averageRating: 4.8,
+          reviewCount: 1284,
+          distanceKm: 2.4,
+          isOpenNow: true,
+          city: 'Đà Nẵng',
+          recommendationReason: 'Phù hợp với sở thích thiên nhiên',
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<List<PoiCityOption>> getCities() async => const [
+    PoiCityOption(
+      city: 'Đà Nẵng',
+      poiCount: 2454,
+      centerLatitude: 16.0544,
+      centerLongitude: 108.2022,
+    ),
+  ];
+
+  @override
+  Future<PoiCityOption?> getNearbyCity({
+    required double latitude,
+    required double longitude,
+  }) async => null;
+
+  @override
+  Future<List<PoiCategoryOption>> getCategories() async => const [
+    PoiCategoryOption(id: 3, name: 'Di sản & Danh thắng', poiCount: 45),
+  ];
+
+  @override
+  Future<Set<int>> getFavoriteStatuses(List<int> poiIds) async => const {};
+}
+
+class _FakeFavoriteRepository implements PoiFavoriteRepository {
+  final Map<int, bool> saved = {};
+
+  @override
+  Future<bool> isFavorite(int poiId) async => saved[poiId] ?? false;
+
+  @override
+  Future<bool> setFavorite(int poiId, {required bool isFavorite}) async {
+    saved[poiId] = isFavorite;
+    return isFavorite;
+  }
+
+  @override
+  Future<PagedPoiResult> listFavorites({
+    required int page,
+    required int pageSize,
+  }) => throw UnimplementedError();
 }

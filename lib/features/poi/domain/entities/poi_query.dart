@@ -4,9 +4,20 @@ import 'package:trip_mate_mobile/core/error/failures.dart';
 enum PoiSort {
   name('name'),
   distance('distance'),
-  rating('rating');
+  rating('rating'),
+  popular('popular');
 
   const PoiSort(this.apiValue);
+  final String apiValue;
+}
+
+enum PoiFeed {
+  personalized('personalized'),
+  popular('popular'),
+  nearby('nearby'),
+  favorites('favorites');
+
+  const PoiFeed(this.apiValue);
   final String apiValue;
 }
 
@@ -14,6 +25,7 @@ final class PoiQuery extends Equatable {
   const PoiQuery({
     this.search,
     this.categoryId,
+    this.city,
     this.originLatitude,
     this.originLongitude,
     this.maxDistanceKm,
@@ -27,6 +39,7 @@ final class PoiQuery extends Equatable {
 
   final String? search;
   final int? categoryId;
+  final String? city;
   final double? originLatitude;
   final double? originLongitude;
   final double? maxDistanceKm;
@@ -37,6 +50,14 @@ final class PoiQuery extends Equatable {
 
   bool get hasOrigin => originLatitude != null && originLongitude != null;
 
+  bool get hasActiveFilters =>
+      (search?.trim().isNotEmpty ?? false) ||
+      categoryId != null ||
+      (city?.trim().isNotEmpty ?? false) ||
+      openNow ||
+      maxDistanceKm != null ||
+      sort != PoiSort.name;
+
   Map<String, Object> toQueryParameters() {
     final normalizedSearch = search?.trim();
     if (normalizedSearch != null && normalizedSearch.length > 200) {
@@ -44,6 +65,15 @@ final class PoiQuery extends Equatable {
         'Từ khóa tìm kiếm không được vượt quá 200 ký tự.',
         fieldErrors: {
           'search': ['Từ khóa tìm kiếm không được vượt quá 200 ký tự.'],
+        },
+      );
+    }
+    final normalizedCity = city?.trim();
+    if (normalizedCity != null && normalizedCity.length > 100) {
+      throw const ValidationFailure(
+        'Tên thành phố không được vượt quá 100 ký tự.',
+        fieldErrors: {
+          'city': ['Tên thành phố không được vượt quá 100 ký tự.'],
         },
       );
     }
@@ -61,6 +91,8 @@ final class PoiQuery extends Equatable {
     final parameters = <String, Object>{
       if (normalizedSearch != null && normalizedSearch.isNotEmpty)
         'search': normalizedSearch,
+      if (normalizedCity != null && normalizedCity.isNotEmpty)
+        'city': normalizedCity,
       if (hasOrigin) ...{
         'originLatitude': originLatitude!,
         'originLongitude': originLongitude!,
@@ -82,6 +114,7 @@ final class PoiQuery extends Equatable {
   PoiQuery copyWith({
     Object? search = _unset,
     Object? categoryId = _unset,
+    Object? city = _unset,
     Object? originLatitude = _unset,
     Object? originLongitude = _unset,
     Object? maxDistanceKm = _unset,
@@ -95,6 +128,7 @@ final class PoiQuery extends Equatable {
       categoryId: identical(categoryId, _unset)
           ? this.categoryId
           : categoryId as int?,
+      city: identical(city, _unset) ? this.city : city as String?,
       originLatitude: identical(originLatitude, _unset)
           ? this.originLatitude
           : originLatitude as double?,
@@ -115,6 +149,7 @@ final class PoiQuery extends Equatable {
   List<Object?> get props => [
     search,
     categoryId,
+    city,
     originLatitude,
     originLongitude,
     maxDistanceKm,

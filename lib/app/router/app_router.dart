@@ -270,7 +270,10 @@ GoRouter createAppRouter(
                 sessionCubit.state.role == UserRole.traveler
             ? const TravelerShellPage(initialSection: TravelerSectionId.explore)
             : BlocProvider(
-                create: (_) => serviceLocator<PoiListCubit>()..loadInitial(),
+                create: (_) => serviceLocator<PoiListCubit>()
+                  ..loadInitial(
+                    isTraveler: sessionCubit.state.role == UserRole.traveler,
+                  ),
                 child: ExplorePoiPage(
                   isTraveler: sessionCubit.state.role == UserRole.traveler,
                 ),

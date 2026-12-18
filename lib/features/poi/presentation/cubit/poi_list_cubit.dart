@@ -1,24 +1,67 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/paged_poi_result.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_query.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_location_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_pois_use_case.dart';
+import 'package:trip_mate_mobile/features/poi/domain/usecases/poi_discovery_use_cases.dart';
+import 'package:trip_mate_mobile/features/poi/domain/usecases/set_poi_favorite_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_state.dart';
 
 final class PoiListCubit extends Cubit<PoiListState> {
   PoiListCubit({
     required GetPoisUseCase getPois,
     GetPoiLocationUseCase? getLocation,
+    DiscoverPoisUseCase? discoverPois,
+    GetPoiCitiesUseCase? getCities,
+    GetNearbyPoiCityUseCase? getNearbyCity,
+    GetPoiCategoriesUseCase? getCategories,
+    GetPoiFavoriteStatusesUseCase? getFavoriteStatuses,
+    SetPoiFavoriteUseCase? setFavorite,
   }) : _getPois = getPois,
        _getLocation = getLocation,
+       _discoverPois = discoverPois,
+       _getCities = getCities,
+       _getNearbyCity = getNearbyCity,
+       _getCategories = getCategories,
+       _getFavoriteStatuses = getFavoriteStatuses,
+       _setFavorite = setFavorite,
        super(const PoiListState());
 
   final GetPoisUseCase _getPois;
   final GetPoiLocationUseCase? _getLocation;
+  final DiscoverPoisUseCase? _discoverPois;
+  final GetPoiCitiesUseCase? _getCities;
+  final GetNearbyPoiCityUseCase? _getNearbyCity;
+  final GetPoiCategoriesUseCase? _getCategories;
+  final GetPoiFavoriteStatusesUseCase? _getFavoriteStatuses;
+  final SetPoiFavoriteUseCase? _setFavorite;
+
   int _requestEpoch = 0;
   int _latestResolvedEpoch = 0;
+  bool _isTraveler = false;
+  bool _manualCitySelected = false;
+  bool _metadataLoaded = false;
 
-  Future<void> loadInitial() => _replace(state.query.copyWith(page: 1));
+  PoiFeed get _defaultFeed => _isTraveler && _discoverPois != null
+      ? PoiFeed.personalized
+      : PoiFeed.popular;
+
+  Future<void> loadInitial({bool isTraveler = false}) {
+    _isTraveler = isTraveler;
+    if (!_metadataLoaded) {
+      _metadataLoaded = true;
+      unawaited(_loadMetadata());
+    }
+    final nextFeed = _defaultFeed;
+    return _replace(
+      state.query.copyWith(page: 1),
+      feed: nextFeed,
+      isTraveler: isTraveler,
+    );
+  }
 
   Future<void> refresh() => _replace(state.query.copyWith(page: 1));
 
@@ -34,12 +77,50 @@ final class PoiListCubit extends Cubit<PoiListState> {
   Future<void> selectCategory(int? categoryId) =>
       _replace(state.query.copyWith(categoryId: categoryId, page: 1));
 
-  Future<void> resetFilters() => _replace(
-    PoiQuery(
-      originLatitude: state.query.originLatitude,
-      originLongitude: state.query.originLongitude,
-    ),
-  );
+  Future<void> selectCity(String? city) {
+    _manualCitySelected = true;
+    final normalized = city?.trim();
+    return _replace(
+      state.query.copyWith(
+        city: normalized != null && normalized.isNotEmpty ? normalized : null,
+        maxDistanceKm: null,
+        page: 1,
+      ),
+      locationMessage: null,
+    );
+  }
+
+  Future<void> setMaxDistanceKm(double? maxDistanceKm) {
+    if (!state.query.hasOrigin) return Future.value();
+    return _replace(
+      state.query.copyWith(maxDistanceKm: maxDistanceKm, page: 1),
+    );
+  }
+
+  Future<void> expandRadius() {
+    final current = state.query.maxDistanceKm;
+    if (!state.query.hasOrigin || current == null) return Future.value();
+    final next = current >= 50 ? null : (current * 2).clamp(1.0, 50.0);
+    return _replace(state.query.copyWith(maxDistanceKm: next, page: 1));
+  }
+
+  Future<void> setFeed(PoiFeed feed) {
+    if (feed == PoiFeed.nearby && !state.query.hasOrigin) {
+      return requestLocation(targetFeed: PoiFeed.nearby);
+    }
+    return _replace(state.query.copyWith(page: 1), feed: feed);
+  }
+
+  Future<void> resetFilters() {
+    _manualCitySelected = true;
+    return _replace(
+      PoiQuery(
+        originLatitude: state.query.originLatitude,
+        originLongitude: state.query.originLongitude,
+      ),
+      feed: _defaultFeed,
+    );
+  }
 
   void setMapView(bool value) {
     if (isClosed) return;
@@ -56,6 +137,94 @@ final class PoiListCubit extends Cubit<PoiListState> {
     emit(state.copyWith(locationMessage: null));
   }
 
+  void dismissFavoriteError() {
+    if (isClosed) return;
+    emit(state.copyWith(favoriteErrorMessage: null));
+  }
+
+  Future<void> toggleLocation() {
+    if (state.query.hasOrigin) {
+      return disableLocation();
+    }
+    return requestLocation();
+  }
+
+  Future<void> disableLocation() {
+    final nextSort = state.query.sort == PoiSort.distance
+        ? PoiSort.name
+        : state.query.sort;
+    final nextFeed = state.feed == PoiFeed.nearby ? _defaultFeed : state.feed;
+    return _replace(
+      state.query.copyWith(
+        originLatitude: null,
+        originLongitude: null,
+        maxDistanceKm: null,
+        sort: nextSort,
+        page: 1,
+      ),
+      feed: nextFeed,
+      locationMessage: null,
+    );
+  }
+
+  Future<void> toggleFavorite(int poiId) async {
+    if (isClosed || !_isTraveler || _setFavorite == null) return;
+    if (state.pendingFavoriteIds.contains(poiId)) return;
+
+    final wasFavorite = state.favoriteIds.contains(poiId);
+    final nextFavorite = !wasFavorite;
+    final optimistic = Set<int>.from(state.favoriteIds);
+    if (nextFavorite) {
+      optimistic.add(poiId);
+    } else {
+      optimistic.remove(poiId);
+    }
+    final pending = Set<int>.from(state.pendingFavoriteIds)..add(poiId);
+    emit(
+      state.copyWith(
+        favoriteIds: optimistic,
+        pendingFavoriteIds: pending,
+        favoriteErrorMessage: null,
+      ),
+    );
+
+    try {
+      final saved = await _setFavorite(poiId, isFavorite: nextFavorite);
+      if (isClosed) return;
+      final confirmed = Set<int>.from(state.favoriteIds);
+      if (saved) {
+        confirmed.add(poiId);
+      } else {
+        confirmed.remove(poiId);
+      }
+      final updatedPending = Set<int>.from(state.pendingFavoriteIds)
+        ..remove(poiId);
+      emit(
+        state.copyWith(
+          favoriteIds: confirmed,
+          pendingFavoriteIds: updatedPending,
+        ),
+      );
+    } on Failure catch (failure) {
+      if (isClosed) return;
+      final reverted = Set<int>.from(state.favoriteIds);
+      if (wasFavorite) {
+        reverted.add(poiId);
+      } else {
+        reverted.remove(poiId);
+      }
+      final updatedPending = Set<int>.from(state.pendingFavoriteIds)
+        ..remove(poiId);
+      emit(
+        state.copyWith(
+          favoriteIds: reverted,
+          pendingFavoriteIds: updatedPending,
+          favoriteErrorMessage: failure.message,
+        ),
+      );
+    }
+  }
+
   Future<void> loadNextPage() async {
     if (isClosed ||
         state.isLoadingMore ||
@@ -65,10 +234,11 @@ final class PoiListCubit extends Cubit<PoiListState> {
     }
     final requestEpoch = _requestEpoch;
     final query = state.query;
+    final feed = state.feed;
     final nextPage = state.page + 1;
     emit(state.copyWith(isLoadingMore: true, failure: null));
     try {
-      final result = await _getPois(query.copyWith(page: nextPage));
+      final result = await _fetchPage(query.copyWith(page: nextPage), feed);
       if (isClosed || requestEpoch != _requestEpoch) return;
       final byId = {for (final item in state.items) item.id: item};
       for (final item in result.items) {
@@ -82,10 +252,16 @@ final class PoiListCubit extends Cubit<PoiListState> {
           page: result.page,
           totalCount: result.totalCount,
           totalPages: result.totalPages,
+          hasPreferences: result.hasPreferences,
+          personalizedCount: result.personalizedCount,
           isLoadingMore: false,
           failure: null,
           validationFailure: null,
         ),
+      );
+      _triggerFavoriteSync(
+        result.items.map((item) => item.id).toList(growable: false),
+        requestEpoch,
       );
     } on ValidationFailure catch (failure) {
       if (isClosed || requestEpoch != _requestEpoch) return;
@@ -96,20 +272,47 @@ final class PoiListCubit extends Cubit<PoiListState> {
     }
   }
 
-  Future<void> requestLocation() async {
+  Future<void> requestLocation({PoiFeed? targetFeed}) async {
     if (isClosed || _getLocation == null || state.isLocating) return;
     final requestEpoch = ++_requestEpoch;
     emit(state.copyWith(isLocating: true, locationMessage: null));
     try {
       final location = await _getLocation();
       if (isClosed || requestEpoch != _requestEpoch) return;
+
+      String? detectedCity;
+      String? notice;
+      if (!_manualCitySelected &&
+          state.query.city == null &&
+          _getNearbyCity != null) {
+        try {
+          final nearby = await _getNearbyCity(
+            latitude: location.latitude,
+            longitude: location.longitude,
+          );
+          if (isClosed || requestEpoch != _requestEpoch) return;
+          if (nearby != null) {
+            detectedCity = nearby.city;
+            notice = 'Đã bật vị trí · Đang khám phá ${nearby.city}.';
+          } else {
+            notice =
+                'Đã bật vị trí. Khu vực hiện tại chưa nằm trong danh sách hỗ trợ.';
+          }
+        } on Failure {
+          if (isClosed || requestEpoch != _requestEpoch) return;
+        }
+      }
+
       await _replace(
         state.query.copyWith(
           originLatitude: location.latitude,
           originLongitude: location.longitude,
+          city: detectedCity ?? state.query.city,
           page: 1,
         ),
         isLocating: true,
+        feed: targetFeed ?? state.feed,
+        locationMessage: notice,
       );
     } on LocationPermissionFailure catch (failure) {
       if (isClosed || requestEpoch != _requestEpoch) return;
@@ -122,22 +325,100 @@ final class PoiListCubit extends Cubit<PoiListState> {
     }
   }
 
-  Future<void> _replace(PoiQuery query, {bool isLocating = false}) async {
+  Future<void> _loadMetadata() async {
+    if (_getCities != null) {
+      try {
+        final cities = await _getCities();
+        if (!isClosed) {
+          emit(state.copyWith(cities: cities));
+        }
+      } on Failure {
+        // Non-blocking: list works without city chips.
+      }
+    }
+    if (_getCategories != null) {
+      try {
+        final categories = await _getCategories();
+        if (!isClosed) {
+          emit(state.copyWith(categories: categories));
+        }
+      } on Failure {
+        // Non-blocking: list works without category chips.
+      }
+    }
+  }
+
+  Future<PagedPoiResult> _fetchPage(PoiQuery query, PoiFeed feed) async {
+    if (_isTraveler && _discoverPois != null) {
+      try {
+        return await _discoverPois(query, feed: feed);
+      } on Failure catch (failure) {
+        if (feed == PoiFeed.favorites || failure is ValidationFailure) {
+          rethrow;
+        }
+        if (failure is AuthenticationFailure ||
+            failure is PermissionFailure ||
+            failure is NotFoundFailure) {
+          return _getPois(query);
+        }
+        rethrow;
+      }
+    }
+    return _getPois(query);
+  }
+
+  void _triggerFavoriteSync(List<int> ids, int requestEpoch) {
+    if (!_isTraveler || _getFavoriteStatuses == null || ids.isEmpty) return;
+    unawaited(_syncFavorites(ids, requestEpoch));
+  }
+
+  Future<void> _syncFavorites(List<int> ids, int requestEpoch) async {
+    try {
+      final fetched = await _getFavoriteStatuses!(ids);
+      if (isClosed || requestEpoch != _requestEpoch) return;
+      final merged = Set<int>.from(state.favoriteIds);
+      for (final id in ids) {
+        if (state.pendingFavoriteIds.contains(id)) continue;
+        if (fetched.contains(id)) {
+          merged.add(id);
+        } else {
+          merged.remove(id);
+        }
+      }
+      emit(state.copyWith(favoriteIds: merged));
+    } on Failure {
+      // Non-blocking: quick favorite status failure never breaks explore.
+    }
+  }
+
+  Future<void> _replace(
+    PoiQuery query, {
+    bool isLocating = false,
+    PoiFeed? feed,
+    bool? isTraveler,
+    Object? locationMessage = _keepLocationMessage,
+  }) async {
     if (isClosed) return;
     final requestEpoch = ++_requestEpoch;
     final hasData = state.items.isNotEmpty;
+    final effectiveFeed = feed ?? state.feed;
     emit(
       state.copyWith(
         status: hasData ? PoiListStatus.success : PoiListStatus.loading,
         query: query,
+        feed: effectiveFeed,
+        isTraveler: isTraveler ?? state.isTraveler,
         isLoadingMore: false,
         isLocating: isLocating,
         failure: null,
         validationFailure: null,
+        locationMessage: identical(locationMessage, _keepLocationMessage)
+            ? state.locationMessage
+            : locationMessage,
       ),
     );
     try {
-      final result = await _getPois(query);
+      final result = await _fetchPage(query, effectiveFeed);
       if (isClosed || requestEpoch != _requestEpoch) return;
       _latestResolvedEpoch = requestEpoch;
       emit(
@@ -148,11 +429,17 @@ final class PoiListCubit extends Cubit<PoiListState> {
           page: result.page,
           totalCount: result.totalCount,
           totalPages: result.totalPages,
+          hasPreferences: result.hasPreferences,
+          personalizedCount: result.personalizedCount,
           isLocating: false,
           failure: null,
           validationFailure: null,
           selectedPoiId: result.items.isEmpty ? null : result.items.first.id,
         ),
+      );
+      _triggerFavoriteSync(
+        result.items.map((item) => item.id).toList(growable: false),
+        requestEpoch,
       );
     } on ValidationFailure catch (failure) {
       if (isClosed || requestEpoch != _requestEpoch) return;
@@ -176,4 +463,6 @@ final class PoiListCubit extends Cubit<PoiListState> {
       );
     }
   }
+
+  static const _keepLocationMessage = Object();
 }

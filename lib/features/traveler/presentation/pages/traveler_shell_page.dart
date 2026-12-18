@@ -200,7 +200,7 @@ class _TravelerShellPageState extends State<TravelerShellPage>
     _toursOpened = widget.initialSection == TravelerSectionId.bookings;
     if (widget.initialSection == TravelerSectionId.explore) {
       _exploreLoaded = true;
-      unawaited(_exploreCubit.loadInitial());
+      unawaited(_exploreCubit.loadInitial(isTraveler: true));
     } else if (widget.initialSection == TravelerSectionId.trips) {
       unawaited(_myTripsCubit.load());
     }
@@ -217,7 +217,7 @@ class _TravelerShellPageState extends State<TravelerShellPage>
     }
     if (index == 2 && !_exploreLoaded) {
       _exploreLoaded = true;
-      unawaited(_exploreCubit.loadInitial());
+      unawaited(_exploreCubit.loadInitial(isTraveler: true));
     }
     setState(() {
       _selectedIndex = index;
