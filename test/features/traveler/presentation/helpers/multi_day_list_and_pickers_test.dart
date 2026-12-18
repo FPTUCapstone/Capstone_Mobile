@@ -133,6 +133,77 @@ void main() {
   );
 
   testWidgets(
+    'AddPoiToItineraryDialog replaces boilerplate titles, groups by date, filters by search, and supports create CTA',
+    (tester) async {
+      final listRepo = _FakeListRepo([
+        ItinerarySummary(
+          itineraryId: 201,
+          schedulingRequestId: 11,
+          title: 'Generated itinerary - 19 Dec 2026',
+          version: 1,
+          status: 'draft',
+          validFrom: DateTime.utc(2026, 12, 19, 1, 0),
+          validTo: DateTime.utc(2026, 12, 19, 10, 0),
+          canManage: true,
+          stopCount: 4,
+          openNavigationSessionId: null,
+          previewStopNames: const ['Chùa Cầu', 'Chợ Hàn', 'Cầu Rồng'],
+        ),
+        ItinerarySummary(
+          itineraryId: 202,
+          schedulingRequestId: 12,
+          title: 'Generated itinerary - 18 Dec 2026',
+          version: 1,
+          status: 'active',
+          validFrom: DateTime.utc(2026, 12, 18, 2, 0),
+          validTo: DateTime.utc(2026, 12, 18, 9, 0),
+          canManage: true,
+          stopCount: 2,
+          openNavigationSessionId: null,
+          previewStopNames: const ['Bãi Mỹ Khê'],
+        ),
+      ]);
+      final useCase = AddPoiToItineraryUseCase(listRepo, _StubItineraryRepo());
+      var created = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AddPoiToItineraryDialog(
+              poiId: 99,
+              poiName: 'Chợ Hàn',
+              addPoi: useCase,
+              onCreateItinerary: () => created = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Boilerplate titles replaced with scannable stop-based titles
+      expect(find.text('Chùa Cầu – Chợ Hàn'), findsOneWidget);
+      expect(find.text('Hành trình Bãi Mỹ Khê'), findsOneWidget);
+      expect(find.textContaining('4 điểm'), findsOneWidget);
+      expect(find.textContaining('19/12/2026'), findsOneWidget);
+      expect(find.textContaining('18/12/2026'), findsOneWidget);
+
+      // Search filters case-insensitively without Vietnamese diacritics
+      await tester.enterText(
+        find.byKey(const Key('add-poi-itinerary-search')),
+        'my khe',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Hành trình Bãi Mỹ Khê'), findsOneWidget);
+      expect(find.text('Chùa Cầu – Chợ Hàn'), findsNothing);
+
+      // Create new itinerary CTA invokes callback
+      await tester.tap(find.byKey(const Key('add-poi-create-itinerary')));
+      await tester.pumpAndSettle();
+      expect(created, isTrue);
+    },
+  );
+
+  testWidgets(
     'ItinerarySharePicker appends (Ngày k/N) and keeps groupTrips=false',
     (tester) async {
       final listRepo = _FakeListRepo([

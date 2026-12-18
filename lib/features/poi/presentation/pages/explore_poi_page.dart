@@ -17,6 +17,9 @@ import 'package:trip_mate_mobile/features/poi/presentation/widgets/add_poi_to_it
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_list_card.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_map_preview.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/usecases/add_poi_to_itinerary_use_case.dart';
+import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
+
+void _dismissKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
 
 class ExplorePoiPage extends StatefulWidget {
   const ExplorePoiPage({
@@ -87,17 +90,24 @@ class _ExplorePoiPageState extends State<ExplorePoiPage> {
                   controller: _searchController,
                   isTraveler: widget.isTraveler,
                   filterCount: state.filterSheetCount,
-                  onSearch: cubit.submitSearch,
+                  onSearch: (query) {
+                    _dismissKeyboard();
+                    cubit.submitSearch(query);
+                  },
                   onClearSearch: () {
+                    _dismissKeyboard();
                     _searchController.clear();
                     cubit.submitSearch('');
                   },
-                  onOpenFilters: () => _openFilterSheet(
-                    context,
-                    state: state,
-                    cubit: cubit,
-                    categories: categories,
-                  ),
+                  onOpenFilters: () {
+                    _dismissKeyboard();
+                    _openFilterSheet(
+                      context,
+                      state: state,
+                      cubit: cubit,
+                      categories: categories,
+                    );
+                  },
                 ),
                 _ExploreControls(
                   state: state,
@@ -107,6 +117,7 @@ class _ExplorePoiPageState extends State<ExplorePoiPage> {
                   onOpenTours: widget.onOpenTours,
                   showStays: widget.isTraveler,
                   onResetFilters: () {
+                    _dismissKeyboard();
                     _searchController.clear();
                     cubit.resetFilters();
                   },
@@ -213,7 +224,12 @@ class _ExplorePoiPageState extends State<ExplorePoiPage> {
     final addPoi = serviceLocator<AddPoiToItineraryUseCase>();
     final itineraryId = await showDialog<int>(
       context: context,
-      builder: (_) => AddPoiToItineraryDialog(poiId: poi.id, addPoi: addPoi),
+      builder: (_) => AddPoiToItineraryDialog(
+        poiId: poi.id,
+        poiName: poi.name,
+        addPoi: addPoi,
+        onCreateItinerary: () => context.push(AppRoutes.createItinerary),
+      ),
     );
     if (itineraryId == null || !context.mounted) return;
     ScaffoldMessenger.of(context)
@@ -381,7 +397,7 @@ class _ExplorePoiPageState extends State<ExplorePoiPage> {
                                   for (final category in categories)
                                     _CategoryChip(
                                       label: category.poiCount > 0
-                                          ? '${category.name} (${category.poiCount})'
+                                          ? '${category.name} (${formatViInt(category.poiCount)})'
                                           : category.name,
                                       selected: categoryId == category.id,
                                       onSelected: () => setModalState(
@@ -714,7 +730,7 @@ class _ExploreControls extends StatelessWidget {
                     selectedCity: state.query.city,
                     onSelectCity: cubit.selectCity,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                 ],
                 SegmentedButton<bool>(
                   segments: const [
@@ -724,6 +740,7 @@ class _ExploreControls extends StatelessWidget {
                   selected: {state.isMapView},
                   showSelectedIcon: false,
                   onSelectionChanged: (selection) {
+                    _dismissKeyboard();
                     cubit.setMapView(selection.first);
                   },
                   style: ButtonStyle(
@@ -731,7 +748,10 @@ class _ExploreControls extends StatelessWidget {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     visualDensity: VisualDensity.compact,
                     padding: const WidgetStatePropertyAll(
-                      EdgeInsets.symmetric(horizontal: 10),
+                      EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    textStyle: const WidgetStatePropertyAll(
+                      TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                     ),
                     side: const WidgetStatePropertyAll(
                       BorderSide(color: PoiPalette.line),
@@ -750,6 +770,11 @@ class _ExploreControls extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 ActionChip(
+                  tooltip: state.query.hasOrigin
+                      ? 'Tắt định vị'
+                      : 'Bật định vị',
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 3),
                   avatar: state.isLocating
                       ? const SizedBox.square(
                           dimension: 14,
@@ -766,9 +791,9 @@ class _ExploreControls extends StatelessWidget {
                         ),
                   label: Text(
                     state.isLocating
-                        ? 'Đang định vị…'
+                        ? 'Đang tìm…'
                         : state.query.hasOrigin
-                        ? 'Đã bật vị trí'
+                        ? 'Vị trí'
                         : 'Định vị',
                     style: TextStyle(
                       color: state.query.hasOrigin
@@ -787,7 +812,12 @@ class _ExploreControls extends StatelessWidget {
                         : PoiPalette.line,
                   ),
                   shape: const StadiumBorder(),
-                  onPressed: state.isLocating ? null : cubit.toggleLocation,
+                  onPressed: state.isLocating
+                      ? null
+                      : () {
+                          _dismissKeyboard();
+                          cubit.toggleLocation();
+                        },
                   visualDensity: VisualDensity.compact,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
@@ -803,25 +833,37 @@ class _ExploreControls extends StatelessWidget {
                   _CategoryChip(
                     label: 'Dành cho bạn',
                     selected: state.feed == PoiFeed.personalized,
-                    onSelected: () => cubit.setFeed(PoiFeed.personalized),
+                    onSelected: () {
+                      _dismissKeyboard();
+                      cubit.setFeed(PoiFeed.personalized);
+                    },
                   ),
                   const SizedBox(width: 6),
                   _CategoryChip(
                     label: 'Nổi bật',
                     selected: state.feed == PoiFeed.popular,
-                    onSelected: () => cubit.setFeed(PoiFeed.popular),
+                    onSelected: () {
+                      _dismissKeyboard();
+                      cubit.setFeed(PoiFeed.popular);
+                    },
                   ),
                   const SizedBox(width: 6),
                   _CategoryChip(
                     label: 'Gần bạn',
                     selected: state.feed == PoiFeed.nearby,
-                    onSelected: () => cubit.setFeed(PoiFeed.nearby),
+                    onSelected: () {
+                      _dismissKeyboard();
+                      cubit.setFeed(PoiFeed.nearby);
+                    },
                   ),
                   const SizedBox(width: 6),
                   _CategoryChip(
                     label: 'Đã lưu',
                     selected: state.feed == PoiFeed.favorites,
-                    onSelected: () => cubit.setFeed(PoiFeed.favorites),
+                    onSelected: () {
+                      _dismissKeyboard();
+                      cubit.setFeed(PoiFeed.favorites);
+                    },
                   ),
                   const SizedBox(width: 6),
                 ] else ...[
@@ -946,6 +988,8 @@ class _CityPickerChip extends StatelessWidget {
     return ActionChip(
       key: const Key('poi-city-picker'),
       tooltip: 'Chọn điểm đến',
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 3),
       avatar: Icon(
         Icons.place_outlined,
         size: 15,
@@ -980,6 +1024,7 @@ class _CityPickerChip extends StatelessWidget {
   }
 
   Future<void> _openCityPicker(BuildContext context) async {
+    _dismissKeyboard();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1052,7 +1097,9 @@ class _CityPickerChip extends StatelessWidget {
                             ListTile(
                               dense: true,
                               title: Text(option.city),
-                              subtitle: Text('${option.poiCount} địa điểm'),
+                              subtitle: Text(
+                                '${formatViInt(option.poiCount)} địa điểm',
+                              ),
                               trailing: selectedCity == option.city
                                   ? const Icon(
                                       Icons.check,
@@ -1114,6 +1161,16 @@ class _PoiListBody extends StatelessWidget {
       );
     }
     if (state.items.isEmpty) {
+      if (state.feed == PoiFeed.favorites && !state.hasActiveFilters) {
+        return _CenteredState(
+          icon: Icons.favorite_border_rounded,
+          title: 'Chưa có địa điểm yêu thích',
+          message:
+              'Nhấn biểu tượng trái tim trên địa điểm để lưu lại xem sau.',
+          actionLabel: 'Khám phá địa điểm',
+          onAction: () => cubit.setFeed(PoiFeed.personalized),
+        );
+      }
       return _CenteredState(
         icon: Icons.travel_explore,
         title: 'Không tìm thấy địa điểm phù hợp',
@@ -1147,6 +1204,7 @@ class _PoiListBody extends StatelessWidget {
         onRefresh: cubit.refresh,
         child: ListView.separated(
           controller: scrollController,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           itemCount: state.items.length + 2,
@@ -1158,8 +1216,8 @@ class _PoiListBody extends StatelessWidget {
                 children: [
                   Text(
                     state.query.city != null
-                        ? 'Tìm thấy ${state.totalCount} địa điểm tại ${state.query.city}'
-                        : 'Tìm thấy ${state.totalCount} địa điểm',
+                        ? 'Tìm thấy ${formatViInt(state.totalCount)} địa điểm tại ${state.query.city}'
+                        : 'Tìm thấy ${formatViInt(state.totalCount)} địa điểm',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       color: PoiPalette.navy,
                       fontWeight: FontWeight.w700,
@@ -1168,7 +1226,7 @@ class _PoiListBody extends StatelessWidget {
                   if (state.personalizedCount > 0) ...[
                     const SizedBox(height: 2),
                     Text(
-                      '${state.personalizedCount} địa điểm phù hợp được xếp trước.',
+                      '${formatViInt(state.personalizedCount)} địa điểm phù hợp được xếp trước.',
                       style: Theme.of(
                         context,
                       ).textTheme.bodySmall?.copyWith(color: PoiPalette.muted),

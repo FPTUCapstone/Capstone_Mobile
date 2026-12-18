@@ -287,8 +287,12 @@ class _PoiDetailContent extends StatelessWidget {
     final id = await showDialog<int>(
       context: context,
       barrierDismissible: false,
-      builder: (_) =>
-          AddPoiToItineraryDialog(poiId: detail.id, addPoi: useCase),
+      builder: (_) => AddPoiToItineraryDialog(
+        poiId: detail.id,
+        poiName: detail.name,
+        addPoi: useCase,
+        onCreateItinerary: () => context.push(AppRoutes.createItinerary),
+      ),
     );
     if (id != null && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

@@ -16,7 +16,14 @@ void main() {
       expect(parameters, isNot(contains('originLatitude')));
       expect(parameters, isNot(contains('originLongitude')));
       expect(parameters, isNot(contains('maxDistanceKm')));
-      expect(parameters['sort'], 'name');
+      expect(parameters['sort'], 'popular');
+    });
+
+    test('defaults to popular sort with no active filters', () {
+      const defaultQuery = PoiQuery();
+      expect(defaultQuery.sort, PoiSort.popular);
+      expect(defaultQuery.hasActiveFilters, isFalse);
+      expect(const PoiQuery(sort: PoiSort.name).hasActiveFilters, isTrue);
     });
 
     test('trims search without silently truncating it', () {

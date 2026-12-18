@@ -11,15 +11,18 @@ String visitPriceLabel(double? cost, CostKind? kind) {
   return '$prefix: ${formatVnd(cost)}/người';
 }
 
-/// "1.250.000 VNĐ" (Vietnamese thousands separator). The single money format
-/// of the itinerary screens.
-String formatVnd(num amount) {
-  final digits = amount.round().abs().toString();
-  final buffer = StringBuffer(amount < 0 ? '-' : '');
+/// "2.669" (Vietnamese thousands separator for counts and amounts).
+String formatViInt(int value) {
+  final digits = value.abs().toString();
+  final buffer = StringBuffer(value < 0 ? '-' : '');
   final offset = digits.length % 3;
   for (var i = 0; i < digits.length; i++) {
     if (i > 0 && (i - offset) % 3 == 0) buffer.write('.');
     buffer.write(digits[i]);
   }
-  return '$buffer VNĐ';
+  return buffer.toString();
 }
+
+/// "1.250.000 VNĐ" (Vietnamese thousands separator). The single money format
+/// of the itinerary screens.
+String formatVnd(num amount) => '${formatViInt(amount.round())} VNĐ';

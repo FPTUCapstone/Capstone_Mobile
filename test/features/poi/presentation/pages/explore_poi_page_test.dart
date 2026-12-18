@@ -104,13 +104,33 @@ void main() {
       expect(find.text('Phù hợp với sở thích thiên nhiên'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // City picker bottom sheet selects Đà Nẵng and displays it on the chip
+      // City picker bottom sheet formats thousands and selects Đà Nẵng
       await tester.tap(find.byKey(const Key('poi-city-picker')));
       await tester.pumpAndSettle();
+      expect(find.text('2.454 địa điểm'), findsOneWidget);
       await tester.ensureVisible(find.text('Đà Nẵng'));
       await tester.tap(find.text('Đà Nẵng'));
       await tester.pumpAndSettle();
       expect(cubit.state.query.city, 'Đà Nẵng');
+
+      // Search submit arrow dismisses keyboard focus
+      await tester.tap(find.byType(TextField));
+      await tester.enterText(find.byType(TextField), 'Chợ Hàn');
+      await tester.pump();
+      final editable = tester.widget<EditableText>(find.byType(EditableText));
+      expect(editable.focusNode.hasFocus, isTrue);
+      await tester.tap(find.byTooltip('Tìm kiếm'));
+      await tester.pumpAndSettle();
+      expect(editable.focusNode.hasFocus, isFalse);
+
+      // Clear search, then Favorites tab does not show Xóa bộ lọc when no filters active
+      await cubit.resetFilters();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Đã lưu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Xóa bộ lọc'), findsNothing);
+      await tester.tap(find.text('Dành cho bạn'));
+      await tester.pumpAndSettle();
 
       // Unified Filter Bottom Sheet sets 5 km radius, then clears back to Mọi khoảng cách
       await tester.tap(find.byKey(const Key('poi-filter-button')));
