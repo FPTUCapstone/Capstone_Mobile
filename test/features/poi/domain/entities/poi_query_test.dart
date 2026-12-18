@@ -40,5 +40,29 @@ void main() {
         ),
       );
     });
+
+    test('includes trimmed city and popular sort in query parameters', () {
+      const query = PoiQuery(city: '  Đà Nẵng  ', sort: PoiSort.popular);
+
+      final parameters = query.toQueryParameters();
+      expect(parameters['city'], 'Đà Nẵng');
+      expect(parameters['sort'], 'popular');
+      expect(query.hasActiveFilters, isTrue);
+    });
+
+    test('rejects city longer than 100 characters', () {
+      final query = PoiQuery(city: List.filled(101, 'a').join());
+
+      expect(
+        query.toQueryParameters,
+        throwsA(
+          isA<ValidationFailure>().having(
+            (failure) => failure.fieldErrors,
+            'fieldErrors',
+            contains('city'),
+          ),
+        ),
+      );
+    });
   });
 }

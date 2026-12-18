@@ -176,11 +176,14 @@ import 'package:trip_mate_mobile/features/payment/domain/usecases/complete_mock_
 import 'package:trip_mate_mobile/features/payment/domain/usecases/create_or_reuse_payment_use_case.dart';
 import 'package:trip_mate_mobile/features/payment/domain/usecases/get_booking_payment_status_use_case.dart';
 import 'package:trip_mate_mobile/features/payment/presentation/cubit/payment_cubit.dart';
+import 'package:trip_mate_mobile/features/poi/data/datasources/poi_discovery_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/poi/data/datasources/poi_favorite_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/poi/data/datasources/poi_remote_data_source.dart';
+import 'package:trip_mate_mobile/features/poi/data/repositories/poi_discovery_repository_impl.dart';
 import 'package:trip_mate_mobile/features/poi/data/repositories/poi_favorite_repository_impl.dart';
 import 'package:trip_mate_mobile/features/poi/data/repositories/poi_repository_impl.dart';
 import 'package:trip_mate_mobile/features/poi/data/services/geolocator_poi_location_service.dart';
+import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_discovery_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_favorite_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_location_service.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_repository.dart';
@@ -189,6 +192,7 @@ import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_favorite_u
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_location_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_pois_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/list_favorite_pois_use_case.dart';
+import 'package:trip_mate_mobile/features/poi/domain/usecases/poi_discovery_use_cases.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/set_poi_favorite_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/favorite_pois_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_cubit.dart';
@@ -424,10 +428,37 @@ Future<void> configureDependencies({AppConfig? config}) async {
     ..registerFactory<GetPoiLocationUseCase>(
       () => GetPoiLocationUseCase(serviceLocator()),
     )
+    ..registerLazySingleton<PoiDiscoveryRemoteDataSource>(
+      () => DioPoiDiscoveryRemoteDataSource(serviceLocator()),
+    )
+    ..registerLazySingleton<PoiDiscoveryRepository>(
+      () => PoiDiscoveryRepositoryImpl(serviceLocator()),
+    )
+    ..registerFactory<DiscoverPoisUseCase>(
+      () => DiscoverPoisUseCase(serviceLocator()),
+    )
+    ..registerFactory<GetPoiCitiesUseCase>(
+      () => GetPoiCitiesUseCase(serviceLocator()),
+    )
+    ..registerFactory<GetNearbyPoiCityUseCase>(
+      () => GetNearbyPoiCityUseCase(serviceLocator()),
+    )
+    ..registerFactory<GetPoiCategoriesUseCase>(
+      () => GetPoiCategoriesUseCase(serviceLocator()),
+    )
+    ..registerFactory<GetPoiFavoriteStatusesUseCase>(
+      () => GetPoiFavoriteStatusesUseCase(serviceLocator()),
+    )
     ..registerFactory<PoiListCubit>(
       () => PoiListCubit(
         getPois: serviceLocator(),
         getLocation: serviceLocator(),
+        discoverPois: serviceLocator(),
+        getCities: serviceLocator(),
+        getNearbyCity: serviceLocator(),
+        getCategories: serviceLocator(),
+        getFavoriteStatuses: serviceLocator(),
+        setFavorite: serviceLocator(),
       ),
     )
     ..registerFactory<PoiDetailCubit>(() => PoiDetailCubit(serviceLocator()))
