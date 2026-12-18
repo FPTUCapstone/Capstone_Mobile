@@ -85,6 +85,7 @@ final class SupportChatResponseModel {
         final url = _optionalText(entry['url']);
         final prompt = _optionalText(entry['prompt']);
         final description = _optionalText(entry['description']);
+        final imageUrl = _optionalImageUrl(entry['imageUrl']);
         final context = switch (entry['context']) {
           null => null,
           final Object value => _context(value),
@@ -107,6 +108,7 @@ final class SupportChatResponseModel {
           prompt: prompt,
           description: description,
           context: context,
+          imageUrl: imageUrl,
         );
       }),
     );
@@ -130,6 +132,27 @@ final class SupportChatResponseModel {
     null => null,
     _ => _text(value),
   };
+
+  static String? _optionalImageUrl(Object? value) {
+    if (value == null) return null;
+    if (value is! String) {
+      throw const FormatException('Invalid support image url.');
+    }
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.length > 2000) {
+      throw const FormatException('Support image url too long.');
+    }
+    if (RegExp(r'^/(?!/)').hasMatch(trimmed)) return trimmed;
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed == null ||
+        !parsed.hasScheme ||
+        (parsed.scheme != 'https' && parsed.scheme != 'http') ||
+        parsed.host.isEmpty) {
+      throw const FormatException('Unsafe support image url.');
+    }
+    return trimmed;
+  }
 
   static bool _isValidPrompt(String value) =>
       value.trim().isNotEmpty && value.length <= 2000;

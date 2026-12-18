@@ -72,6 +72,7 @@ final class SupportChatAction {
     this.prompt,
     this.description,
     this.context,
+    this.imageUrl,
   });
 
   final SupportChatActionType type;
@@ -80,4 +81,5 @@ final class SupportChatAction {
   final String? prompt;
   final String? description;
   final SupportChatContext? context;
+  final String? imageUrl;
 }

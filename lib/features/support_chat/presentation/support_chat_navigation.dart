@@ -7,6 +7,11 @@ abstract final class SupportChatNavigation {
     if (url == '/tours') return AppRoutes.tourSearch;
     if (url == '/plan') return AppRoutes.createItinerary;
     if (url == '/pois') return AppRoutes.explore;
+    final poi = RegExp(r'^/pois/([0-9]+)$').firstMatch(url);
+    if (poi != null) {
+      final id = _id(poi[1]!);
+      return id == null ? null : AppRoutes.poiDetail(int.parse(id));
+    }
     if (url == '/account/profile') return AppRoutes.travelerProfile;
     if (url == '/account/preferences') return AppRoutes.travelerPreferences;
     if (url == '/account/security') return AppRoutes.travelerChangePassword;
