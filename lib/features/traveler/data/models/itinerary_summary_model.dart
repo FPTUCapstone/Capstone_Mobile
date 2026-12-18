@@ -54,6 +54,11 @@ final class ItinerarySummaryPageModel {
       tripId: readInt(value['tripId']),
       dayNo: readInt(value['dayNo']),
       dayCount: readInt(value['dayCount']),
+      totalEstimatedCost: switch (value['totalEstimatedCost']) {
+        final num cost => cost.toDouble(),
+        _ => null,
+      },
+      lateMinutes: readInt(value['lateMinutes']),
     );
   }
 

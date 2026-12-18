@@ -10,6 +10,7 @@ class InfeasibleScheduleDialog extends StatelessWidget {
     required this.selectedMandatoryPois,
     required this.tomorrowWindowLabel,
     required this.isNextDayOfSelected,
+    this.explorationPoiId,
     this.feasibility,
     this.onDropPois,
     this.onScheduleTomorrow,
@@ -18,6 +19,10 @@ class InfeasibleScheduleDialog extends StatelessWidget {
 
   final String message;
   final PlanFeasibility? feasibility;
+
+  /// The main place; with it and every other place dropped there is nothing left
+  /// to plan around (BUG-07).
+  final int? explorationPoiId;
   final List<SelectablePoi> selectedMandatoryPois;
   final String tomorrowWindowLabel;
   final bool isNextDayOfSelected;
@@ -260,7 +265,10 @@ class InfeasibleScheduleDialog extends StatelessWidget {
         if (poiNameById[id]?.isNotEmpty ?? false) poiNameById[id]!,
     ];
     final droppingAll = dropIds.length >= selectedMandatoryPois.length;
-    final title = names.length == 1
+    final clearsArea = droppingAll && dropIds.contains(explorationPoiId);
+    final title = clearsArea
+        ? (dropIds.length == 1 ? 'Bỏ điểm này' : 'Bỏ các điểm này')
+        : names.length == 1
         ? 'Bỏ ${names.first} & tạo lại'
         : 'Bỏ ${dropIds.length} điểm bị vướng & tạo lại';
     final subtitle = droppingAll

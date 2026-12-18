@@ -184,6 +184,85 @@ void main() {
     },
   );
 
+  test('BUG-06: a one-day request counts the wait down too', () {
+    fakeAsync((async) {
+      final cubit = CreateItineraryCubit(
+        repository: _FailingRepository(
+          const RateLimitFailure('Vui lòng đợi 2 giây rồi thử lại.', 2),
+        ),
+      );
+
+      unawaited(cubit.generate(request));
+      async.flushMicrotasks();
+      expect(cubit.state.retryAfterSeconds, 2);
+      expect(cubit.state.isMultiDayFailure, isFalse);
+
+      async.elapse(const Duration(seconds: 1));
+      expect(cubit.state.retryAfterSeconds, 1);
+      async.elapse(const Duration(seconds: 1));
+      expect(cubit.state.retryAfterSeconds, 0);
+      expect(
+        cubit.state.message,
+        'Bạn có thể thử tạo lại lịch trình ngay bây giờ.',
+      );
+      unawaited(cubit.close());
+      async.flushMicrotasks();
+    });
+  });
+
+  group('BUG-01: a plan that would be very late', () {
+    PlanFeasibility answer(int requiredMinutes) => PlanFeasibility(
+      feasible: false,
+      requiredMinutes: requiredMinutes,
+      options: const [],
+      blockedPlaces: const [],
+    );
+
+    test('is asked about before anything is created', () async {
+      final repository = _FailingRepository();
+      final cubit = CreateItineraryCubit(
+        repository: repository,
+        feasibilityRepository: _AnsweringPreviewRepository(answer(600)),
+      );
+
+      await cubit.generate(request, checkLate: true);
+
+      expect(cubit.state.status, CreateItineraryStatus.veryLate);
+      expect(cubit.state.latePlan?.lateMinutes, 120);
+      expect(repository.keys, isEmpty);
+
+      await cubit.generate(request);
+      expect(repository.keys, hasLength(1));
+      await cubit.close();
+    });
+
+    test('is created at once when it is only a little late', () async {
+      final repository = _FailingRepository();
+      final cubit = CreateItineraryCubit(
+        repository: repository,
+        feasibilityRepository: _AnsweringPreviewRepository(answer(500)),
+      );
+
+      await cubit.generate(request, checkLate: true);
+
+      expect(repository.keys, hasLength(1));
+      await cubit.close();
+    });
+
+    test('is created when the check itself fails', () async {
+      final repository = _FailingRepository();
+      final cubit = CreateItineraryCubit(
+        repository: repository,
+        feasibilityRepository: _CountingPreviewRepository(),
+      );
+
+      await cubit.generate(request, checkLate: true);
+
+      expect(repository.keys, hasLength(1));
+      await cubit.close();
+    });
+  });
+
   test(
     'does not emit a late generation result after the cubit is closed',
     () async {
@@ -444,6 +523,17 @@ final class _FakeTripRepository implements TripRepository {
 
   @override
   Future<MultiDayTrip> getTrip(int tripId) => throw UnimplementedError();
+}
+
+final class _AnsweringPreviewRepository implements PlanFeasibilityRepository {
+  const _AnsweringPreviewRepository(this.answer);
+
+  final PlanFeasibility answer;
+
+  @override
+  Future<PlanFeasibility> previewPlan({
+    required ItineraryGenerationRequest request,
+  }) async => answer;
 }
 
 final class _CountingPreviewRepository implements PlanFeasibilityRepository {

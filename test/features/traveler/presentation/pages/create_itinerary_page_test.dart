@@ -562,6 +562,23 @@ void main() {
       expect(helperText(tester), 'Lịch trình tối đa 16 giờ trong một ngày.');
     });
 
+    testWidgets('BUG-14: an end before the start is called just that', (
+      tester,
+    ) async {
+      await showTimeSection(tester);
+      await tester.ensureVisible(
+        find.byKey(const Key('session_preset_morning')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('session_preset_morning')));
+      await tester.pump();
+
+      // 08:00 -> 07:00
+      await pickEndTime(tester, hour: 7, minute: 0);
+
+      expect(helperText(tester), 'Giờ kết thúc phải sau giờ xuất phát.');
+    });
+
     testWidgets(
       'auto-shifts end time forward when moving start time invalidates old range',
       (tester) async {
@@ -697,6 +714,12 @@ void main() {
     completer.completeError(Exception('Failed to generate'));
     await tester.pumpAndSettle();
 
+    // The failure scrolls the form up to its reason.
+    await tester.scrollUntilVisible(
+      budgetFieldFinder,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(tester.widget<TextField>(budgetFieldFinder).enabled, isTrue);
   });
 
@@ -1034,13 +1057,15 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(BottomSheet),
-        matching: find.text('POI in Scope B'),
+        matching: find.textContaining('POI in Scope B'),
       ),
       findsOneWidget,
     );
 
     // Reopening Start Place picker (Scope A, no near location) invalidates Scope B.
-    Navigator.of(tester.element(find.text('POI in Scope B').last)).pop();
+    Navigator.of(
+      tester.element(find.textContaining('POI in Scope B').last),
+    ).pop();
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(const Key('choose_start_place_field')),
@@ -1053,7 +1078,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(BottomSheet),
-        matching: find.text('POI in Scope B'),
+        matching: find.textContaining('POI in Scope B'),
       ),
       findsNothing,
     );
@@ -1234,7 +1259,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('Lưu ý về thời gian di chuyển:'),
+        find.textContaining('Thời gian di chuyển 2 chiều'),
         findsOneWidget,
       );
     },

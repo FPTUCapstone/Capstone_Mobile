@@ -53,7 +53,7 @@ void main() {
     ]);
     expect(
       candidates.last.fullAddress,
-      'Phước Ninh, 50200, Hai Chau, Đà Nẵng, Việt Nam',
+      'Phước Ninh, Hai Chau, Đà Nẵng, Việt Nam',
     );
   });
 
@@ -79,10 +79,7 @@ void main() {
       ],
     });
 
-    expect(
-      candidates.first.fullAddress,
-      'Đào Tấn, Hòa Hải, Đà Nẵng, 50500, Việt Nam',
-    );
+    expect(candidates.first.fullAddress, 'Đào Tấn, Hòa Hải, Đà Nẵng, Việt Nam');
     expect(candidates.last.fullAddress, 'Hòa Hải, Đà Nẵng, Việt Nam');
   });
 
@@ -93,10 +90,7 @@ void main() {
 
     expect(place.latitude, 15.96862121);
     expect(place.longitude, 108.26072704);
-    expect(
-      place.label,
-      'Đại học FPT Đà Nẵng, Đào Tấn, Đà Nẵng, 50500, Việt Nam',
-    );
+    expect(place.label, 'Đại học FPT Đà Nẵng, Đào Tấn, Đà Nẵng, Việt Nam');
   });
 
   test('a street label does not repeat its name', () {

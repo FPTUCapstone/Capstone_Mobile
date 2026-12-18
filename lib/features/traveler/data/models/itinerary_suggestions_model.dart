@@ -1,6 +1,7 @@
 import 'package:trip_mate_mobile/features/poi/data/models/cost_kind_json.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/json_readers.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_suggestion.dart';
+import 'package:trip_mate_mobile/shared/formatters/address_format.dart';
 
 /// `GET /api/v1/itineraries/{id}/suggestions` response.
 final class ItinerarySuggestionsModel {
@@ -47,7 +48,10 @@ final class ItinerarySuggestionsModel {
       name: name,
       category: readString(json['category']),
       thumbnailUrl: readString(json['thumbnailUrl']),
-      address: readString(json['address']),
+      address: switch (json['address']) {
+        final String address => withoutPostcode(address),
+        _ => null,
+      },
       costKind: parseCostKind(json['costKind']),
       estimatedCost: readDouble(json['estimatedCost']),
       distanceFromPreviousMeters: readInt(json['distanceFromPreviousMeters']),

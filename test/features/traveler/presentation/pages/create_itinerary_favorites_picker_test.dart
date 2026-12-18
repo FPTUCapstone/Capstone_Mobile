@@ -361,7 +361,7 @@ void main() {
   });
 
   testWidgets(
-    'search does not overwrite primary or drop POIs at 6 and shows max warning',
+    'BUG-05: at 6 places a search pick takes the seat of the main place',
     (tester) async {
       const sonTra = SelectablePoi(
         id: 202,
@@ -406,15 +406,16 @@ void main() {
       await tester.tap(find.text('Bán đảo Sơn Trà'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Tối đa 6 điểm'), findsOneWidget);
+      expect(find.text('Tối đa 6 điểm'), findsNothing);
       await tester.scrollUntilVisible(
         find.text('3. Điểm nhất định ghé (tùy chọn)'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Bà Nà (Điểm chính)'), findsOneWidget);
-      expect(find.text('Bán đảo Sơn Trà'), findsNothing);
+      expect(find.text('Bán đảo Sơn Trà (Điểm chính)'), findsOneWidget);
+      expect(find.text('Bà Nà'), findsNothing);
+      expect(find.text('Chùa Linh Ứng'), findsOneWidget);
     },
   );
 

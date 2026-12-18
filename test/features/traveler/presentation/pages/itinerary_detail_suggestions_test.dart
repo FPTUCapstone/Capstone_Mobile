@@ -31,7 +31,7 @@ void main() {
     ItineraryDetail detail, {
     ItinerarySuggestions? suggestions,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(420, 2400));
+    await tester.binding.setSurfaceSize(const Size(420, 2800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final repository = EditRepository(detail);
     final suggestionRepository = FakeSuggestionRepository(
@@ -406,6 +406,26 @@ void main() {
     );
   }
 
+  testWidgets('Mới 1: regenerating an accepted plan asks first', (
+    tester,
+  ) async {
+    final (repository, _) = await pump(tester, editablePlan(status: 'Active'));
+
+    await tester.tap(find.byTooltip('Tạo lại lịch trình'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining(
+        'Lịch trình này đã được chấp nhận. Tạo lại thì lịch trở về bản nháp '
+        'và bạn cần chấp nhận lại.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Giữ lịch hiện tại'));
+    await tester.pumpAndSettle();
+    expect(repository.regenerateCalls, 0);
+  });
+
   testWidgets('regenerating warns that added restaurants are dropped', (
     tester,
   ) async {
@@ -414,6 +434,7 @@ void main() {
     await tester.tap(find.byTooltip('Tạo lại lịch trình'));
     await tester.pumpAndSettle();
     expect(find.text('Tạo lại lịch trình?'), findsOneWidget);
+    expect(find.textContaining('đã được chấp nhận'), findsNothing);
     await tester.tap(find.text('Giữ lịch hiện tại'));
     await tester.pumpAndSettle();
     expect(repository.regenerateCalls, 0);

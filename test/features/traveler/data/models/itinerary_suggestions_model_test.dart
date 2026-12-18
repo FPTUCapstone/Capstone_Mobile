@@ -152,6 +152,19 @@ void main() {
     expect(result.items.single.isSelectable, isTrue);
   });
 
+  test('drops the postcode from a suggestion address', () {
+    final json = suggestionJson()
+      ..['address'] = '319 Hùng Vương, Đà Nẵng 550000, Việt Nam';
+    final result = ItinerarySuggestionsModel.fromJson({
+      'itineraryId': 10,
+      'kind': 'Food',
+      'searchRadiusKm': 15,
+      'items': [json],
+    }).toEntity();
+
+    expect(result.items.single.address, '319 Hùng Vương, Đà Nẵng, Việt Nam');
+  });
+
   test('rejects a malformed response', () {
     expect(
       () => ItinerarySuggestionsModel.fromJson({'items': 'x'}).toEntity(),

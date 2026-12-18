@@ -82,7 +82,7 @@ class ItinerarySharePicker extends StatelessWidget {
                   ),
                   title: Text(formatItineraryPickerTitle(item)),
                   subtitle: Text(
-                    '${item.stopCount} điểm dừng · Phiên bản ${item.version}',
+                    '${item.stopCount} điểm tham quan · Phiên bản ${item.version}',
                   ),
                   selected: state.selectedId == item.itineraryId,
                   enabled: !state.sending,

@@ -6,7 +6,7 @@ void main() {
     final poi = SelectablePoiModel.fromJson({
       'id': 12,
       'name': 'Marble Mountains',
-      'address': 'Ngu Hanh Son, Da Nang',
+      'address': 'Ngũ Hành Sơn, Đà Nẵng, 550000, Việt Nam',
       'latitude': 16.0038,
       'longitude': 108.2631,
       'averageVisitDurationMinutes': 90,
@@ -22,6 +22,7 @@ void main() {
     expect(poi.id, 12);
     expect(poi.openingHoursKnown, isTrue);
     expect(poi.name, 'Marble Mountains');
+    expect(poi.address, 'Ngũ Hành Sơn, Đà Nẵng, Việt Nam');
     expect(poi.todayOpenTime, '07:00:00');
     expect(poi.todayCloseTime, '17:00:00');
     expect(poi.isClosedToday, isFalse);

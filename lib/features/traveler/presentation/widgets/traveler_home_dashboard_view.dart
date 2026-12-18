@@ -487,7 +487,7 @@ class _TravelerHomeDashboardViewState extends State<TravelerHomeDashboardView> {
                   Text(
                     [
                       ?tripDurationBadgeLabel(activeTrip),
-                      '${activeTrip.stopCount} điểm dừng',
+                      '${activeTrip.stopCount} điểm tham quan',
                       'Cập nhật gần nhất',
                     ].join(' · '),
                     style: const TextStyle(

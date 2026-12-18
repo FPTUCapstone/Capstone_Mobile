@@ -194,6 +194,24 @@ void main() {
       expect(adapter.request?.headers['Idempotency-Key'], 'key-1');
     });
 
+    test('BUG-06: creating again too soon says how long to wait', () async {
+      respond({
+        'status': 429,
+        'errorCode': 'planning.generation_cooldown',
+        'retryAfterSeconds': 12,
+      }, statusCode: 429);
+
+      await expectLater(
+        repository.generate(request: request, idempotencyKey: 'key-1'),
+        throwsA(
+          const RateLimitFailure(
+            'Bạn thao tác quá nhanh. Vui lòng đợi 12 giây rồi thử lại.',
+            12,
+          ),
+        ),
+      );
+    });
+
     test('a busy backend is not reported as a key conflict', () async {
       respond({
         'status': 409,
@@ -211,6 +229,50 @@ void main() {
         ),
       );
     });
+  });
+
+  group('regenerate (Mới 4)', () {
+    test('waits longer than the default', () async {
+      final adapter = respond(_detailJson());
+
+      await repository.regenerate(itineraryId: 10, idempotencyKey: 'key-1');
+
+      expect(adapter.request?.path, '/api/v1/itineraries/10/regenerate');
+      expect(adapter.request?.receiveTimeout, const Duration(seconds: 120));
+    });
+
+    Future<Failure> failureOf(Object body) async {
+      respond(body, statusCode: 422);
+      try {
+        await repository.regenerate(itineraryId: 10, idempotencyKey: 'key-1');
+      } on Failure catch (failure) {
+        return failure;
+      }
+      fail('regenerate must fail');
+    }
+
+    test(
+      'keeps the Vietnamese reason, and never shows an English one',
+      () async {
+        expect(
+          (await failureOf({
+            'errorCode': 'itinerary.constraints_infeasible',
+            'title': 'The plan is infeasible.',
+            'detail': 'Cầu Rồng đóng cửa trước khi bạn tới.',
+          })).message,
+          'Cầu Rồng đóng cửa trước khi bạn tới.',
+        );
+        expect(
+          (await failureOf({
+            'errorCode': 'itinerary.constraints_infeasible',
+            'title': 'The plan is infeasible.',
+          })).message,
+          'Không tạo lại được vì các địa điểm đã chọn không vừa với thời gian, '
+          'giờ mở cửa và ngân sách của chuyến. Hãy bỏ bớt điểm rồi thử lại. '
+          'Lịch trình hiện tại vẫn được giữ nguyên.',
+        );
+      },
+    );
   });
 
   test('feedback the backend rejects is a typed failure', () async {

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/planning_poi_selection.dart';
 
@@ -223,6 +224,96 @@ void main() {
         expect(removed.maxCount, 12);
       },
     );
+  });
+
+  group('replacePrimary (BUG-05)', () {
+    const four = PlanningPoiSelection();
+
+    test('the new place takes the seat of the main one, also when full', () {
+      final full = four.applyExplorationFavorites([
+        baNa,
+        cauRong,
+        hoiAn,
+        apec,
+        choHan,
+        myKhe,
+      ]);
+
+      final changed = full.replacePrimary(linhUng);
+
+      expect(changed.explorationPoi, linhUng);
+      expect(changed.mandatoryPois, [
+        linhUng,
+        cauRong,
+        hoiAn,
+        apec,
+        choHan,
+        myKhe,
+      ]);
+      expect(changed.searchOriginIds, {linhUng.id});
+    });
+
+    test('a place already in the list only becomes the main one', () {
+      final changed = four
+          .applyExplorationFavorites([baNa, cauRong])
+          .replacePrimary(cauRong);
+
+      expect(changed.explorationPoi, cauRong);
+      expect(changed.mandatoryPois, [baNa, cauRong]);
+    });
+
+    test('adds the place when there is no main one yet', () {
+      final changed = four.replacePrimary(baNa);
+
+      expect(changed.explorationPoi, baNa);
+      expect(changed.mandatoryPois, [baNa]);
+      expect(changed.searchOriginIds, {baNa.id});
+    });
+  });
+
+  test('BUG-07: dropping every place also clears the main one', () {
+    final sel = const PlanningPoiSelection().applyExplorationFavorites([
+      baNa,
+      cauRong,
+    ]);
+
+    expect(sel.dropMandatoryIds({baNa.id}).explorationPoi, cauRong);
+    final none = sel.dropMandatoryIds({baNa.id, cauRong.id});
+    expect(none.explorationPoi, isNull);
+    expect(none.mandatoryPois, isEmpty);
+  });
+
+  group('trip hours (BUG-09)', () {
+    const day1 = TripDayHours(startMinutes: 9 * 60, endMinutes: 18 * 60);
+    const evening = TripDayHours(startMinutes: 19 * 60, endMinutes: 22 * 60);
+    const museum = SelectablePoi(
+      id: 99,
+      name: 'Bảo tàng',
+      latitude: 16,
+      longitude: 108.2,
+      averageVisitDurationMinutes: 60,
+      openingHoursKnown: true,
+      hasShelter: false,
+      todayOpenTime: '07:00:00',
+      todayCloseTime: '17:00:00',
+    );
+
+    test('a place suits the trip when it suits one day', () {
+      expect(
+        evaluateTripHoursBadge(museum, const [evening])?.tone,
+        PoiHoursTone.closed,
+      );
+      expect(
+        evaluateTripHoursBadge(museum, const [evening, day1])?.tone,
+        PoiHoursTone.open,
+      );
+    });
+
+    test('names the hours only when every day has the same ones', () {
+      expect(plannedHoursLabel(const [day1, day1]), '09:00–18:00');
+      expect(plannedHoursLabel(const [day1, evening]), 'theo từng ngày');
+      expect(plannedHoursLabel(const []), isNull);
+    });
   });
 
   group('evaluatePoiHoursBadge', () {

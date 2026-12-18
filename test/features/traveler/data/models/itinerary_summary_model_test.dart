@@ -53,6 +53,24 @@ void main() {
     expect(page.items.last.isTripInProgress, isFalse);
   });
 
+  test('BUG-22: reads the cost and how late the plan is, when sent', () {
+    final page = ItinerarySummaryPageModel.fromJson(
+      itinerarySummaryPageJson([
+        {
+          ...itinerarySummaryJson(),
+          'totalEstimatedCost': 350000,
+          'lateMinutes': 45,
+        },
+        itinerarySummaryJson(itineraryId: 60015),
+      ]),
+    ).toEntity();
+
+    expect(page.items.first.totalEstimatedCost, 350000);
+    expect(page.items.first.lateMinutes, 45);
+    expect(page.items.last.totalEstimatedCost, isNull);
+    expect(page.items.last.lateMinutes, isNull);
+  });
+
   test('rejects a malformed trip', () {
     expect(
       () => ItinerarySummaryPageModel.fromJson(

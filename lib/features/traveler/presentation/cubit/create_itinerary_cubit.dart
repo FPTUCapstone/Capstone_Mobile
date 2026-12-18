@@ -10,6 +10,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/plan_feasibility_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_itinerary_state.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/travel_feasibility.dart';
 
 final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
   CreateItineraryCubit({
@@ -36,7 +37,12 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
   Timer? _retryCountdownTimer;
   int _generation = 0;
 
-  Future<void> generate(ItineraryGenerationRequest request) async {
+  /// [checkLate] asks the server first whether the plan would be back hours
+  /// late; if so nothing is created and the Traveler decides (BUG-01).
+  Future<void> generate(
+    ItineraryGenerationRequest request, {
+    bool checkLate = false,
+  }) async {
     _cancelRetryCountdown();
     final generation = ++_generation;
     if (_lastAttemptRequest != null && _lastAttemptRequest != request) {
@@ -47,6 +53,17 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
     _lastAttemptRequest = request;
     if (isClosed) return;
     emit(const CreateItineraryState.generating());
+    if (checkLate) {
+      final latePlan = veryLatePlanOf(
+        await _loadPreviewSafely(request),
+        request.availableMinutes,
+      );
+      if (isClosed || generation != _generation) return;
+      if (latePlan != null) {
+        emit(CreateItineraryState.veryLate(latePlan));
+        return;
+      }
+    }
     try {
       final result = await _repository.generate(
         request: request,
@@ -71,12 +88,15 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
         );
         return;
       }
+      if (error is RateLimitFailure) {
+        _failRateLimited(error, generation, isMultiDay: false);
+        return;
+      }
       final message = switch (error) {
         AuthenticationFailure() =>
           'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.',
         PermissionFailure() => 'Bạn không có quyền tạo lịch trình.',
         ConflictFailure() => _handleConflict(),
-        RateLimitFailure failure => failure.message,
         RoutingProviderFailure failure => failure.message,
         ValidationFailure failure => failure.message,
         _ =>
@@ -133,17 +153,7 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
         return;
       }
       if (error is RateLimitFailure) {
-        final seconds = error.retryAfterSeconds;
-        emit(
-          CreateItineraryState.failure(
-            error.message,
-            isMultiDayFailure: true,
-            retryAfterSeconds: seconds,
-          ),
-        );
-        if (seconds != null && seconds > 0) {
-          _startRetryCountdown(seconds, generation);
-        }
+        _failRateLimited(error, generation, isMultiDay: true);
         return;
       }
       final message = switch (error) {
@@ -162,7 +172,29 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
     }
   }
 
-  void _startRetryCountdown(int initialSeconds, int gen) {
+  void _failRateLimited(
+    RateLimitFailure error,
+    int gen, {
+    required bool isMultiDay,
+  }) {
+    final seconds = error.retryAfterSeconds;
+    emit(
+      CreateItineraryState.failure(
+        error.message,
+        isMultiDayFailure: isMultiDay,
+        retryAfterSeconds: seconds,
+      ),
+    );
+    if (seconds != null && seconds > 0) {
+      _startRetryCountdown(seconds, gen, isMultiDay: isMultiDay);
+    }
+  }
+
+  void _startRetryCountdown(
+    int initialSeconds,
+    int gen, {
+    required bool isMultiDay,
+  }) {
     var remaining = initialSeconds;
     _retryCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (isClosed || gen != _generation) {
@@ -174,9 +206,10 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
         timer.cancel();
         _retryCountdownTimer = null;
         emit(
-          const CreateItineraryState.failure(
-            'Bạn có thể thử tạo lại chuyến đi ngay bây giờ.',
-            isMultiDayFailure: true,
+          CreateItineraryState.failure(
+            'Bạn có thể thử tạo lại ${isMultiDay ? 'chuyến đi' : 'lịch trình'} '
+            'ngay bây giờ.',
+            isMultiDayFailure: isMultiDay,
             retryAfterSeconds: 0,
           ),
         );
@@ -185,7 +218,7 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
       emit(
         CreateItineraryState.failure(
           'Bạn thao tác quá nhanh. Vui lòng đợi $remaining giây rồi thử lại.',
-          isMultiDayFailure: true,
+          isMultiDayFailure: isMultiDay,
           retryAfterSeconds: remaining,
         ),
       );

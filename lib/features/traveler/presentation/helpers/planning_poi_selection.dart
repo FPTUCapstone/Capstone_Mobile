@@ -1,3 +1,4 @@
+import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 
 /// Pure state & transitions for primary exploration POI and mandatory POIs.
@@ -102,6 +103,29 @@ final class PlanningPoiSelection {
     );
   }
 
+  /// "Đổi" on "Khu vực khám phá": the new place takes the main place's seat, so
+  /// the count never changes and it also works when the list is full. A place
+  /// already in the list only becomes the main one (BUG-05).
+  PlanningPoiSelection replacePrimary(SelectablePoi poi) {
+    if (mandatoryPois.any((item) => item.id == poi.id)) return setPrimary(poi);
+    final oldId = explorationPoi?.id;
+    if (!mandatoryPois.any((item) => item.id == oldId)) {
+      return PlanningPoiSelection(
+        mandatoryPois: mandatoryPois,
+        searchOriginIds: searchOriginIds,
+        maxCount: maxCount,
+      ).addSingle(poi, fromSearch: true);
+    }
+    return PlanningPoiSelection(
+      explorationPoi: poi,
+      mandatoryPois: [
+        for (final item in mandatoryPois) item.id == oldId ? poi : item,
+      ],
+      searchOriginIds: {...searchOriginIds.where((id) => id != oldId), poi.id},
+      maxCount: maxCount,
+    );
+  }
+
   /// Applies multi-selected favorites from the "Khu vực khám phá" sheet.
   PlanningPoiSelection applyExplorationFavorites(
     List<SelectablePoi> pickedFavorites,
@@ -175,8 +199,9 @@ final class PlanningPoiSelection {
     );
   }
 
-  /// Drops blocked/infeasible POIs while preserving an anchor exploration area
-  /// if every mandatory stop was removed.
+  /// Drops blocked/infeasible POIs. When none is left the exploration area is
+  /// cleared too: planning around the place just dropped would fail the same
+  /// way (BUG-07).
   PlanningPoiSelection dropMandatoryIds(Set<int> idsToDrop) {
     if (idsToDrop.isEmpty) return this;
     final next = mandatoryPois
@@ -185,7 +210,7 @@ final class PlanningPoiSelection {
     final nextSearchIds = {...searchOriginIds}..removeAll(idsToDrop);
     final nextPrimary =
         explorationPoi != null && idsToDrop.contains(explorationPoi!.id)
-        ? (next.isNotEmpty ? next.first : explorationPoi)
+        ? next.firstOrNull
         : explorationPoi;
     return PlanningPoiSelection(
       explorationPoi: nextPrimary,
@@ -301,4 +326,35 @@ PoiHoursBadgeInfo? evaluatePoiHoursBadge(
           tone: PoiHoursTone.closed,
         )
       : PoiHoursBadgeInfo(label: rangeLabel, tone: PoiHoursTone.open);
+}
+
+/// Judges a place against every day of the trip: it suits the trip when it
+/// suits one day (BUG-09).
+PoiHoursBadgeInfo? evaluateTripHoursBadge(
+  SelectablePoi poi,
+  List<TripDayHours> days,
+) {
+  if (days.isEmpty) return evaluatePoiHoursBadge(poi);
+  final badges = [
+    for (final day in days)
+      evaluatePoiHoursBadge(
+        poi,
+        plannedStartMinutes: day.startMinutes,
+        plannedEndMinutes: day.endMinutes,
+      ),
+  ];
+  return badges.where((b) => b?.tone == PoiHoursTone.open).firstOrNull ??
+      badges.where((b) => b?.tone == PoiHoursTone.amber).firstOrNull ??
+      badges.first;
+}
+
+/// "08:00–17:00" when every day has the same hours.
+String? plannedHoursLabel(List<TripDayHours> days) {
+  if (days.isEmpty) return null;
+  final first = days.first;
+  if (days.any((day) => day != first)) return 'theo từng ngày';
+  String clock(int minutes) =>
+      '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+      '${(minutes % 60).toString().padLeft(2, '0')}';
+  return '${clock(first.startMinutes)}–${clock(first.endMinutes)}';
 }

@@ -9,6 +9,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_sto
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/itinerary_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/itinerary_detail_page.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/widgets/itinerary_cost_summary.dart';
 
 /// Review 2 behaviour of the itinerary detail page: prices, legs, transport
 /// changes, change badges and undo.
@@ -77,7 +78,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: summary, matching: find.text('Số điểm dừng')),
+      find.descendant(of: summary, matching: find.text('Số điểm tham quan')),
       findsOneWidget,
     );
     expect(
@@ -104,6 +105,24 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('BUG-15: a day of a trip is not compared with a budget', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ItineraryCostSummary(
+            detail: editablePlan(budgetVnd: 800000, tripId: 7),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Tổng của ngày này / người'), findsOneWidget);
+    expect(find.text('145.000 VNĐ'), findsOneWidget);
+    expect(find.textContaining('ngân sách'), findsNothing);
   });
 
   testWidgets('without a budget only the total is shown', (tester) async {
@@ -371,6 +390,7 @@ ItineraryDetail editablePlan({
   List<ItineraryDetailItem>? items,
   DateTime? validTo,
   double? budgetVnd,
+  int? tripId,
   String status = 'Draft',
 }) {
   DateTime vn(int hour, int minute) =>
@@ -390,6 +410,7 @@ ItineraryDetail editablePlan({
     isNavigationInProgress: navigating,
     transportMode: TransportMode.motorbike,
     budgetVnd: budgetVnd,
+    tripId: tripId,
     items:
         items ??
         [
