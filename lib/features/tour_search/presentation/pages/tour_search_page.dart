@@ -446,7 +446,7 @@ class _ActiveFilters extends StatelessWidget {
     if (price >= 1000) {
       return '${price ~/ 1000}k';
     }
-    return '$price₫';
+    return '$price VNĐ';
   }
 }
 

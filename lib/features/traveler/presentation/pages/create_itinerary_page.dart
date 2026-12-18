@@ -38,6 +38,7 @@ import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 final class CreateItineraryPage extends StatefulWidget {
   const CreateItineraryPage({
     this.initialStay,
+    this.initialPoi,
     this.useMapbox,
     this.multiDayTripsEnabled,
     this.stayRepository,
@@ -45,6 +46,7 @@ final class CreateItineraryPage extends StatefulWidget {
   });
 
   final StayFacility? initialStay;
+  final SelectablePoi? initialPoi;
 
   /// Defaults to whether a Mapbox token is configured; false renders the
   /// lightweight drawn radius preview (used in widget tests).
@@ -150,9 +152,12 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
   @override
   void initState() {
     super.initState();
-    _startAt = planningWallClockNow().add(const Duration(minutes: 30));
+    _startAt = defaultItineraryStartAt();
     _endTime = TimeOfDay.fromDateTime(_startAt.add(const Duration(hours: 8)));
     _restoreDraft();
+    if (widget.initialPoi case final poi?) {
+      _poiSelection = _poiSelection.addSingle(poi, fromSearch: true);
+    }
     if (_multiDayTripsEnabled && _dayCount > 1) {
       // After the first frame: the move shows a snack bar.
       WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -12,6 +12,7 @@ import 'package:trip_mate_mobile/features/poi/presentation/theme/poi_palette.dar
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/add_poi_to_itinerary_dialog.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_image.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_status_and_rating.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/usecases/add_poi_to_itinerary_use_case.dart';
 import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
 
@@ -181,23 +182,53 @@ class _PoiDetailContent extends StatelessWidget {
                         ),
                       ),
                       if (isTraveler) ...[
-                        const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          onPressed: () => _addToItinerary(context),
-                          icon: const Icon(Icons.playlist_add),
-                          label: const Text('Thêm vào lịch trình'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: () =>
-                              context.push(AppRoutes.createItinerary),
-                          icon: const Icon(Icons.edit_calendar_outlined),
-                          label: const Text('Lập lịch chuyến mới'),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Muốn đưa địa điểm này vào chuyến mới: thả tim, rồi '
-                          'chọn nó ở tab "Yêu thích" khi lập lịch.',
-                          style: Theme.of(context).textTheme.bodySmall,
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: () => _addToItinerary(context),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: PoiPalette.teal,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 11,
+                                  ),
+                                ),
+                                icon: const Icon(Icons.playlist_add, size: 18),
+                                label: const Text(
+                                  'Thêm vào lịch trình',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => context.push(
+                                  AppRoutes.createItinerary,
+                                  extra: _toSelectablePoi(detail),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 11,
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.edit_calendar_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text(
+                                  'Lập lịch chuyến mới',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                       const SizedBox(height: 16),
@@ -281,6 +312,19 @@ class _PoiDetailContent extends StatelessWidget {
     'outdoor' => 'Ngoài trời',
     _ => 'Trong & ngoài trời',
   };
+
+  SelectablePoi _toSelectablePoi(PoiDetail detail) => SelectablePoi(
+    id: detail.id,
+    name: detail.name,
+    address: detail.address,
+    latitude: detail.latitude,
+    longitude: detail.longitude,
+    averageVisitDurationMinutes: detail.averageVisitDurationMinutes,
+    estimatedVisitCost: detail.estimatedVisitCost,
+    openingHoursKnown: detail.openingHours.isNotEmpty,
+    hasShelter: detail.hasShelter,
+    categoryName: detail.categoryName,
+  );
 
   Future<void> _addToItinerary(BuildContext context) async {
     final useCase = serviceLocator<AddPoiToItineraryUseCase>();

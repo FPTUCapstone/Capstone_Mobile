@@ -39,7 +39,7 @@ class TravelerProfileView extends StatelessWidget {
         AppSpacing.md,
         AppSpacing.sm,
         AppSpacing.md,
-        AppSpacing.lg,
+        AppSpacing.xl + 24,
       ),
       children: [
         Padding(

@@ -17,6 +17,22 @@ DateTime planningWallClockNow([DateTime? now]) {
   );
 }
 
+/// Default sightseeing start time in Vietnam wall-clock time (UTC-tagged).
+/// Between 05:00 and 16:59, starts 30 minutes from now; from 17:00 onward
+/// (or before 05:00), defaults to morning 08:00 (next day if >= 17:00) so
+/// evening planners never get an overnight 21:30–05:30 schedule.
+DateTime defaultItineraryStartAt([DateTime? now]) {
+  final current = planningWallClockNow(now);
+  if (current.hour >= 17) {
+    final tomorrow = current.add(const Duration(days: 1));
+    return DateTime.utc(tomorrow.year, tomorrow.month, tomorrow.day, 8);
+  }
+  if (current.hour < 5) {
+    return DateTime.utc(current.year, current.month, current.day, 8);
+  }
+  return current.add(const Duration(minutes: 30));
+}
+
 String formatPlanningDateTime(DateTime value) {
   final planningWallClock = DateTime.utc(
     value.year,

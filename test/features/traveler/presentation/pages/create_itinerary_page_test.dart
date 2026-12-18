@@ -48,6 +48,40 @@ void main() {
     child: MaterialApp(home: CreateItineraryPage(initialStay: initialStay)),
   );
 
+  testWidgets('pre-populates initialPoi in the planning form immediately', (
+    tester,
+  ) async {
+    const poi = SelectablePoi(
+      id: 77,
+      name: 'Chùa Cầu Hội An',
+      latitude: 15.877,
+      longitude: 108.326,
+      averageVisitDurationMinutes: 45,
+      openingHoursKnown: true,
+      hasShelter: false,
+    );
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider(
+            create: (_) =>
+                CreateItineraryCubit(repository: _ItineraryRepository()),
+          ),
+          BlocProvider(
+            create: (_) => PoiSearchCubit(
+              locationService: _LocationService(),
+              repository: _PoiRepository(),
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: CreateItineraryPage(initialPoi: poi)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Chùa Cầu Hội An'), findsWidgets);
+  });
+
   testWidgets('keeps what was entered when the page is opened again', (
     tester,
   ) async {

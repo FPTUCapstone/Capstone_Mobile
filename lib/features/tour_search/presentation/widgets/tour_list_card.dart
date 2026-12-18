@@ -183,7 +183,7 @@ class TourListCard extends StatelessWidget {
     }
     final normalizedCurrency = currency.trim().toUpperCase();
     if (normalizedCurrency == 'VND') {
-      buffer.write('₫');
+      buffer.write(' VNĐ');
     } else if (normalizedCurrency.isNotEmpty) {
       buffer.write(' $normalizedCurrency');
     }

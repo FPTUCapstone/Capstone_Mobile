@@ -337,7 +337,7 @@ class _TravelerHomeDashboardViewState extends State<TravelerHomeDashboardView> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFC8D7CE)),
       ),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -364,14 +364,14 @@ class _TravelerHomeDashboardViewState extends State<TravelerHomeDashboardView> {
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           const Text(
             'Lên lịch trình thông minh\nchỉ trong 30 giây',
             style: TextStyle(
               color: AppColors.ink,
-              fontSize: 16.5,
+              fontSize: 16,
               fontWeight: FontWeight.w700,
-              height: 1.25,
+              height: 1.22,
             ),
           ),
           const SizedBox(height: 4),
@@ -380,10 +380,10 @@ class _TravelerHomeDashboardViewState extends State<TravelerHomeDashboardView> {
             style: TextStyle(
               color: AppColors.muted,
               fontSize: 12.5,
-              height: 1.4,
+              height: 1.35,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           FilledButton.icon(
             onPressed: () => context.push(AppRoutes.createItinerary),
             icon: const Icon(Icons.auto_awesome_outlined, size: 16),

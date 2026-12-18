@@ -25,6 +25,14 @@ final class MyTripsPage extends StatefulWidget {
 
 class _MyTripsPageState extends State<MyTripsPage> {
   var _filter = _TripFilter.all;
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +46,7 @@ class _MyTripsPageState extends State<MyTripsPage> {
             color: palette.primary,
             onRefresh: cubit.load,
             child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.md,
@@ -47,7 +56,48 @@ class _MyTripsPageState extends State<MyTripsPage> {
               ),
               children: [
                 _HeaderActions(palette: palette, onReturned: cubit.load),
-                const SizedBox(height: 12),
+                if (state.trips.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: const Key('my-trips-search'),
+                    controller: _searchController,
+                    onChanged: (value) => setState(() => _searchQuery = value),
+                    decoration: InputDecoration(
+                      hintText: 'Tìm lịch trình theo tên, địa điểm, ngày…',
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      prefixIcon: Icon(
+                        Icons.search,
+                        size: 18,
+                        color: palette.secondary,
+                      ),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                              tooltip: 'Xóa tìm kiếm',
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                              icon: const Icon(Icons.close_rounded, size: 16),
+                            )
+                          : null,
+                      filled: true,
+                      fillColor: palette.surface,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: palette.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: palette.border),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
                 _FilterStrip(
                   selected: _filter,
                   palette: palette,
@@ -141,12 +191,15 @@ class _MyTripsPageState extends State<MyTripsPage> {
     }
 
     // A finished trip lives in Trip History, not among upcoming trips or drafts.
+    final normalizedQuery = _normalizeSearch(_searchQuery);
     final filtered = state.trips
         .where((trip) => trip.status.toLowerCase() != 'completed')
         .where((trip) => _matchesFilter(trip, _filter))
+        .where((trip) => _matchesSearch(trip, normalizedQuery))
         .toList(growable: false);
 
     if (filtered.isEmpty) {
+      final isSearching = normalizedQuery.isNotEmpty;
       return [
         Container(
           padding: const EdgeInsets.all(AppSpacing.lg),
@@ -158,15 +211,24 @@ class _MyTripsPageState extends State<MyTripsPage> {
           child: Column(
             children: [
               Text(
-                'Không có lịch trình nào trong mục này.',
+                isSearching
+                    ? 'Không tìm thấy lịch trình phù hợp.'
+                    : 'Không có lịch trình nào trong mục này.',
                 style: Theme.of(
                   context,
                 ).textTheme.bodyMedium?.copyWith(color: palette.secondary),
               ),
               const SizedBox(height: AppSpacing.xs),
               TextButton(
-                onPressed: () => setState(() => _filter = _TripFilter.all),
-                child: const Text('Xem tất cả'),
+                onPressed: () {
+                  if (isSearching) {
+                    _searchController.clear();
+                    setState(() => _searchQuery = '');
+                  } else {
+                    setState(() => _filter = _TripFilter.all);
+                  }
+                },
+                child: Text(isSearching ? 'Xóa tìm kiếm' : 'Xem tất cả'),
               ),
             ],
           ),
@@ -174,12 +236,26 @@ class _MyTripsPageState extends State<MyTripsPage> {
       ];
     }
 
+    final todayVn = tripLocalTime(DateTime.now());
+    final todayStart = DateTime.utc(todayVn.year, todayVn.month, todayVn.day);
     final confirmed = filtered
         .where((trip) => trip.status.toLowerCase() == 'active')
+        .toList(growable: false);
+    final upcomingConfirmed = confirmed
+        .where((trip) {
+          if (trip.isTripInProgress) return true;
+          final anchor = trip.validTo ?? trip.validFrom;
+          if (anchor == null) return true;
+          return !tripLocalTime(anchor).isBefore(todayStart);
+        })
+        .toList(growable: false);
+    final pastConfirmed = confirmed
+        .where((trip) => !upcomingConfirmed.contains(trip))
         .toList(growable: false);
     final drafts = filtered
         .where((trip) => trip.status.toLowerCase() != 'active')
         .toList(growable: false);
+    final draftGroups = _groupByDate(drafts);
 
     Future<void> openTrip(ItinerarySummary trip) async {
       await context.push(AppRoutes.itineraryDetailPath(trip.itineraryId));
@@ -195,14 +271,33 @@ class _MyTripsPageState extends State<MyTripsPage> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ),
-      if (confirmed.isNotEmpty) ...[
+      if (upcomingConfirmed.isNotEmpty) ...[
         _SectionLabel(
           dotColor: palette.primary,
-          label: 'CHUYẾN SẮP TỚI · ĐÃ CHỐT (${confirmed.length})',
+          label: 'CHUYẾN SẮP TỚI · ĐÃ CHỐT (${upcomingConfirmed.length})',
           palette: palette,
         ),
         const SizedBox(height: 8),
-        for (final trip in confirmed)
+        for (final trip in upcomingConfirmed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _ConfirmedTripCard(
+              trip: trip,
+              palette: palette,
+              onTap: () => openTrip(trip),
+            ),
+          ),
+        if (pastConfirmed.isNotEmpty || drafts.isNotEmpty)
+          const SizedBox(height: 6),
+      ],
+      if (pastConfirmed.isNotEmpty) ...[
+        _SectionLabel(
+          dotColor: palette.secondary,
+          label: 'ĐÃ QUA NGÀY · ĐÃ CHỐT (${pastConfirmed.length})',
+          palette: palette,
+        ),
+        const SizedBox(height: 8),
+        for (final trip in pastConfirmed)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: _ConfirmedTripCard(
@@ -213,22 +308,36 @@ class _MyTripsPageState extends State<MyTripsPage> {
           ),
         if (drafts.isNotEmpty) const SizedBox(height: 6),
       ],
-      if (drafts.isNotEmpty) ...[
+      if (draftGroups.isNotEmpty) ...[
         _SectionLabel(
           dotColor: palette.accent,
           label: 'BẢN NHÁP GẦN ĐÂY',
           palette: palette,
         ),
         const SizedBox(height: 8),
-        for (final trip in drafts)
+        for (final group in draftGroups) ...[
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _DraftTripCard(
-              trip: trip,
-              palette: palette,
-              onTap: () => openTrip(trip),
+            padding: const EdgeInsets.only(top: 4, bottom: 6),
+            child: Text(
+              group.label,
+              style: TextStyle(
+                fontFamily: AppTypography.uiFont,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: palette.secondary,
+              ),
             ),
           ),
+          for (final trip in group.trips)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _DraftTripCard(
+                trip: trip,
+                palette: palette,
+                onTap: () => openTrip(trip),
+              ),
+            ),
+        ],
       ],
       if (state.hasMore)
         Center(
@@ -252,6 +361,145 @@ class _MyTripsPageState extends State<MyTripsPage> {
         _TripFilter.draft => trip.status.toLowerCase() == 'draft',
         _TripFilter.shared => !trip.canManage,
       };
+
+  static bool _matchesSearch(ItinerarySummary trip, String normalizedQuery) {
+    if (normalizedQuery.isEmpty) return true;
+    final displayTitle = formatTripDisplayTitle(
+      title: trip.title,
+      previewStopNames: trip.previewStopNames,
+      validFrom: trip.validFrom,
+    );
+    final buffer = StringBuffer()
+      ..write(displayTitle)
+      ..write(' ')
+      ..write(trip.title ?? '')
+      ..write(' ')
+      ..write(trip.previewStopNames.join(' '));
+    if (trip.validFrom case final from?) {
+      final vn = tripLocalTime(from);
+      buffer
+        ..write(' ')
+        ..write(vietnameseShortDate(from))
+        ..write(
+          ' ${vn.day.toString().padLeft(2, '0')}/${vn.month.toString().padLeft(2, '0')}/${vn.year}',
+        );
+    }
+    return _normalizeSearch(buffer.toString()).contains(normalizedQuery);
+  }
+
+  static const _undatedKey = '0000-00-00';
+
+  static List<({String label, List<ItinerarySummary> trips})> _groupByDate(
+    List<ItinerarySummary> trips,
+  ) {
+    final byDay = <String, List<ItinerarySummary>>{};
+    final labels = <String, String>{};
+    for (final trip in trips) {
+      final from = trip.validFrom;
+      final key = from == null
+          ? _undatedKey
+          : () {
+              final vn = tripLocalTime(from);
+              return '${vn.year.toString().padLeft(4, '0')}-'
+                  '${vn.month.toString().padLeft(2, '0')}-'
+                  '${vn.day.toString().padLeft(2, '0')}';
+            }();
+      byDay.putIfAbsent(key, () => []).add(trip);
+      labels.putIfAbsent(
+        key,
+        () => from == null
+            ? 'Chưa có ngày'
+            : '${vietnameseShortDate(from)}/${tripLocalTime(from).year}',
+      );
+    }
+    final keys = byDay.keys.toList()
+      ..sort((a, b) {
+        if (a == _undatedKey) return 1;
+        if (b == _undatedKey) return -1;
+        return b.compareTo(a);
+      });
+    return [for (final key in keys) (label: labels[key]!, trips: byDay[key]!)];
+  }
+
+  static String _normalizeSearch(String text) {
+    final lower = text.trim().toLowerCase();
+    if (lower.isEmpty) return '';
+    const map = {
+      'à': 'a',
+      'á': 'a',
+      'ạ': 'a',
+      'ả': 'a',
+      'ã': 'a',
+      'â': 'a',
+      'ầ': 'a',
+      'ấ': 'a',
+      'ậ': 'a',
+      'ẩ': 'a',
+      'ẫ': 'a',
+      'ă': 'a',
+      'ằ': 'a',
+      'ắ': 'a',
+      'ặ': 'a',
+      'ẳ': 'a',
+      'ẵ': 'a',
+      'è': 'e',
+      'é': 'e',
+      'ẹ': 'e',
+      'ẻ': 'e',
+      'ẽ': 'e',
+      'ê': 'e',
+      'ề': 'e',
+      'ế': 'e',
+      'ệ': 'e',
+      'ể': 'e',
+      'ễ': 'e',
+      'ì': 'i',
+      'í': 'i',
+      'ị': 'i',
+      'ỉ': 'i',
+      'ĩ': 'i',
+      'ò': 'o',
+      'ó': 'o',
+      'ọ': 'o',
+      'ỏ': 'o',
+      'õ': 'o',
+      'ô': 'o',
+      'ồ': 'o',
+      'ố': 'o',
+      'ộ': 'o',
+      'ổ': 'o',
+      'ỗ': 'o',
+      'ơ': 'o',
+      'ờ': 'o',
+      'ớ': 'o',
+      'ợ': 'o',
+      'ở': 'o',
+      'ỡ': 'o',
+      'ù': 'u',
+      'ú': 'u',
+      'ụ': 'u',
+      'ủ': 'u',
+      'ũ': 'u',
+      'ư': 'u',
+      'ừ': 'u',
+      'ứ': 'u',
+      'ự': 'u',
+      'ử': 'u',
+      'ữ': 'u',
+      'ỳ': 'y',
+      'ý': 'y',
+      'ỵ': 'y',
+      'ỷ': 'y',
+      'ỹ': 'y',
+      'đ': 'd',
+    };
+    final out = StringBuffer();
+    for (final rune in lower.runes) {
+      final ch = String.fromCharCode(rune);
+      out.write(map[ch] ?? ch);
+    }
+    return out.toString();
+  }
 }
 
 final class _HeaderActions extends StatelessWidget {
@@ -558,17 +806,7 @@ final class _ConfirmedTripCard extends StatelessWidget {
                               fg: palette.secondary,
                             ),
                           ],
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              '#${trip.itineraryId} · v${trip.version}',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: palette.secondary,
-                              ),
-                            ),
-                          ),
+                          const Spacer(),
                           if (trip.validFrom case final from?) ...[
                             const SizedBox(width: 6),
                             Container(
@@ -770,13 +1008,6 @@ final class _DraftTripCard extends StatelessWidget {
                             bg: palette.canvas,
                             fg: palette.secondary,
                           ),
-                        Text(
-                          '#${trip.itineraryId} · v${trip.version}',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            color: palette.secondary,
-                          ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 4),

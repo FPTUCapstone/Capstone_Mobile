@@ -94,7 +94,7 @@ class FeaturedTourEditorialCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AspectRatio(
-            aspectRatio: 16 / 9,
+            aspectRatio: 16 / 8,
             child: EditorialTourHero(
               heroTag: heroTag,
               borderRadius: const BorderRadius.vertical(
