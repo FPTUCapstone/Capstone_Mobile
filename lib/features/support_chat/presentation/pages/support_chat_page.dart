@@ -446,6 +446,22 @@ class _SupportChatPageState extends State<SupportChatPage> {
     ),
   );
 
+  static String? _expectedPairedUrl(SupportChatContext context) =>
+      switch (context.kind) {
+        'tour' => '/tours/${context.id}',
+        'itinerary' => '/itinerary/${context.id}',
+        'refund' => '/bookings/${context.id}/refund',
+        _ => null,
+      };
+
+  static (String askLabel, String viewLabel) _pairedActionLabels(String kind) =>
+      switch (kind) {
+        'tour' => ('Hỏi về tour', 'Xem tour'),
+        'itinerary' => ('Hỏi về lịch trình', 'Xem lịch trình'),
+        'refund' => ('Kiểm tra hoàn tiền', 'Xem hoàn tiền'),
+        _ => ('Hỏi chi tiết', 'Xem chi tiết'),
+      };
+
   List<Widget> _actions(
     List<SupportChatAction> actions,
     SupportChatState state,
@@ -456,12 +472,15 @@ class _SupportChatPageState extends State<SupportChatPage> {
     for (var index = 0; index < actions.length; index++) {
       final action = actions[index];
       final next = index + 1 < actions.length ? actions[index + 1] : null;
+      final expectedUrl = action.context != null && action.context!.isValid
+          ? _expectedPairedUrl(action.context!)
+          : null;
       if (action.type == SupportChatActionType.selectContext &&
-          action.context?.kind == 'tour' &&
-          action.context!.isValid &&
+          expectedUrl != null &&
           next?.type == SupportChatActionType.navigate &&
-          next?.url == '/tours/${action.context!.id}') {
-        trailingWidgets.add(_tourCard(action, next!, state));
+          next?.url == expectedUrl &&
+          SupportChatNavigation.locationFor(next!.url ?? '') != null) {
+        trailingWidgets.add(_pairedActionCard(action, next, state));
         index++;
       } else if (_isPoiImageAction(action)) {
         poiCards.add(action);
@@ -490,65 +509,125 @@ class _SupportChatPageState extends State<SupportChatPage> {
     ];
   }
 
-  Widget _tourCard(
+  Widget _pairedActionCard(
     SupportChatAction choice,
     SupportChatAction navigation,
     SupportChatState state,
-  ) => Container(
-    key: ValueKey('support-tour-${choice.context!.id}'),
-    width: double.infinity,
-    margin: const EdgeInsets.only(top: AppSpacing.sm),
-    padding: const EdgeInsets.all(AppSpacing.md),
-    decoration: BoxDecoration(
-      color: AppColors.cardBackground,
-      border: Border.all(color: AppColors.line),
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            choice.label,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              height: 1.4,
-              fontWeight: FontWeight.w600,
+  ) {
+    final kind = choice.context!.kind;
+    final (askLabel, viewLabel) = _pairedActionLabels(kind);
+    return Container(
+      key: ValueKey('support-$kind-${choice.context!.id}'),
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        border: Border.all(color: AppColors.line),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              choice.label,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-        ),
-        if (choice.description case final description?) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            description,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.muted,
-              height: 1.5,
-            ),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.xs),
-        Wrap(
-          spacing: AppSpacing.xs,
-          runSpacing: AppSpacing.xxs,
-          children: [
-            TextButton.icon(
-              onPressed: state.loading ? null : () => _performAction(choice),
-              icon: const Icon(Icons.chat_bubble_outline, size: 18),
-              label: const Text('Hỏi về tour'),
-            ),
-            TextButton.icon(
-              onPressed: state.loading
-                  ? null
-                  : () => _performAction(navigation),
-              icon: const Icon(Icons.arrow_forward, size: 18),
-              label: const Text('Xem tour'),
+          if (choice.description case final description?) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              description,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppColors.muted,
+                height: 1.5,
+              ),
             ),
           ],
-        ),
-      ],
-    ),
-  );
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xxs,
+            children: [
+              TextButton.icon(
+                onPressed: state.loading ? null : () => _performAction(choice),
+                icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                label: Text(askLabel),
+              ),
+              TextButton.icon(
+                onPressed: state.loading
+                    ? null
+                    : () => _performAction(navigation),
+                icon: const Icon(Icons.arrow_forward, size: 18),
+                label: Text(viewLabel),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static final _inlineBulletPattern = RegExp(r'([^\n•])\s*•\s+');
+  static final _bulletLinePattern = RegExp(r'^(?:[•*-])\s+(.+)$');
+
+  static String _normalizeAnswerText(String text) =>
+      text.replaceAllMapped(_inlineBulletPattern, (m) => '${m[1]}\n• ');
+
+  Widget _answerBody(String content, TextStyle? bodyStyle) {
+    final normalized = _normalizeAnswerText(content);
+    final lines = normalized.split('\n');
+    final hasBullets = lines.any((line) => _bulletLinePattern.hasMatch(line.trim()));
+    if (!hasBullets) {
+      return SelectableText(normalized, style: bodyStyle);
+    }
+    final children = <Widget>[];
+    for (var i = 0; i < lines.length; i++) {
+      final trimmed = lines[i].trim();
+      if (trimmed.isEmpty) {
+        if (children.isNotEmpty) {
+          children.add(const SizedBox(height: 8));
+        }
+        continue;
+      }
+      if (children.isNotEmpty) {
+        children.add(const SizedBox(height: 4));
+      }
+      final match = _bulletLinePattern.firstMatch(trimmed);
+      if (match != null) {
+        children.add(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text(
+                  '•',
+                  style: bodyStyle?.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Expanded(child: SelectableText(match[1]!, style: bodyStyle)),
+            ],
+          ),
+        );
+      } else {
+        children.add(SelectableText(trimmed, style: bodyStyle));
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: children,
+    );
+  }
 
   Widget _aiMiniAvatar() => Container(
     width: 28,
@@ -704,9 +783,9 @@ class _SupportChatPageState extends State<SupportChatPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SelectableText(
+                    _answerBody(
                       entry.content,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      Theme.of(context).textTheme.bodyMedium?.copyWith(
                         fontSize: 14.5,
                         height: 1.5,
                         color: AppColors.ink,

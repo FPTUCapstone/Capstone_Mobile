@@ -54,7 +54,10 @@ void main() {
       SupportChatNavigation.locationFor('/bookings/7/refund'),
       '/bookings/7/refund',
     );
-    expect(SupportChatNavigation.locationFor('/itineraries'), isNull);
+    expect(
+      SupportChatNavigation.locationFor('/itineraries'),
+      '/traveler/trips',
+    );
     expect(SupportChatNavigation.locationFor('/partner/bookings'), isNull);
   });
 
