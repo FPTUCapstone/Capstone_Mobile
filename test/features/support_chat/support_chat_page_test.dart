@@ -120,7 +120,7 @@ void main() {
           SupportChatAction(
             type: SupportChatActionType.navigate,
             label: 'Unsupported action',
-            url: '/itineraries',
+            url: '/partner/bookings',
           ),
         ],
       ),
@@ -418,4 +418,92 @@ void main() {
       expect(userLeft, greaterThan(aiLeft));
     },
   );
+
+  testWidgets(
+    'pairs itinerary and refund actions into unified cards and keeps /itineraries visible',
+    (tester) async {
+      await mount(tester);
+      await tester.enterText(
+        find.bySemanticsLabel('Tin nhắn'),
+        'Xem lịch trình của tôi',
+      );
+      await tester.tap(find.byTooltip('Gửi tin nhắn'));
+      repository.pending.complete(
+        const SupportChatReply(
+          answer: 'Bạn hiện có các mục sau:',
+          sources: [],
+          actions: [
+            SupportChatAction(
+              type: SupportChatActionType.selectContext,
+              label: 'Lịch trình 19/12/2026',
+              description: '4 điểm · Nháp',
+              context: SupportChatContext(kind: 'itinerary', id: '42'),
+              prompt: 'Xem lịch trình này',
+            ),
+            SupportChatAction(
+              type: SupportChatActionType.navigate,
+              label: 'Mở Lịch trình 19/12/2026',
+              url: '/itinerary/42',
+            ),
+            SupportChatAction(
+              type: SupportChatActionType.selectContext,
+              label: 'Hoàn tiền Tour Đà Nẵng',
+              context: SupportChatContext(kind: 'refund', id: '99'),
+              prompt: 'Kiểm tra tiến độ hoàn tiền',
+            ),
+            SupportChatAction(
+              type: SupportChatActionType.navigate,
+              label: 'Xem hoàn tiền Tour Đà Nẵng',
+              url: '/bookings/99/refund',
+            ),
+            SupportChatAction(
+              type: SupportChatActionType.navigate,
+              label: 'Xem tất cả lịch trình',
+              url: '/itineraries',
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('support-itinerary-42')),
+        findsOneWidget,
+      );
+      expect(find.text('Hỏi về lịch trình'), findsOneWidget);
+      expect(find.text('Xem lịch trình'), findsOneWidget);
+      expect(find.text('Mở Lịch trình 19/12/2026'), findsNothing);
+
+      expect(find.byKey(const ValueKey('support-refund-99')), findsOneWidget);
+      expect(find.text('Kiểm tra hoàn tiền'), findsOneWidget);
+      expect(find.text('Xem hoàn tiền'), findsOneWidget);
+
+      expect(find.bySemanticsLabel('Xem tất cả lịch trình'), findsOneWidget);
+    },
+  );
+
+  testWidgets('formats inline bullet answers onto separate lines', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tester.enterText(
+      find.bySemanticsLabel('Tin nhắn'),
+      'TripMate có tính năng gì?',
+    );
+    await tester.tap(find.byTooltip('Gửi tin nhắn'));
+    repository.pending.complete(
+      const SupportChatReply(
+        answer: 'Tính năng chính: • Khám phá địa điểm • Lập lịch trình tự động',
+        sources: [],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tính năng chính:'), findsOneWidget);
+    expect(find.text('Khám phá địa điểm'), findsOneWidget);
+    expect(find.text('Lập lịch trình tự động'), findsOneWidget);
+    final firstY = tester.getTopLeft(find.text('Khám phá địa điểm')).dy;
+    final secondY = tester.getTopLeft(find.text('Lập lịch trình tự động')).dy;
+    expect(secondY, greaterThan(firstY));
+  });
 }

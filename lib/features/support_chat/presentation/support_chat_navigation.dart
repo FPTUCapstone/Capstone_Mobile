@@ -15,7 +15,9 @@ abstract final class SupportChatNavigation {
     if (url == '/account/profile') return AppRoutes.travelerProfile;
     if (url == '/account/preferences') return AppRoutes.travelerPreferences;
     if (url == '/account/security') return AppRoutes.travelerChangePassword;
-    if (url == '/account/trips') return AppRoutes.tripHistory;
+    if (url == '/account/trips' || url == '/itineraries') {
+      return AppRoutes.tripHistory;
+    }
     final tour = RegExp(r'^/tours/([0-9]+)$').firstMatch(url);
     if (tour != null) {
       final id = _id(tour[1]!);
