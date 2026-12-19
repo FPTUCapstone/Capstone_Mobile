@@ -466,7 +466,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('support-itinerary-42')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('support-itinerary-42')),
+        findsOneWidget,
+      );
       expect(find.text('Hỏi về lịch trình'), findsOneWidget);
       expect(find.text('Xem lịch trình'), findsOneWidget);
       expect(find.text('Mở Lịch trình 19/12/2026'), findsNothing);

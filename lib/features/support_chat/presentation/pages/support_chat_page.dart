@@ -582,7 +582,9 @@ class _SupportChatPageState extends State<SupportChatPage> {
   Widget _answerBody(String content, TextStyle? bodyStyle) {
     final normalized = _normalizeAnswerText(content);
     final lines = normalized.split('\n');
-    final hasBullets = lines.any((line) => _bulletLinePattern.hasMatch(line.trim()));
+    final hasBullets = lines.any(
+      (line) => _bulletLinePattern.hasMatch(line.trim()),
+    );
     if (!hasBullets) {
       return SelectableText(normalized, style: bodyStyle);
     }
