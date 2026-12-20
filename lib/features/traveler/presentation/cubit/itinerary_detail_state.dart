@@ -20,6 +20,7 @@ final class ItineraryDetailState extends Equatable {
     this.undoStops,
     this.editRevision = 0,
     this.needsReload = false,
+    this.reopened = false,
   });
 
   const ItineraryDetailState.initial()
@@ -46,6 +47,10 @@ final class ItineraryDetailState extends Equatable {
   /// page to refresh the day (and parent trip) so stale controls disappear.
   final bool needsReload;
 
+  /// An accepted trip went back to draft with an edit and still waits to be
+  /// accepted again.
+  final bool reopened;
+
   /// The same state with another [detail]; everything else is kept (UC-10:
   /// AI sentences arriving must not disturb an edit in progress).
   ItineraryDetailState copyWithDetail(ItineraryDetail detail) =>
@@ -58,6 +63,7 @@ final class ItineraryDetailState extends Equatable {
         undoStops: undoStops,
         editRevision: editRevision,
         needsReload: needsReload,
+        reopened: reopened,
       );
 
   bool get isBusy =>
@@ -78,5 +84,6 @@ final class ItineraryDetailState extends Equatable {
     undoStops,
     editRevision,
     needsReload,
+    reopened,
   ];
 }

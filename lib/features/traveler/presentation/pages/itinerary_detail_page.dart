@@ -645,6 +645,8 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
   @override
   void initState() {
     super.initState();
+    _detailCubit = context.read<ItineraryDetailCubit>()
+      ..confirmReopen = _confirmReopen;
     context.read<ItineraryDetailCubit>().load(
       widget.itineraryId,
       pendingExplanation: widget.pendingExplanation,
@@ -652,6 +654,32 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
   }
 
   ScaffoldMessengerState? _messenger;
+  late final ItineraryDetailCubit _detailCubit;
+
+  Future<bool> _confirmReopen() async {
+    if (!mounted) return false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sửa lịch đã chốt?'),
+        content: const Text(
+          'Lịch trình này đã được chấp nhận. Lưu thay đổi thì lịch trở về bản '
+          'nháp và bạn cần chấp nhận lại.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Lưu thay đổi'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
 
   @override
   void didChangeDependencies() {
@@ -663,6 +691,7 @@ final class _ItineraryDetailPageState extends State<ItineraryDetailPage> {
   void dispose() {
     // The undo snackbar must not outlive the page (its cubit closes with it).
     _messenger?.hideCurrentSnackBar();
+    _detailCubit.confirmReopen = null;
     _routeCubit.close();
     _weatherCubit.close();
     _preTripCubit.close();
@@ -1793,6 +1822,7 @@ final class _DetailContent extends StatelessWidget {
               isAcceptLocked: isAcceptLocked,
               currentDayLateMinutes: currentDayLateMinutes,
               isBusy: state.isBusy,
+              reopened: state.reopened && isDraft,
               onAccept: onAccept ?? cubit.accept,
               onStartNavigation: () => context.push(
                 AppRoutes.activeTripLive(detail.itineraryId),
@@ -2152,6 +2182,7 @@ final class _StickyDetailBar extends StatelessWidget {
     required this.isAcceptLocked,
     required this.currentDayLateMinutes,
     required this.isBusy,
+    required this.reopened,
     required this.onAccept,
     required this.onStartNavigation,
     required this.onOpenEditor,
@@ -2166,6 +2197,7 @@ final class _StickyDetailBar extends StatelessWidget {
   final bool isAcceptLocked;
   final int currentDayLateMinutes;
   final bool isBusy;
+  final bool reopened;
   final VoidCallback onAccept;
   final VoidCallback onStartNavigation;
   final VoidCallback onOpenEditor;
@@ -2254,6 +2286,14 @@ final class _StickyDetailBar extends StatelessWidget {
                   style: TextStyle(fontSize: 11.5, color: palette.secondary),
                 ),
                 if (showNavigate) const SizedBox(height: 8),
+              ],
+              if (reopened && showAccept) ...[
+                Text(
+                  'Đã lưu. Lịch đang là bản nháp, hãy chấp nhận lại.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: palette.ink),
+                ),
+                const SizedBox(height: 8),
               ],
               if (showNavigate && showAccept) ...[
                 Row(
