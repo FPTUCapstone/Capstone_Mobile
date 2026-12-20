@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/app/theme/coastal_palette.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/plan_feasibility.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 
@@ -14,6 +15,7 @@ class InfeasibleScheduleDialog extends StatelessWidget {
     this.feasibility,
     this.onDropPois,
     this.onScheduleTomorrow,
+    this.onStartEarlier,
     super.key,
   });
 
@@ -28,6 +30,7 @@ class InfeasibleScheduleDialog extends StatelessWidget {
   final bool isNextDayOfSelected;
   final ValueChanged<Set<int>>? onDropPois;
   final VoidCallback? onScheduleTomorrow;
+  final ValueChanged<PlanOption>? onStartEarlier;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +44,9 @@ class InfeasibleScheduleDialog extends StatelessWidget {
 
     final dropProposal = _resolveDropProposal(poiNameById);
     final blockedPlaces = feasibility?.blockedPlaces ?? const <BlockedPlace>[];
+    final earlier = feasibility?.options
+        .where((opt) => opt.kind == PlanOptionKind.startEarlier)
+        .firstOrNull;
 
     return Dialog(
       key: const Key('infeasible_schedule_dialog'),
@@ -165,6 +171,42 @@ class InfeasibleScheduleDialog extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                 ],
+                if (earlier != null && onStartEarlier != null) ...[
+                  OutlinedButton.icon(
+                    key: const Key('infeasible_start_earlier_button'),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      onStartEarlier!(earlier);
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: palette.ink,
+                      backgroundColor: palette.canvas,
+                      side: BorderSide(color: palette.border),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: Icon(
+                      Icons.schedule_rounded,
+                      size: 17,
+                      color: palette.primary,
+                    ),
+                    label: Text(
+                      'Bắt đầu sớm hơn (${_clock(earlier.startAtUtc)}) & tạo lại',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 if (onScheduleTomorrow != null) ...[
                   OutlinedButton.icon(
                     key: const Key('infeasible_tomorrow_button'),
@@ -223,6 +265,12 @@ class InfeasibleScheduleDialog extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  static String _clock(DateTime instant) {
+    final local = planningWallClockNow(instant);
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(local.hour)}:${two(local.minute)}';
   }
 
   ({Set<int> dropIds, String title, String subtitle})? _resolveDropProposal(

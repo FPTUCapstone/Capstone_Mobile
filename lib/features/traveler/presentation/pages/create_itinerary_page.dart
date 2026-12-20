@@ -18,6 +18,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/address_sugge
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/plan_feasibility.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/address_search_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/create_itinerary_cubit.dart';
@@ -1028,6 +1029,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
           isNextDayOfSelected: spec.isNextDayOfSelected,
           onDropPois: _dropBlockedPoisAndResubmit,
           onScheduleTomorrow: _shiftToTomorrowAndResubmit,
+          onStartEarlier: _startEarlierAndResubmit,
         ),
       );
     } finally {
@@ -1102,6 +1104,22 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
       if (spec.availableMinutes case final mins?) {
         _lastValidMinutes = mins;
       }
+    });
+    _submit();
+  }
+
+  /// The start and window the server suggested for places that close too early.
+  void _startEarlierAndResubmit(PlanOption option) {
+    if (!mounted) return;
+    final startAt = planningWallClockNow(option.startAtUtc);
+    final endAt = startAt.add(Duration(minutes: option.availableMinutes));
+    setState(() {
+      _formError = null;
+      _startAt = startAt;
+      _endTime = TimeOfDay(hour: endAt.hour, minute: endAt.minute);
+      _availableMinutes = option.availableMinutes;
+      _lastValidMinutes = option.availableMinutes;
+      _durationError = null;
     });
     _submit();
   }
@@ -1333,7 +1351,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
           _mandatoryPois.isNotEmpty &&
           mayBeVeryLate(
             _travelFeasibility?.transitMinutes ?? 0,
-            _mandatoryPois.length,
+            _mandatoryPois.map((poi) => poi.averageVisitDurationMinutes),
             availableMinutes,
           ),
     );

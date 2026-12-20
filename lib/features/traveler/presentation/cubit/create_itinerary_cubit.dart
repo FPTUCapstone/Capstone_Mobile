@@ -57,6 +57,7 @@ final class CreateItineraryCubit extends Cubit<CreateItineraryState> {
       final latePlan = veryLatePlanOf(
         await _loadPreviewSafely(request),
         request.availableMinutes,
+        chosenPoiIds: request.mandatoryPoiIds,
       );
       if (isClosed || generation != _generation) return;
       if (latePlan != null) {

@@ -273,6 +273,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/recommend
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/rename_travel_group_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/rerouting_proposal_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/route_directions_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/scheduling_input_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_group_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_preferences_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/traveler_profile_repository.dart';
@@ -1009,6 +1010,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
       () => ItineraryRepositoryImpl(dioClient: serviceLocator()),
     )
     ..registerLazySingleton<TripRepository>(
+      () => ItineraryRepositoryImpl(dioClient: serviceLocator()),
+    )
+    ..registerLazySingleton<SchedulingInputRepository>(
       () => ItineraryRepositoryImpl(dioClient: serviceLocator()),
     )
     ..registerLazySingleton<ItineraryListRepository>(

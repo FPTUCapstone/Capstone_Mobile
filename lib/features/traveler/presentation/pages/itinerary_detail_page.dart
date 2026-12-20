@@ -1216,9 +1216,12 @@ final class _DetailContent extends StatelessWidget {
                               label: 'Tùy chỉnh lại',
                               onTap: state.isBusy
                                   ? null
-                                  : () => GoRouter.maybeOf(
-                                      context,
-                                    )?.push(AppRoutes.createItinerary),
+                                  // Only the owner can read the input back.
+                                  : () => GoRouter.maybeOf(context)?.push(
+                                      detail.canManage
+                                          ? '${AppRoutes.createItinerary}?fromRequest=${detail.schedulingRequestId}'
+                                          : AppRoutes.createItinerary,
+                                    ),
                             ),
                           ],
                         ),
@@ -2405,7 +2408,7 @@ final class _EditItemsSheetState extends State<_EditItemsSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Kéo biểu tượng ☰ hoặc bấm ↑ ↓ để đổi thứ tự. Điểm nghỉ được hệ thống giữ nguyên.',
+              'Kéo biểu tượng ☰ hoặc bấm ↑ ↓ để đổi thứ tự. Sau khi lưu, giờ đến và các điểm nghỉ sẽ được tính lại.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: palette.secondary),
             ),

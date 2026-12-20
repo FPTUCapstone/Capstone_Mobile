@@ -125,6 +125,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_det
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/travel_group.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/scheduling_input_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/travel_group_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/address_search_cubit.dart';
@@ -137,6 +138,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/cubit/location_s
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/poi_search_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_group_members_cubit.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/cubit/travel_preferences_cubit.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/helpers/create_itinerary_draft_store.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/itinerary_detail_route_extra.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/active_trip_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/create_itinerary_page.dart';
@@ -150,6 +152,7 @@ import 'package:trip_mate_mobile/features/traveler/presentation/pages/offline_it
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/offline_itinerary_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/offline_packages_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/offline_trip_package_page.dart';
+import 'package:trip_mate_mobile/features/traveler/presentation/pages/plan_again_loader.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/travel_group_details_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/travel_group_members_page.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/pages/travel_preferences_page.dart';
@@ -614,6 +617,20 @@ GoRouter createAppRouter(
         path: AppRoutes.createItinerary,
         name: AppRouteNames.createItinerary,
         builder: (_, state) {
+          final requestId = _positiveId(
+            state.uri.queryParameters['fromRequest'],
+          );
+          final inputs = locateOptional<SchedulingInputRepository>();
+          final drafts = locateOptional<CreateItineraryDraftStore>();
+          if (requestId != null && inputs != null && drafts != null) {
+            return PlanAgainLoader(
+              key: ValueKey('plan-again-$requestId'),
+              schedulingRequestId: requestId,
+              repository: inputs,
+              draftStore: drafts,
+              formBuilder: (_) => _createItineraryPage(),
+            );
+          }
           final poiId = _positiveId(state.uri.queryParameters['stayPoiId']);
           if (poiId == null) {
             final initialPoi = state.extra is SelectablePoi
