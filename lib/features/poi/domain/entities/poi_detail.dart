@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/cost_kind.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/poi_guide.dart';
 
 final class PoiDetail extends Equatable {
   const PoiDetail({
@@ -27,6 +28,10 @@ final class PoiDetail extends Equatable {
     this.averageRating,
     this.estimatedVisitCost,
     this.costKind,
+    this.visitTips,
+    this.phoneNumber,
+    this.websiteUrl,
+    this.guide,
   });
 
   final int id;
@@ -56,6 +61,16 @@ final class PoiDetail extends Equatable {
   final DateTime createdAtUtc;
   final DateTime updatedAtUtc;
 
+  /// Practical advice for the visit; null when none is published.
+  final String? visitTips;
+  final String? phoneNumber;
+
+  /// An http(s) link; anything else is dropped by the data layer.
+  final String? websiteUrl;
+
+  /// Sourced visit guide; null when nothing can be shown.
+  final PoiGuide? guide;
+
   @override
   List<Object?> get props => [
     id,
@@ -82,6 +97,10 @@ final class PoiDetail extends Equatable {
     tags,
     createdAtUtc,
     updatedAtUtc,
+    visitTips,
+    phoneNumber,
+    websiteUrl,
+    guide,
   ];
 }
 

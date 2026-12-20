@@ -4,24 +4,36 @@ import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_detail.dart';
+import 'package:trip_mate_mobile/features/poi/domain/services/pedestrian_zones.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_state.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_state.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/theme/poi_palette.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/add_poi_to_itinerary_dialog.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_detail_content_cards.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_image.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_location_card.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_section_card.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_status_and_rating.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/usecases/add_poi_to_itinerary_use_case.dart';
 import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
 
 class PoiDetailPage extends StatelessWidget {
-  const PoiDetailPage({this.isTraveler = false, this.itineraryId, super.key});
+  const PoiDetailPage({
+    this.isTraveler = false,
+    this.itineraryId,
+    this.launchLink = launchPoiLink,
+    super.key,
+  });
 
   /// A signed-in traveler gets the favorite heart.
   final bool isTraveler;
   final int? itineraryId;
+
+  /// Opens phone numbers and links outside the app.
+  final PoiLinkLauncher launchLink;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +66,7 @@ class PoiDetailPage extends StatelessWidget {
             detail: state.detail!,
             isTraveler: isTraveler,
             itineraryId: itineraryId,
+            launchLink: launchLink,
           ),
         };
       },
@@ -73,15 +86,24 @@ class _PoiDetailContent extends StatelessWidget {
   const _PoiDetailContent({
     required this.detail,
     required this.isTraveler,
+    required this.launchLink,
     this.itineraryId,
   });
 
   final PoiDetail detail;
   final bool isTraveler;
   final int? itineraryId;
+  final PoiLinkLauncher launchLink;
 
   @override
   Widget build(BuildContext context) {
+    final pedestrianZone = findPedestrianZone(
+      detail.latitude,
+      detail.longitude,
+    );
+    final guide = detail.guide;
+    final visitTips = detail.visitTips;
+    final hasContact = detail.phoneNumber != null || detail.websiteUrl != null;
     return Scaffold(
       backgroundColor: PoiPalette.background,
       body: CustomScrollView(
@@ -173,6 +195,10 @@ class _PoiDetailContent extends StatelessWidget {
                         const SizedBox(height: 12),
                         _IconText(icon: Icons.place_outlined, text: address),
                       ],
+                      if (pedestrianZone != null) ...[
+                        const SizedBox(height: 8),
+                        PoiPedestrianZoneNotice(zone: pedestrianZone),
+                      ],
                       const SizedBox(height: 6),
                       _IconText(
                         icon: Icons.payments_outlined,
@@ -232,7 +258,7 @@ class _PoiDetailContent extends StatelessWidget {
                         ),
                       ],
                       const SizedBox(height: 16),
-                      _SectionCard(
+                      PoiSectionCard(
                         title: 'Đặc tính tham quan',
                         child: Wrap(
                           spacing: 12,
@@ -268,7 +294,7 @@ class _PoiDetailContent extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
                       if (detail.description case final description?)
-                        _SectionCard(
+                        PoiSectionCard(
                           title: 'Giới thiệu',
                           child: Text(
                             description,
@@ -277,10 +303,18 @@ class _PoiDetailContent extends StatelessWidget {
                             ).textTheme.bodyLarge?.copyWith(height: 1.55),
                           ),
                         ),
+                      if (visitTips != null) ...[
+                        const SizedBox(height: 16),
+                        PoiVisitTipsCard(tips: visitTips),
+                      ],
+                      if (guide != null) ...[
+                        const SizedBox(height: 16),
+                        PoiGuideCard(guide: guide, launchLink: launchLink),
+                      ],
                       if (detail.tags.isNotEmpty) ...[
                         const SizedBox(height: 16),
-                        _SectionCard(
-                          title: 'Điểm nổi bật',
+                        PoiSectionCard(
+                          title: 'Từ khoá',
                           child: Wrap(
                             spacing: 8,
                             runSpacing: 8,
@@ -292,10 +326,25 @@ class _PoiDetailContent extends StatelessWidget {
                         ),
                       ],
                       const SizedBox(height: 16),
-                      _SectionCard(
+                      PoiSectionCard(
                         title: 'Giờ mở cửa',
                         child: _OpeningHoursTable(hours: detail.openingHours),
                       ),
+                      const SizedBox(height: 16),
+                      PoiLocationCard(
+                        name: detail.name,
+                        latitude: detail.latitude,
+                        longitude: detail.longitude,
+                        address: detail.address,
+                      ),
+                      if (hasContact) ...[
+                        const SizedBox(height: 16),
+                        PoiContactCard(
+                          phoneNumber: detail.phoneNumber,
+                          websiteUrl: detail.websiteUrl,
+                          launchLink: launchLink,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -524,45 +573,6 @@ class _PhotoGalleryState extends State<_PhotoGallery> {
             ),
           ),
       ],
-    );
-  }
-}
-
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.title, required this.child});
-
-  final String title;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: PoiPalette.line),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: PoiPalette.navy,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 10),
-              child,
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
