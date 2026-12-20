@@ -121,11 +121,9 @@ final class BookTourCubit extends Cubit<BookTourState> {
       } else if (info.fullName.trim().length > 150) {
         errors['${slot.key}:fullName'] = 'Tối đa 150 ký tự.';
       }
-      if (info == null || info.phoneNumber.trim().isEmpty) {
-        errors['${slot.key}:phoneNumber'] = 'Vui lòng nhập số điện thoại.';
-      } else if (!RegExp(r'^0\d{9}$').hasMatch(info.phoneNumber.trim())) {
-        errors['${slot.key}:phoneNumber'] =
-            'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng số 0.';
+      final phoneError = validateParticipantPhone(slot, info);
+      if (phoneError != null) {
+        errors['${slot.key}:phoneNumber'] = phoneError;
       }
       if (info == null || info.dateOfBirth.trim().isEmpty) {
         errors['${slot.key}:dateOfBirth'] = 'Vui lòng chọn ngày sinh.';
@@ -268,10 +266,13 @@ final class BookTourCubit extends Cubit<BookTourState> {
       for (final slot in slots)
         () {
           final info = state.participantInfoMap[slot.key];
+          final trimmedPhone = info?.phoneNumber.trim();
           return BookingParticipant(
             fullName: info?.fullName.trim() ?? slot.label,
             participantType: slot.participantType,
-            phoneNumber: info?.phoneNumber.trim(),
+            phoneNumber: (trimmedPhone == null || trimmedPhone.isEmpty)
+                ? null
+                : trimmedPhone,
           );
         }(),
     ];

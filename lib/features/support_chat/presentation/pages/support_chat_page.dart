@@ -70,10 +70,6 @@ class _SupportChatPageState extends State<SupportChatPage> {
       label: '🗺️ Tour nổi bật',
       prompt: 'Tìm giúp mình các tour nổi bật hiện nay',
     ),
-    (
-      label: '💳 Chính sách hoàn tiền',
-      prompt: 'Chính sách hoàn tiền đặt tour hoạt động như thế nào?',
-    ),
   ];
 
   bool _isPoiImageAction(SupportChatAction action) =>
@@ -1073,79 +1069,108 @@ class _SupportChatPageState extends State<SupportChatPage> {
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.all(AppSpacing.md),
                   children: [
-                    if (state.messages.isEmpty && state.failure == null)
-                      Container(
-                        margin: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.md,
-                        ),
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        decoration: BoxDecoration(
-                          color: AppColors.cardBackground,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppColors.line),
-                        ),
-                        child: Column(
+                    if (state.failure == null || state.messages.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: 52,
-                              height: 52,
-                              decoration: const BoxDecoration(
-                                color: AppColors.primarySoft,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.support_agent_rounded,
-                                size: 28,
-                                color: AppColors.primary,
-                              ),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 22),
+                              child: _aiMiniAvatar(),
                             ),
-                            const SizedBox(height: AppSpacing.md),
-                            Text(
-                              'TripMate có thể giúp gì cho bạn?',
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.ink,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      left: 2,
+                                      bottom: 4,
+                                    ),
+                                    child: _aiRoleLabel(),
                                   ),
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            const Text(
-                              'Hãy hỏi về tour, đơn đặt tour, hoàn tiền hoặc lịch trình.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: AppColors.muted,
-                                height: 1.4,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              alignment: WrapAlignment.center,
-                              children: [
-                                for (final item in _starterPrompts)
-                                  ActionChip(
-                                    label: Text(item.label),
-                                    labelStyle: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.ink,
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.cardBackground,
+                                      borderRadius: const BorderRadius.only(
+                                        topLeft: Radius.circular(4),
+                                        topRight: Radius.circular(18),
+                                        bottomLeft: Radius.circular(18),
+                                        bottomRight: Radius.circular(18),
+                                      ),
+                                      border: Border.all(color: AppColors.line),
                                     ),
-                                    backgroundColor: AppColors.surface,
-                                    side: const BorderSide(
-                                      color: AppColors.line,
-                                    ),
-                                    shape: const StadiumBorder(),
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    onPressed: state.loading
-                                        ? null
-                                        : () => unawaited(
-                                            cubit.send(item.prompt),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Xin chào! Mình là trợ lý AI của TripMate. Mình có thể giúp gì cho bạn hôm nay?',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodyMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w600,
+                                                color: AppColors.ink,
+                                                height: 1.4,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        const Text(
+                                          'Hãy hỏi về tour, đơn đặt tour, hoàn tiền hoặc lịch trình.',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            color: AppColors.muted,
+                                            height: 1.4,
                                           ),
+                                        ),
+                                        if (state.messages.isEmpty &&
+                                            !state.loading &&
+                                            state.failure == null) ...[
+                                          const SizedBox(height: AppSpacing.sm),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: [
+                                              for (final item
+                                                  in _starterPrompts)
+                                                ActionChip(
+                                                  label: Text(item.label),
+                                                  labelStyle: const TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: AppColors.ink,
+                                                  ),
+                                                  backgroundColor:
+                                                      AppColors.surface,
+                                                  side: const BorderSide(
+                                                    color: AppColors.line,
+                                                  ),
+                                                  shape: const StadiumBorder(),
+                                                  materialTapTargetSize:
+                                                      MaterialTapTargetSize
+                                                          .shrinkWrap,
+                                                  onPressed: state.loading
+                                                      ? null
+                                                      : () => unawaited(
+                                                          cubit.send(
+                                                            item.prompt,
+                                                          ),
+                                                        ),
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ),
-                              ],
+                                ],
+                              ),
                             ),
                           ],
                         ),
