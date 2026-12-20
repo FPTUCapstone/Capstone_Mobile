@@ -203,6 +203,60 @@ void main() {
     ]);
   });
 
+  testWidgets('editing an accepted trip warns first and offers to accept', (
+    tester,
+  ) async {
+    const warning =
+        'Lịch trình này đã được chấp nhận. Lưu thay đổi thì lịch trở về bản '
+        'nháp và bạn cần chấp nhận lại.';
+    const reopened = 'Đã lưu. Lịch đang là bản nháp, hãy chấp nhận lại.';
+    final repository = await pump(
+      tester,
+      editablePlan(status: 'Active'),
+      updates: [editablePlan(version: 2)],
+    );
+
+    Future<void> switchToWalking() async {
+      await tester.tap(find.text('Đổi').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Đi bộ'));
+      await tester.pumpAndSettle();
+    }
+
+    await switchToWalking();
+    expect(find.text(warning), findsOneWidget);
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+    expect(repository.sentStops, isEmpty);
+    expect(find.text(reopened), findsNothing);
+
+    await switchToWalking();
+    await tester.tap(find.text('Lưu thay đổi'));
+    await tester.pumpAndSettle();
+    expect(repository.sentStops, hasLength(1));
+    expect(find.text(reopened), findsOneWidget);
+    expect(find.text('Chấp nhận lịch trình'), findsOneWidget);
+  });
+
+  testWidgets('editing a draft saves without asking', (tester) async {
+    final repository = await pump(
+      tester,
+      editablePlan(),
+      updates: [editablePlan(version: 2)],
+    );
+
+    await tester.tap(find.text('Đổi').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đi bộ'));
+    await tester.pumpAndSettle();
+
+    expect(repository.sentStops, hasLength(1));
+    expect(
+      find.text('Đã lưu. Lịch đang là bản nháp, hãy chấp nhận lại.'),
+      findsNothing,
+    );
+  });
+
   testWidgets('a stop that does not fit is explained', (tester) async {
     await pump(
       tester,

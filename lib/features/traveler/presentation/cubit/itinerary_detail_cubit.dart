@@ -123,6 +123,10 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
     return super.close();
   }
 
+  /// Asked before an edit turns an accepted trip back into a draft; false
+  /// drops the edit. Set by the page, which can show the question.
+  Future<bool> Function()? confirmReopen;
+
   Future<void> accept() async {
     final itineraryId = _itineraryId;
     if (itineraryId == null ||
@@ -161,6 +165,7 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
       return;
     }
     final key = _keyFor('regenerate');
+    final reopens = state.reopened || state.detail?.status == 'Active';
     emit(
       ItineraryDetailState(
         status: ItineraryDetailStatus.actionInProgress,
@@ -180,6 +185,7 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
         ItineraryDetailState(
           status: ItineraryDetailStatus.loaded,
           detail: detail,
+          reopened: reopens && detail.status == 'Draft',
         ),
       );
     } catch (error) {
@@ -320,6 +326,13 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
         stops.isEmpty) {
       return;
     }
+    final confirm = confirmReopen;
+    if (!isUndo && before.status == 'Active' && confirm != null) {
+      if (!await confirm()) return;
+      // The page may have moved on while the question was open.
+      if (isClosed || state.isBusy || _itineraryId != itineraryId) return;
+    }
+    final reopens = state.reopened || before.status == 'Active';
     final pending = List<ItineraryStop>.unmodifiable(stops);
     final key = _keyFor(
       'stops:${pending.map((stop) => '${stop.poiId}/${stop.transportModeToNext?.name}/${stop.stayMinutes}').join(',')}',
@@ -332,6 +345,7 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
         shiftedArrivals: state.shiftedArrivals,
         undoStops: state.undoStops,
         editRevision: state.editRevision,
+        reopened: state.reopened,
       ),
     );
     try {
@@ -352,6 +366,7 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
           shiftedArrivals: ItineraryStops.arrivalShifts(before, detail),
           undoStops: isUndo ? null : ItineraryStops.current(before),
           editRevision: state.editRevision + 1,
+          reopened: reopens && detail.status == 'Draft',
         ),
       );
     } catch (error) {
@@ -365,6 +380,7 @@ final class ItineraryDetailCubit extends Cubit<ItineraryDetailState> {
             // The previous successful edit can still be undone.
             undoStops: state.undoStops,
             editRevision: state.editRevision,
+            reopened: state.reopened,
             needsReload: error is ConstraintFailure && error.isInvalidState,
             message: switch (error) {
               StopInfeasibleFailure() => _stopMessage(
