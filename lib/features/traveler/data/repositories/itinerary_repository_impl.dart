@@ -10,6 +10,7 @@ import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_summary
 import 'package:trip_mate_mobile/features/traveler/data/models/itinerary_weather_tips_model.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/multi_day_trip_model.dart';
 import 'package:trip_mate_mobile/features/traveler/data/models/plan_feasibility_model.dart';
+import 'package:trip_mate_mobile/features/traveler/data/models/scheduling_input_model.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_detail.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_pre_trip_check.dart';
@@ -19,6 +20,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_sum
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_weather_tips.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/multi_day_trip.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/plan_feasibility.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/scheduling_input.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_list_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_pre_trip_check_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_repository.dart';
@@ -26,6 +28,7 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/itinerary_weather_tips_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/plan_feasibility_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/recommendation_feedback_repository.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/repositories/scheduling_input_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/trip_repository.dart';
 
 final class ItineraryRepositoryImpl
@@ -36,6 +39,7 @@ final class ItineraryRepositoryImpl
         ItineraryWeatherTipsRepository,
         ItineraryPreTripCheckRepository,
         PlanFeasibilityRepository,
+        SchedulingInputRepository,
         RecommendationFeedbackRepository,
         TripRepository {
   const ItineraryRepositoryImpl({required DioClient dioClient})
@@ -76,6 +80,22 @@ final class ItineraryRepositoryImpl
           'Hệ thống đang bận, vui lòng thử lại sau giây lát.',
         );
       }
+      throw ErrorMapper.toFailure(error);
+    }
+  }
+
+  @override
+  Future<SchedulingInput> getSchedulingInput(int schedulingRequestId) async {
+    try {
+      final response = await _dioClient.dio.get<Map<String, dynamic>>(
+        '$_path/$schedulingRequestId',
+      );
+      final data = response.data;
+      if (data == null) {
+        throw const FormatException('Empty planning input response.');
+      }
+      return SchedulingInputModel.fromJson(data);
+    } catch (error) {
       throw ErrorMapper.toFailure(error);
     }
   }

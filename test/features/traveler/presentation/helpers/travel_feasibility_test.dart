@@ -73,9 +73,33 @@ void main() {
   });
 
   test('mayBeVeryLate asks the server only when time looks short', () {
-    expect(mayBeVeryLate(10, 2, 480), isFalse);
-    expect(mayBeVeryLate(70, 1, 120), isTrue);
-    expect(mayBeVeryLate(60, 6, 400), isTrue);
+    expect(mayBeVeryLate(10, const [60, 60], 480), isFalse);
+    expect(mayBeVeryLate(70, const [60], 120), isTrue);
+    expect(mayBeVeryLate(60, const [60, 60, 60, 60, 60, 60], 400), isTrue);
+  });
+
+  test('mayBeVeryLate counts how long each place really takes (F03)', () {
+    expect(mayBeVeryLate(140, const [300, 180], 540), isTrue);
+  });
+
+  test('nothing is offered when no chosen place fits at all (F02)', () {
+    const closed = PlanFeasibility(
+      feasible: false,
+      requiredMinutes: null,
+      options: [],
+      blockedPlaces: [
+        BlockedPlace(
+          poiId: 1,
+          poiName: 'A',
+          reason: 'ClosedAtArrival',
+          closesAt: '19:00',
+        ),
+      ],
+    );
+
+    expect(veryLatePlanOf(closed, 240, chosenPoiIds: [1]), isNull);
+    // Another place still fits, so a draft without the closed one is possible.
+    expect(veryLatePlanOf(closed, 240, chosenPoiIds: [1, 2]), isNotNull);
   });
 
   group('veryLatePlanOf (BUG-01)', () {
