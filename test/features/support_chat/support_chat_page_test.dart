@@ -405,17 +405,52 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(
+        find.text(
+          'Xin chào! Mình là trợ lý AI của TripMate. Mình có thể giúp gì cho bạn hôm nay?',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Bạn'), findsOneWidget);
-      expect(find.text('Hỗ trợ TripMate'), findsOneWidget);
-      expect(find.text('AI'), findsNWidgets(2));
+      expect(find.text('Hỗ trợ TripMate'), findsNWidgets(2));
+      expect(find.text('AI'), findsNWidgets(3));
       expect(find.bySemanticsLabel('Chùa Linh Ứng'), findsOneWidget);
       expect(find.bySemanticsLabel('Đỉnh Bàn Cờ'), findsOneWidget);
       expect(find.bySemanticsLabel('Khám phá địa điểm'), findsOneWidget);
       expect(find.text('Xem địa điểm →'), findsNWidgets(2));
 
       final userLeft = tester.getTopLeft(find.text('Bạn')).dx;
-      final aiLeft = tester.getTopLeft(find.text('Hỗ trợ TripMate')).dx;
+      final aiLeft = tester.getTopLeft(find.text('Hỗ trợ TripMate').last).dx;
       expect(userLeft, greaterThan(aiLeft));
+      expect(repository.requests.single.history, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'always greets user first on open and after clearing conversation',
+    (tester) async {
+      await mount(tester);
+
+      const greeting =
+          'Xin chào! Mình là trợ lý AI của TripMate. Mình có thể giúp gì cho bạn hôm nay?';
+      expect(find.text(greeting), findsOneWidget);
+      expect(find.text('Hỗ trợ TripMate'), findsOneWidget);
+      expect(find.text('📸 Ảnh địa điểm Đà Nẵng'), findsOneWidget);
+      expect(find.text('💳 Chính sách hoàn tiền'), findsNothing);
+
+      await tester.tap(find.text('📸 Ảnh địa điểm Đà Nẵng'));
+      await tester.pump();
+      repository.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text(greeting), findsOneWidget);
+      expect(find.text('📸 Ảnh địa điểm Đà Nẵng'), findsNothing);
+      expect(repository.requests.single.history, isEmpty);
+
+      await tester.tap(find.byTooltip('Xóa cuộc trò chuyện'));
+      await tester.pumpAndSettle();
+      expect(find.text(greeting), findsOneWidget);
+      expect(find.text('📸 Ảnh địa điểm Đà Nẵng'), findsOneWidget);
     },
   );
 

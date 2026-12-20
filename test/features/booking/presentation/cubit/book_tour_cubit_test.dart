@@ -329,5 +329,66 @@ void main() {
         expect(cubit.state.canSubmit, isFalse);
       },
     );
+
+    test(
+      'allows empty phone for child and infant while validating non-empty child phone and companion adult phone',
+      () async {
+        final repository = FakeBookingRepository();
+        final cubit = BookTourCubit(
+          tourScheduleId: '123',
+          initialParticipantCounts: const ParticipantCounts(
+            adult: 2,
+            child: 1,
+            infant: 1,
+          ),
+          quoteBooking: QuoteBookingUseCase(repository),
+          createBooking: CreateBookingUseCase(repository),
+          getBookingContact: GetBookingContactUseCase(repository),
+          getBookingContractPdf: GetBookingContractPdfUseCase(repository),
+        );
+        addTearDown(cubit.close);
+        await _settle();
+
+        cubit.updateLeadFullName('Nguyen Van A');
+        cubit.updateLeadPhone('0912345678');
+        cubit.setAgreedToTerms(true);
+
+        cubit.updateParticipantField(
+          'adult-2',
+          fullName: 'Nguoi Lon 2',
+          dateOfBirth: '01/01/1995',
+        );
+        cubit.updateParticipantField(
+          'child-1',
+          fullName: 'Be An',
+          phoneNumber: '123',
+          dateOfBirth: '10/05/2018',
+        );
+        cubit.updateParticipantField(
+          'infant-1',
+          fullName: 'Be Bo',
+          dateOfBirth: '01/02/2024',
+        );
+
+        final invalidErrors = cubit.validateParticipants();
+        expect(invalidErrors['adult-2:phoneNumber'], isNotNull);
+        expect(invalidErrors['child-1:phoneNumber'], isNotNull);
+        expect(invalidErrors.containsKey('infant-1:phoneNumber'), isFalse);
+
+        cubit.updateParticipantField('adult-2', phoneNumber: '0987654321');
+        cubit.updateParticipantField('child-1', phoneNumber: '');
+
+        expect(cubit.validateParticipants(), isEmpty);
+
+        await cubit.submit();
+        expect(cubit.state.submitStatus, SubmitStatus.success);
+        final participants = repository.createCalls.single.$2;
+        expect(participants[1].phoneNumber, '0987654321');
+        expect(participants[2].phoneNumber, isNull);
+        expect(participants[3].phoneNumber, isNull);
+        expect(participants[2].toJson().containsKey('phoneNumber'), isFalse);
+        expect(participants[3].toJson().containsKey('phoneNumber'), isFalse);
+      },
+    );
   });
 }

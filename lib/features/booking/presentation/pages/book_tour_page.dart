@@ -1482,6 +1482,7 @@ final class _AdditionalParticipantsSection extends StatelessWidget {
             ),
             child: _ParticipantFields(
               slotKey: slot.key,
+              isPhoneRequired: slot.isPhoneRequired,
               state: state,
               cubit: cubit,
               inputDecoration: inputDecoration,
@@ -1497,12 +1498,14 @@ final class _AdditionalParticipantsSection extends StatelessWidget {
 final class _ParticipantFields extends StatefulWidget {
   const _ParticipantFields({
     required this.slotKey,
+    required this.isPhoneRequired,
     required this.state,
     required this.cubit,
     required this.inputDecoration,
   });
 
   final String slotKey;
+  final bool isPhoneRequired;
   final BookTourState state;
   final BookTourCubit cubit;
   final InputDecoration Function(
@@ -1569,7 +1572,9 @@ final class _ParticipantFieldsState extends State<_ParticipantFields> {
           textInputAction: TextInputAction.next,
           decoration: widget.inputDecoration(
             c,
-            labelText: 'Số điện thoại *',
+            labelText: widget.isPhoneRequired
+                ? 'Số điện thoại *'
+                : 'Số điện thoại (không bắt buộc)',
             hintText: 'VD: 0912345678',
             icon: Icons.phone_outlined,
             errorText: errors['$slotKey:phoneNumber'],

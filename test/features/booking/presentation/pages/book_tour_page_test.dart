@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/app/theme/app_theme.dart';
+import 'package:trip_mate_mobile/features/booking/domain/entities/booking_participant.dart';
 import 'package:trip_mate_mobile/features/booking/domain/entities/booking_quote.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/create_booking_use_case.dart';
 import 'package:trip_mate_mobile/features/booking/domain/usecases/get_booking_contact_use_case.dart';
@@ -179,6 +180,54 @@ void main() {
 
       await tester.enterText(find.byKey(const Key('booking-lead-phone')), '');
       expect(cubit.state.leadPhone, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'marks companion adult phone as required and child/infant phone as optional',
+    (tester) async {
+      final repository = FakeBookingRepository();
+      final cubit = BookTourCubit(
+        tourScheduleId: '123',
+        initialParticipantCounts: const ParticipantCounts(
+          adult: 2,
+          child: 1,
+          infant: 1,
+        ),
+        quoteBooking: QuoteBookingUseCase(repository),
+        createBooking: CreateBookingUseCase(repository),
+        getBookingContact: GetBookingContactUseCase(repository),
+        getBookingContractPdf: GetBookingContractPdfUseCase(repository),
+      );
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: BlocProvider.value(value: cubit, child: const BookTourPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final adultPhone = tester.widget<TextField>(
+        find.byKey(const Key('participant-phone-adult-2')),
+      );
+      final childPhone = tester.widget<TextField>(
+        find.byKey(const Key('participant-phone-child-1')),
+      );
+      final infantPhone = tester.widget<TextField>(
+        find.byKey(const Key('participant-phone-infant-1')),
+      );
+
+      expect(adultPhone.decoration?.labelText, 'Số điện thoại *');
+      expect(
+        childPhone.decoration?.labelText,
+        'Số điện thoại (không bắt buộc)',
+      );
+      expect(
+        infantPhone.decoration?.labelText,
+        'Số điện thoại (không bắt buộc)',
+      );
     },
   );
 }

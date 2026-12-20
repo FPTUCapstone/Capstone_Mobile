@@ -20,8 +20,22 @@ final class ParticipantSlot extends Equatable {
   final String label;
   final ParticipantType participantType;
 
+  bool get isPhoneRequired => participantType == ParticipantType.adult;
+
   @override
   List<Object?> get props => [key, label, participantType];
+}
+
+/// Validates a companion participant's phone number; returns an error message or null.
+String? validateParticipantPhone(ParticipantSlot slot, ParticipantInfo? info) {
+  final trimmed = info?.phoneNumber.trim() ?? '';
+  if (trimmed.isEmpty) {
+    return slot.isPhoneRequired ? 'Vui lòng nhập số điện thoại.' : null;
+  }
+  if (!RegExp(r'^0\d{9}$').hasMatch(trimmed)) {
+    return 'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng số 0.';
+  }
+  return null;
 }
 
 final class ParticipantInfo extends Equatable {
@@ -151,7 +165,7 @@ final class BookTourState extends Equatable {
       final info = participantInfoMap[slot.key];
       if (info == null) return false;
       if (info.fullName.trim().isEmpty) return false;
-      if (!RegExp(r'^0\d{9}$').hasMatch(info.phoneNumber.trim())) return false;
+      if (validateParticipantPhone(slot, info) != null) return false;
       if (info.dateOfBirth.trim().isEmpty) return false;
     }
     return true;
