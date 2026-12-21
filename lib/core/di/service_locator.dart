@@ -80,7 +80,13 @@ import 'package:trip_mate_mobile/features/booking_refund/domain/repositories/boo
 import 'package:trip_mate_mobile/features/booking_refund/domain/usecases/get_booking_refund_progress_use_case.dart';
 import 'package:trip_mate_mobile/features/booking_refund/presentation/cubit/booking_refund_progress_cubit.dart';
 import 'package:trip_mate_mobile/features/commercial_services/data/commercial_booking_api.dart';
+import 'package:trip_mate_mobile/features/commercial_services/data/service_changes_api.dart';
+import 'package:trip_mate_mobile/features/commercial_services/data/service_followup_api.dart';
+import 'package:trip_mate_mobile/features/commercial_services/data/service_operations_api.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_changes.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_followup.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_operations.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
 import 'package:trip_mate_mobile/features/coupon/data/datasources/coupon_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/coupon/data/repositories/coupon_repository_impl.dart';
@@ -1015,6 +1021,24 @@ Future<void> configureDependencies({AppConfig? config}) async {
         serviceLocator(),
         realtime: locateOptional<InAppNotificationRealtime>(),
       ),
+    )
+    ..registerLazySingleton<ServiceChangesRepository>(
+      () => ServiceChangesApi(serviceLocator<DioClient>().dio),
+    )
+    ..registerLazySingleton<ServiceChanges>(
+      () => ServiceChanges(serviceLocator()),
+    )
+    ..registerLazySingleton<ServiceFollowupRepository>(
+      () => ServiceFollowupApi(serviceLocator<DioClient>().dio),
+    )
+    ..registerLazySingleton<ServiceFollowup>(
+      () => ServiceFollowup(serviceLocator()),
+    )
+    ..registerLazySingleton<ServiceOperationsRepository>(
+      () => ServiceOperationsApi(serviceLocator<DioClient>().dio),
+    )
+    ..registerLazySingleton<ServiceOperations>(
+      () => ServiceOperations(serviceLocator()),
     )
     ..registerLazySingleton<CommercialBookingRepository>(
       () => CommercialBookingApi(serviceLocator(), serviceLocator()),

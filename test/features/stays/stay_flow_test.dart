@@ -163,7 +163,7 @@ void main() {
               StayRequestsPage(repository: repository, inquiryId: 29),
         ),
         GoRoute(
-          path: AppRoutes.commercialBookingRequests,
+          path: AppRoutes.serviceRequest(89),
           builder: (_, _) => const Scaffold(body: Text('Yêu cầu dịch vụ')),
         ),
       ],
@@ -172,6 +172,8 @@ void main() {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
     expect(find.text('Tổng giá: 2.400.000 ₫'), findsOneWidget);
+    expect(find.textContaining('600.000 ₫'), findsOneWidget);
+    expect(find.textContaining('50.000 ₫/giờ'), findsOneWidget);
     expect(find.textContaining('thanh toán trực tiếp'), findsNothing);
 
     await tester.ensureVisible(find.text('Chấp nhận báo giá'));
@@ -422,6 +424,14 @@ final class _Repository implements StayRepository {
           : StayOffer(
               id: 7,
               serviceName: 'Deluxe',
+              bookingId: status == StayOfferStatus.accepted ? 89 : null,
+              terms: (
+                code: '300000-50000-15-150000',
+                securityPerRoom: 300000,
+                perHour: 50000,
+                graceMinutes: 15,
+                cap: 150000,
+              ),
               quantity: 2,
               totalPrice: 2400000,
               amountDueOnline: 2400000,
@@ -432,7 +442,8 @@ final class _Repository implements StayRepository {
   }
 
   @override
-  Future<void> acceptOffer(int offerId) async {
+  Future<void> acceptOffer(int offerId, {String? terms}) async {
+    expect(terms, '300000-50000-15-150000');
     if (withdrawOnAccept) {
       offerStatus = StayOfferStatus.withdrawn;
       throw const ConflictFailure('Cơ sở đã rút báo giá.');

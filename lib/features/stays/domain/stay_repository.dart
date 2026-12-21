@@ -7,7 +7,7 @@ abstract interface class StayRepository {
   Future<StayInquiry> submit(StayInquiryDraft draft, String key);
 
   /// Turns the offer into a booking; repeating it returns the same booking.
-  Future<void> acceptOffer(int offerId);
+  Future<void> acceptOffer(int offerId, {String? terms});
 }
 
 final class StayFacility {
@@ -100,6 +100,14 @@ final class StayInquiry {
 enum StayOfferStatus { open, accepted, expired, withdrawn }
 
 /// The provider's latest priced answer to an inquiry (TM-231 SB-12).
+typedef StayReturnTerms = ({
+  String code,
+  num securityPerRoom,
+  num perHour,
+  int graceMinutes,
+  num? cap,
+});
+
 final class StayOffer {
   const StayOffer({
     required this.id,
@@ -109,6 +117,8 @@ final class StayOffer {
     required this.amountDueOnline,
     required this.status,
     required this.expiresAt,
+    this.bookingId,
+    this.terms,
     this.note,
   });
 
@@ -121,6 +131,8 @@ final class StayOffer {
   final num amountDueOnline;
   final StayOfferStatus status;
   final DateTime expiresAt;
+  final int? bookingId;
+  final StayReturnTerms? terms;
   final String? note;
 }
 

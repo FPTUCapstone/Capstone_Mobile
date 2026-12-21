@@ -17,6 +17,14 @@ abstract final class AppRoutes {
       '/traveler/commercial-services/:poiId/book';
   static const commercialBookingRequests =
       '/traveler/commercial-services/requests';
+  static const serviceRequestPattern = '$commercialBookingRequests/:bookingId';
+  static String serviceRequest(int id) => '$commercialBookingRequests/$id';
+  static const serviceChangesPattern = '$serviceRequestPattern/changes';
+  static String serviceChanges(int id) => '${serviceRequest(id)}/changes';
+  static const serviceRecordPattern =
+      '$commercialBookingRequests/:bookingId/record';
+  static String serviceRecord(int id) =>
+      '$commercialBookingRequests/$id/record';
   static const stays = '/traveler/stays';
   static const stayDetailPattern = '$stays/:poiId';
   static const stayRequestsPath = '$stays/requests';

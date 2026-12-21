@@ -113,10 +113,11 @@ final class StayApi implements StayRepository {
   }
 
   @override
-  Future<void> acceptOffer(int offerId) async {
+  Future<void> acceptOffer(int offerId, {String? terms}) async {
     try {
       await _client.dio.post<void>(
         '/api/v1/traveler/service-offers/$offerId/accept',
+        queryParameters: {'terms': ?terms},
       );
     } catch (error) {
       throw _failure(error);
@@ -192,6 +193,8 @@ final class StayApi implements StayRepository {
   );
 
   static StayOffer _offer(Map<String, dynamic> data) => StayOffer(
+    bookingId: data['serviceBookingId'] as int?,
+    terms: _terms(data['returnTerms'] as Map?),
     id: data['id'] as int,
     serviceName: data['serviceName'] as String,
     quantity: data['quantity'] as int,
@@ -207,6 +210,18 @@ final class StayApi implements StayRepository {
     expiresAt: DateTime.parse(data['expiresAtUtc'] as String),
     note: data['note'] as String?,
   );
+
+  static StayReturnTerms? _terms(Map? terms) {
+    if (terms == null) return null;
+    final policy = terms['policy'] as Map?;
+    return (
+      code: terms['code'] as String,
+      securityPerRoom: terms['securityPerUnit'] as num,
+      perHour: policy == null ? 0 : policy['perHour'] as num,
+      graceMinutes: policy == null ? 0 : policy['graceMinutes'] as int,
+      cap: policy?['cap'] as num?,
+    );
+  }
 
   static String _dateOnly(DateTime date) {
     final year = date.year.toString().padLeft(4, '0');
@@ -264,6 +279,12 @@ final class StayApi implements StayRepository {
             _ => 'Vui lòng kiểm tra thông tin lưu trú rồi thử lại.',
           });
         case 409:
+          if (title ==
+              'Điều kiện bảo đảm hoặc trả trễ đã thay đổi. Vui lòng kiểm tra lại báo giá.') {
+            return const ConflictFailure(
+              'Cọc hoặc phí trả trễ đã thay đổi. Kiểm tra báo giá mới trước khi chấp nhận.',
+            );
+          }
           if (code == 'Stay.FacilityClosed' ||
               title == 'Cơ sở hiện chưa nhận yêu cầu.') {
             return const StayFacilityClosed();

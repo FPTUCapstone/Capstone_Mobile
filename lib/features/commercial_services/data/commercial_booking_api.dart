@@ -7,6 +7,7 @@ import 'package:trip_mate_mobile/core/error/error_mapper.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/core/network/dio_client.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
+import 'package:trip_mate_mobile/features/commercial_services/data/service_followup_api.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
 
 final class CommercialBookingApi implements CommercialBookingRepository {
@@ -118,40 +119,7 @@ final class CommercialBookingApi implements CommercialBookingRepository {
       );
       return response.data!
           .cast<Map<String, dynamic>>()
-          .map(
-            (item) => (
-              id: item['id'] as int,
-              requestCode: item['requestCode'] as String,
-              serviceName: item['serviceName'] as String,
-              serviceCategory: (item['serviceCategory'] as String?) ?? '',
-              status: item['status'] as String,
-              startsAt: DateTime.parse(item['startsAt'] as String),
-              endsAt: item['endsAt'] is String
-                  ? DateTime.parse(item['endsAt'] as String)
-                  : null,
-              quantity: item['quantity'] as int,
-              estimatedAmount: (item['estimatedAmount'] as num?) ?? 0,
-              rejectionReason: item['rejectionReason'] as String?,
-              responseDeadlineUtc: item['responseDeadlineUtc'] is String
-                  ? DateTime.parse(item['responseDeadlineUtc'] as String)
-                  : null,
-              amountDueOnline: (item['amountDueOnline'] as num?) ?? 0,
-              amountPaid: (item['amountPaid'] as num?) ?? 0,
-              paymentDeadline: item['paymentDeadline'] is String
-                  ? DateTime.parse(item['paymentDeadline'] as String)
-                  : null,
-              refundStatus: (item['refundStatus'] as String?) ?? 'None',
-              refundAmount: (item['refundAmount'] as num?) ?? 0,
-              refundReference: item['refundReference'] as String?,
-              // A backend without `canCancel` only lets a pending request go.
-              canCancel:
-                  (item['canCancel'] as bool?) ??
-                  item['status'] == 'PendingConfirmation',
-              cancelRefundAmount: (item['cancelRefundAmount'] as num?) ?? 0,
-              cancelledBy: item['cancelledBy'] as String?,
-              cancellationReason: item['cancellationReason'] as String?,
-            ),
-          )
+          .map(_parseRequest)
           .toList(growable: false);
     } catch (error) {
       throw ErrorMapper.toFailure(error);
@@ -159,9 +127,125 @@ final class CommercialBookingApi implements CommercialBookingRepository {
   }
 
   @override
-  Future<num> cancel(int id) async {
-    final receipt = await _post('$_requests/$id/cancel');
-    return (receipt['refundAmount'] as num?) ?? 0;
+  Future<TravelerServiceRequest> requestById(int id) async {
+    try {
+      final response = await client.dio.get<Map<String, dynamic>>(
+        '$_requests/$id',
+      );
+      final item = response.data;
+      if (item == null || item['id'] != id || id <= 0) {
+        throw const ServerFailure();
+      }
+      return _parseRequest(item);
+    } on DioException catch (error) {
+      if (const {403, 404}.contains(error.response?.statusCode)) {
+        throw const PermissionFailure(
+          'Đơn không tồn tại hoặc bạn không có quyền xem.',
+        );
+      }
+      throw ErrorMapper.toFailure(error);
+    } catch (error) {
+      throw const ServerFailure('Không đọc được thông tin đơn dịch vụ.');
+    }
+  }
+
+  static TravelerServiceRequest _parseRequest(Map<String, dynamic> item) {
+    final policy = item['latePolicy'] as Map?;
+    final security = switch (item['serviceCategory']) {
+      'Vehicle' =>
+        (item['refundableDepositAmount'] as num? ?? 0) *
+            (item['quantity'] as int),
+      'Hotel' => item['staySecurity'] as num? ?? 0,
+      _ => 0,
+    };
+    return (
+      id: item['id'] as int,
+      requestCode: item['requestCode'] as String,
+      followup: ServiceFollowupApi.parse(item),
+      hasServiceUse: item['hasServiceUse'] == true,
+      slip:
+          const {
+            'Confirmed',
+            'AwaitingPayment',
+            'Completed',
+          }.contains(item['status'])
+          ? (
+              provider: item['providerName'] as String?,
+              phone: item['providerContactPhone'] as String?,
+              email: item['providerContactEmail'] as String?,
+              location: item['fulfilmentLocationLabel'] as String?,
+              address: item['locationAddress'] as String?,
+              instructions: item['pickupOrArrivalInstructions'] as String?,
+              policy: item['cancellationPolicySummary'] as String?,
+              contact: item['contactName'] as String?,
+              note: item['specialRequest'] as String?,
+              guests: item['guests'] as int?,
+              security: security,
+              actualAmount: item['actualAmount'] as num?,
+              lateFee: policy == null
+                  ? null
+                  : (
+                      perHour: policy['perHour'] as num,
+                      graceMinutes: policy['graceMinutes'] as int,
+                      cap: policy['cap'] as num?,
+                    ),
+            )
+          : null,
+      serviceName: item['serviceName'] as String,
+      serviceCategory: (item['serviceCategory'] as String?) ?? '',
+      status: item['status'] as String,
+      startsAt: DateTime.parse(item['startsAt'] as String),
+      endsAt: item['endsAt'] is String
+          ? DateTime.parse(item['endsAt'] as String)
+          : null,
+      quantity: item['quantity'] as int,
+      estimatedAmount: (item['estimatedAmount'] as num?) ?? 0,
+      rejectionReason: item['rejectionReason'] as String?,
+      responseDeadlineUtc: item['responseDeadlineUtc'] is String
+          ? DateTime.parse(item['responseDeadlineUtc'] as String)
+          : null,
+      amountDueOnline: (item['amountDueOnline'] as num?) ?? 0,
+      amountPaid: (item['amountPaid'] as num?) ?? 0,
+      paymentDeadline: item['paymentDeadline'] is String
+          ? DateTime.parse(item['paymentDeadline'] as String)
+          : null,
+      refundStatus: (item['refundStatus'] as String?) ?? 'None',
+      refundAmount: (item['refundAmount'] as num?) ?? 0,
+      refundReference: item['refundReference'] as String?,
+      // A backend without `canCancel` only lets a pending request go.
+      canCancel:
+          (item['canCancel'] as bool?) ??
+          item['status'] == 'PendingConfirmation',
+      cancelRefundAmount: (item['cancelRefundAmount'] as num?) ?? 0,
+      cancelledBy: item['cancelledBy'] as String?,
+      cancellationReason: item['cancellationReason'] as String?,
+    );
+  }
+
+  @override
+  Future<num> cancel(int id, {required num expectedRefund}) async {
+    try {
+      final response = await client.dio.post<Map<String, dynamic>>(
+        '$_requests/$id/cancel',
+        queryParameters: {'expectedRefund': expectedRefund},
+      );
+      final receipt = response.data;
+      if (receipt == null ||
+          (receipt['id'] != null && receipt['id'] != id) ||
+          receipt['refundAmount'] is! num) {
+        throw const ServerFailure(
+          'Chưa xác minh được khoản hoàn. Hãy kiểm tra lại đơn.',
+        );
+      }
+      return receipt['refundAmount'] as num;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 409) {
+        throw const ConflictFailure(
+          'Đơn hoặc số tiền hoàn đã thay đổi. Hãy kiểm tra lại trước khi hủy.',
+        );
+      }
+      throw _bookingFailure(error);
+    }
   }
 
   @override
@@ -250,6 +334,9 @@ final class CommercialBookingApi implements CommercialBookingRepository {
               name: item['name'] as String,
               category: (item['category'] as String?) ?? '',
               priceAmount: item['priceAmount'] as num,
+              attributes:
+                  (item['attributes'] as Map?)?.cast<String, Object?>() ??
+                  const <String, Object?>{},
               priceUnit: (item['priceUnit'] as String?) ?? 'PerItem',
               refundableDepositAmount: item['refundableDepositAmount'] as num?,
               fulfilmentLocationLabel:
@@ -304,6 +391,7 @@ final class CommercialBookingApi implements CommercialBookingRepository {
       'contactPhone': request.contactPhone,
       'contactEmail': request.contactEmail.trim().toLowerCase(),
       'specialRequest': request.specialRequest,
+      'expectedTerms': ?request.expectedTerms,
       'itineraryId': ?request.itineraryId,
     };
     String? storageKey;
@@ -330,6 +418,7 @@ final class CommercialBookingApi implements CommercialBookingRepository {
       );
       final data = response.data!;
       final receipt = (
+        id: data['id'] as int,
         requestCode: data['requestCode'] as String,
         status: data['status'] as String,
         estimatedAmount: data['estimatedAmount'] as num,
@@ -347,6 +436,15 @@ final class CommercialBookingApi implements CommercialBookingRepository {
         }
         final data = error.response?.data;
         final code = data is Map<String, dynamic> ? data['errorCode'] : null;
+        if (status == 400 &&
+            request.expectedTerms != null &&
+            data is Map &&
+            data['title'] ==
+                'Điều kiện bảo đảm hoặc trả trễ đã thay đổi. Vui lòng tải lại.') {
+          throw const ConflictFailure(
+            'Cọc hoặc phí trả trễ đã thay đổi. Hãy kiểm tra điều kiện mới trước khi đặt.',
+          );
+        }
         if (code == 'MSG70' || code == 'MSG71') {
           throw const ConflictFailure(
             'Khung giờ hoặc số lượng đã thay đổi. Hãy làm mới lịch và chọn lại.',

@@ -154,12 +154,68 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.request?.serviceId, 3);
+    expect(repository.request?.expectedTerms, isNull);
     expect(repository.request?.itineraryId, 11);
     expect(repository.request?.startsAt, DateTime.utc(2026, 11, 27, 7));
     expect(repository.key, isNotEmpty);
     expect(find.text('Yêu cầu SR-42'), findsOneWidget);
     expect(find.text('Chờ nhà cung cấp xác nhận'), findsOneWidget);
   });
+
+  for (final conflict in [false, true]) {
+    testWidgets(
+      conflict
+          ? 'vehicle refreshes options and drops stale terms after conflict'
+          : 'vehicle displays late fees before confirming and sends the reviewed terms',
+      (tester) async {
+        final repository = _Repository(termsConflict: conflict);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: BlocProvider(
+              create: (_) => CommercialBookingCubit(repository),
+              child: const CommercialBookingPage(poiId: 352, serviceId: 5),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButton<CommercialOption>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Vision').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButton<CommercialSlot>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('27/11/2026 · 14:00').last);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('miễn 15 phút'), findsOneWidget);
+        final fields = find.byType(TextFormField);
+        await tester.enterText(fields.at(0), 'Traveler Contact');
+        await tester.enterText(fields.at(1), '0901234567');
+        await tester.enterText(fields.at(2), 'traveler@example.test');
+        final send = find.text('Gửi yêu cầu');
+        await tester.ensureVisible(send);
+        await tester.tap(send);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.textContaining('150.000 ₫ mỗi xe'),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Xác nhận gửi'));
+        await tester.pumpAndSettle();
+        expect(repository.request?.expectedTerms, '500000-50000-15-150000');
+        if (conflict) {
+          expect(find.text('Điều khoản đã đổi'), findsOneWidget);
+          expect(find.text('Chọn dịch vụ'), findsOneWidget);
+          expect(find.textContaining('miễn 15 phút'), findsNothing);
+          await tester.tap(find.byType(DropdownButton<CommercialOption>));
+          await tester.pumpAndSettle();
+          expect(find.text('Vision mới'), findsWidgets);
+        }
+      },
+    );
+  }
 
   for (final contactOnly in [false, true]) {
     testWidgets(
@@ -277,12 +333,14 @@ CommercialServiceCatalogItem _catalogItem(String category, int id) => (
 
 final class _Repository implements CommercialBookingRepository {
   _Repository({
+    this.termsConflict = false,
     this.fetchCatalog,
     this.fetchAvailability,
     this.prepaid = false,
     this.contactOnly = false,
   });
 
+  final bool termsConflict;
   final bool prepaid;
   final bool contactOnly;
 
@@ -295,7 +353,10 @@ final class _Repository implements CommercialBookingRepository {
   final historyTripIds = <int?>[];
 
   @override
-  Future<num> cancel(int id) async {
+  Future<TravelerServiceRequest> requestById(int id) async =>
+      (await requests()).single;
+  @override
+  Future<num> cancel(int id, {required num expectedRefund}) async {
     cancelledId = id;
     return 0;
   }
@@ -374,6 +435,9 @@ final class _Repository implements CommercialBookingRepository {
         refundReference: null,
         canCancel: cancelledId == null,
         cancelRefundAmount: 0,
+        hasServiceUse: false,
+        slip: null,
+        followup: null,
         cancelledBy: cancelledId == null ? null : 'Traveler',
         cancellationReason: null,
       ),
@@ -385,6 +449,7 @@ final class _Repository implements CommercialBookingRepository {
     (
       id: 3,
       name: 'Double room',
+      attributes: const {},
       category: 'Restaurant',
       priceAmount: 120000,
       priceUnit: 'PerPerson',
@@ -398,6 +463,7 @@ final class _Repository implements CommercialBookingRepository {
     (
       id: 4,
       name: 'Private dining',
+      attributes: const {},
       category: 'Restaurant',
       priceAmount: 150000,
       priceUnit: 'PerPerson',
@@ -407,6 +473,24 @@ final class _Repository implements CommercialBookingRepository {
       cancellationPolicySummary: null,
       prepaid: prepaid,
       contactOnly: contactOnly,
+    ),
+    (
+      id: 5,
+      name: request != null && termsConflict ? 'Vision mới' : 'Vision',
+      category: 'Vehicle',
+      priceAmount: 200000,
+      priceUnit: 'PerDay',
+      attributes: const {
+        'lateFeePerHour': 50000.0,
+        'lateGraceMinutes': 15,
+        'lateFeeCap': 150000,
+      },
+      refundableDepositAmount: 500000.0,
+      fulfilmentLocationLabel: null,
+      pickupOrArrivalInstructions: null,
+      cancellationPolicySummary: null,
+      prepaid: false,
+      contactOnly: false,
     ),
   ];
 
@@ -422,7 +506,9 @@ final class _Repository implements CommercialBookingRepository {
   ) async {
     this.request = request;
     this.key = key;
+    if (termsConflict) throw const ConflictFailure('Điều khoản đã đổi');
     return (
+      id: 42,
       requestCode: 'SR-42',
       status: 'PendingConfirmation',
       estimatedAmount: 120000,

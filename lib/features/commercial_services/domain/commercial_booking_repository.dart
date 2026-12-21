@@ -1,4 +1,7 @@
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_followup.dart';
+
 typedef CommercialOption = ({
+  Map<String, Object?> attributes,
   int id,
   String name,
   String category,
@@ -13,6 +16,7 @@ typedef CommercialOption = ({
 });
 typedef CommercialSlot = ({DateTime startsAt, int remainingQuantity});
 typedef CommercialBookingRequest = ({
+  String? expectedTerms,
   int serviceId,
   DateTime startsAt,
   DateTime? endsAt,
@@ -24,11 +28,31 @@ typedef CommercialBookingRequest = ({
   int? itineraryId,
 });
 typedef CommercialBookingReceipt = ({
+  int id,
   String requestCode,
   String status,
   num estimatedAmount,
 });
+typedef BookingSlip = ({
+  String? provider,
+  String? phone,
+  String? email,
+  String? location,
+  String? address,
+  String? instructions,
+  String? policy,
+  String? contact,
+  String? note,
+  int? guests,
+  num security,
+  num? actualAmount,
+  ({num perHour, int graceMinutes, num? cap})? lateFee,
+});
+
 typedef TravelerServiceRequest = ({
+  BookingSlip? slip,
+  ServiceFollowupData? followup,
+  bool hasServiceUse,
   int id,
   String requestCode,
   String serviceName,
@@ -124,7 +148,8 @@ abstract interface class CommercialBookingRepository {
   });
 
   /// Cancels a request and returns the amount the provider owes back.
-  Future<num> cancel(int id);
+  Future<num> cancel(int id, {required num expectedRefund});
+  Future<TravelerServiceRequest> requestById(int id);
 
   Future<ServiceCheckout> createPayment(int id);
   Future<ServicePaymentOutcome> syncPayment(int id);

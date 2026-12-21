@@ -92,6 +92,12 @@ void main() {
               ),
             ),
             GoRoute(
+              path: AppRoutes.serviceRequestPattern,
+              builder: (_, state) => Scaffold(
+                body: Text('Đơn SR-${state.pathParameters['bookingId']}'),
+              ),
+            ),
+            GoRoute(
               path: AppRoutes.commercialBookingRequests,
               builder: (_, _) =>
                   const Scaffold(body: Text('Yêu cầu đặt dịch vụ')),
@@ -129,6 +135,8 @@ void main() {
         await tester.pumpAndSettle();
         if (isOperator) {
           expect(find.text('Tour ${item.relatedEntityId}'), findsOneWidget);
+        } else if ((item.relatedEntityId ?? 0) > 0) {
+          expect(find.text('Đơn SR-${item.relatedEntityId}'), findsOneWidget);
         } else {
           expect(find.text('Yêu cầu đặt dịch vụ'), findsOneWidget);
         }

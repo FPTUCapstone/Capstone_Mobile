@@ -6,8 +6,10 @@ import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/vehicle_booking_terms.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/service_payment_text.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/vehicle_booking_terms_text.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 
 /// UC-30 (Screen #74): Commercial Service Detail disclosure screen for
@@ -69,6 +71,17 @@ final class _CommercialServiceDetailPageState
     final c = context.tmColors;
     final detail = _detail;
     final isVehicle = detail?.category == 'Vehicle';
+    final attributes = detail?.attributes.entries.where(
+      (entry) => !isVehicle || !VehicleBookingTerms.keys.contains(entry.key),
+    );
+    final notice = detail != null && isVehicle
+        ? vehicleLateNotice(
+            VehicleBookingTerms(
+              detail.refundableDepositAmount,
+              detail.attributes,
+            ),
+          )
+        : null;
 
     return Scaffold(
       backgroundColor: c.canvas,
@@ -176,6 +189,10 @@ final class _CommercialServiceDetailPageState
                           ),
                         ),
                       ],
+                      if (notice != null) ...[
+                        const SizedBox(height: 4),
+                        Text(notice),
+                      ],
                       if (detail.capacity != null) ...[
                         const SizedBox(height: 4),
                         Text(
@@ -220,7 +237,7 @@ final class _CommercialServiceDetailPageState
                     body: detail.cancellationPolicySummary!.trim(),
                   ),
                 ],
-                if (detail.attributes.isNotEmpty) ...[
+                if (attributes != null && attributes.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.md),
                   AppCard(
                     padding: const EdgeInsets.all(AppSpacing.md),
@@ -236,7 +253,7 @@ final class _CommercialServiceDetailPageState
                           ),
                         ),
                         const SizedBox(height: AppSpacing.xs),
-                        for (final entry in detail.attributes.entries)
+                        for (final entry in attributes)
                           if (entry.value != null &&
                               entry.value.toString().trim().isNotEmpty)
                             Padding(

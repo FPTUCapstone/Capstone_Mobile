@@ -62,6 +62,14 @@ void main() {
     expect(destination('StayInquiry', null), isNull);
     expect(
       destination('ServiceBooking', 42),
+      '${AppRoutes.commercialBookingRequests}/42',
+    );
+    expect(
+      destination('ServiceBooking', null),
+      AppRoutes.commercialBookingRequests,
+    );
+    expect(
+      destination('ServiceBooking', -2),
       AppRoutes.commercialBookingRequests,
     );
   });

@@ -7,8 +7,10 @@ import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/app/theme/app_typography.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/vehicle_booking_terms.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/service_payment_text.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/vehicle_booking_terms_text.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_coastal_app_bar.dart';
@@ -67,6 +69,12 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
   ];
 
   bool get _isVehicle => _option?.category == 'Vehicle';
+  VehicleBookingTerms? get _terms => _isVehicle
+      ? VehicleBookingTerms(
+          _option!.refundableDepositAmount,
+          _option!.attributes,
+        )
+      : null;
   bool get _isRestaurant => _option?.category == 'Restaurant';
   bool get _isPrepaid => _option?.prepaid ?? false;
 
@@ -129,7 +137,9 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
         !_form.currentState!.validate()) {
       return;
     }
+    final terms = _terms;
     final request = (
+      expectedTerms: terms?.code,
       serviceId: option.id,
       startsAt: slot.startsAt,
       endsAt: _computedEndsAt,
@@ -152,14 +162,28 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                 ? 'Gửi yêu cầu đặt bàn?'
                 : 'Gửi yêu cầu đặt dịch vụ?',
           ),
-          content: Text(
-            _isPrepaid
-                ? '$prepaidNotice\n\n$serviceRefundPolicyNotice'
-                : _isVehicle
-                ? 'Nhà cung cấp sẽ xác nhận trong 24 giờ. Bạn thanh toán tiền thuê và đặt cọc (nếu có) trực tiếp khi nhận xe.'
-                : _isRestaurant
-                ? 'Nhà hàng sẽ xác nhận giữ bàn trong 24 giờ. Bạn thanh toán theo hóa đơn thực tế tại nhà hàng.'
-                : 'Nhà cung cấp sẽ xem xét yêu cầu. Bạn thanh toán trực tiếp khi sử dụng dịch vụ.',
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _isPrepaid
+                    ? '$prepaidNotice\n\n$serviceRefundPolicyNotice'
+                    : _isVehicle
+                    ? 'Nhà cung cấp sẽ xác nhận trong 24 giờ. Bạn thanh toán tiền thuê và đặt cọc (nếu có) trực tiếp khi nhận xe.'
+                    : _isRestaurant
+                    ? 'Nhà hàng sẽ xác nhận giữ bàn trong 24 giờ. Bạn thanh toán theo hóa đơn thực tế tại nhà hàng.'
+                    : 'Nhà cung cấp sẽ xem xét yêu cầu. Bạn thanh toán trực tiếp khi sử dụng dịch vụ.',
+              ),
+              if (terms != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Cọc bảo đảm khi nhận $_quantity xe: ${formatServiceVnd(terms.security * _quantity)}. Hoàn phần còn lại sau khi đối chiếu.',
+                ),
+                if (vehicleLateNotice(terms) case final notice?) Text(notice),
+              ],
+            ],
           ),
           actions: [
             TextButton(
@@ -180,7 +204,15 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
       setState(() {
         _slot = null;
         _quantity = 1;
-        _slots = cubit.availability(option.id);
+        if (terms != null) {
+          // A conflict can mean changed security or late fees. A slot refresh
+          // alone would keep submitting the same stale terms.
+          _option = null;
+          _slots = null;
+          _options = _loadOptions();
+        } else {
+          _slots = cubit.availability(option.id);
+        }
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -322,11 +354,10 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 OutlinedButton.icon(
-                  onPressed: () => context.push(
-                    AppRoutes.serviceRequests(itineraryId: widget.itineraryId),
-                  ),
+                  onPressed: () =>
+                      context.push(AppRoutes.serviceRequest(receipt.id)),
                   icon: const Icon(Icons.receipt_long_outlined),
-                  label: const Text('Xem yêu cầu của tôi'),
+                  label: const Text('Xem chi tiết đơn'),
                 ),
               ],
             ),
@@ -639,6 +670,10 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                                         ),
                                       ),
                                     ),
+                                  if (_terms case final terms?)
+                                    if (vehicleLateNotice(terms)
+                                        case final notice?)
+                                      Text(notice),
                                   if (_isRestaurant && !_isPrepaid)
                                     Padding(
                                       padding: const EdgeInsets.only(top: 4),
