@@ -181,24 +181,11 @@ abstract final class AppRoutes {
   static String travelGroupChatPath(int groupId) =>
       '/traveler/groups/$groupId/chat';
 
-  /// [navigate] reopens live guidance once the POI loads (after a guest
-  /// signed in from "Bắt đầu dẫn đường").
-  static String poiDetail(int id, {int? itineraryId, bool navigate = false}) =>
-      Uri(
-        path: '/explore/poi/$id',
-        queryParameters: itineraryId == null && !navigate
-            ? null
-            : {
-                if (itineraryId != null) 'itineraryId': '$itineraryId',
-                if (navigate) 'navigate': '1',
-              },
-      ).toString();
-
-  /// Live guidance to one POI, outside any itinerary (Traveler only).
-  static const poiNavigationPattern = '/traveler/pois/:id/navigate';
-  static String poiNavigation(int id, {String? mode}) => Uri(
-    path: '/traveler/pois/$id/navigate',
-    queryParameters: mode == null ? null : {'mode': mode},
+  static String poiDetail(int id, {int? itineraryId}) => Uri(
+    path: '/explore/poi/$id',
+    queryParameters: itineraryId == null
+        ? null
+        : {'itineraryId': '$itineraryId'},
   ).toString();
   static String commercialBooking(
     int poiId, {
@@ -299,7 +286,6 @@ abstract final class AppRouteNames {
   static const explore = 'explore';
   static const guestHome = 'guest-home';
   static const poiDetail = 'poi-detail';
-  static const poiNavigation = 'poi-navigation';
   static const tourSearch = 'tour-search';
   static const tourDetail = 'tour-detail';
   static const bookTour = 'book-tour';

@@ -101,18 +101,17 @@ void main() {
     },
   );
 
-  testWidgets('warns about the Hội An old-town vehicle hours for Chùa Cầu', (
-    tester,
-  ) async {
-    await _pumpDetail(tester, _fixture(356));
+  testWidgets(
+    'shows the Chùa Cầu guide without a contact card or old-town notice',
+    (tester) async {
+      await _pumpDetail(tester, _fixture(356));
 
-    await _show(
-      tester,
-      find.textContaining('Phố cổ Hội An hạn chế xe máy và ô tô'),
-    );
-    await _show(tester, find.text('Thông tin tham quan'));
-    expect(find.text('Liên hệ'), findsNothing);
-  });
+      await _show(tester, find.text('Thông tin tham quan'));
+      expect(find.text('Liên hệ'), findsNothing);
+      // Removed with live guidance (21/12/2026 decision).
+      expect(find.textContaining('hạn chế xe máy và ô tô'), findsNothing);
+    },
+  );
 
   testWidgets('labels tags as keywords, not as the guide highlights', (
     tester,

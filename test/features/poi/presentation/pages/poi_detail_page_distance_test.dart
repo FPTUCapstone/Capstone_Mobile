@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
+import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/poi/data/models/poi_detail_model.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/paged_poi_result.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_detail.dart';
@@ -16,9 +17,9 @@ import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_detail_use
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_route_preview_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/pages/poi_detail_page.dart';
-import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_detail_content_cards.dart';
-import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_directions_section.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_directions_texts.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_location_card.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/navigation_location_tracker.dart';
 
@@ -47,9 +48,13 @@ class _FixtureRepository implements PoiRepository {
 void main() {
   late FakeRouteDirections directions;
   late FakeRouteOriginService origin;
+  final vehicle = straightRouteTo(chuaCau);
+  final walking = straightRouteTo(chuaCau, meters: 1800, seconds: 1500);
 
   setUp(() {
-    directions = FakeRouteDirections();
+    directions = FakeRouteDirections()
+      ..byMode[TransportMode.motorbike] = vehicle
+      ..byMode[TransportMode.walking] = walking;
     origin = FakeRouteOriginService();
     serviceLocator
         .registerFactoryParam<PoiRoutePreviewCubit, NavigationCoordinate, void>(
@@ -57,6 +62,8 @@ void main() {
             destination: destination,
             directions: directions,
             originService: origin,
+            // 21:00 in Vietnam.
+            clock: () => DateTime.utc(2026, 12, 21, 14),
           ),
         );
   });
@@ -65,8 +72,8 @@ void main() {
 
   Future<void> pumpDetail(
     WidgetTester tester, {
-    required PoiNavigationAccess access,
-    bool openNavigationOnLoad = false,
+    bool isTraveler = false,
+    String location = '/explore/poi/356',
   }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
@@ -75,26 +82,14 @@ void main() {
     addTearDown(cubit.close);
     await cubit.load('356');
     final router = GoRouter(
-      initialLocation: '/explore/poi/356',
+      initialLocation: location,
       routes: [
         GoRoute(
           path: '/explore/poi/:id',
           builder: (_, state) => BlocProvider.value(
             value: cubit,
-            child: PoiDetailPage(
-              isTraveler: access == PoiNavigationAccess.start,
-              navigationAccess: access,
-              openNavigationOnLoad: openNavigationOnLoad,
-            ),
+            child: PoiDetailPage(isTraveler: isTraveler),
           ),
-        ),
-        GoRoute(
-          path: '/traveler/pois/:id/navigate',
-          builder: (_, state) => Text('NAV ${state.uri}'),
-        ),
-        GoRoute(
-          path: '/auth/login',
-          builder: (_, state) => Text('LOGIN ${state.uri}'),
         ),
       ],
     );
@@ -112,71 +107,101 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a guest sees the route box and signs in to start guidance', (
+  Finder inRow(TransportMode mode, String text) => find.descendant(
+    of: find.byKey(ValueKey('poi-distance-${mode.name}')),
+    matching: find.text(text),
+  );
+
+  for (final isTraveler in [false, true]) {
+    testWidgets('offers the distance and no guidance (traveler: $isTraveler), '
+        'even from an old ?navigate=1 link', (tester) async {
+      await pumpDetail(
+        tester,
+        isTraveler: isTraveler,
+        location: '/explore/poi/356?navigate=1',
+      );
+      await show(tester, find.text('Khoảng cách đến đây'));
+      expect(find.text('Xem khoảng cách từ vị trí của tôi'), findsOneWidget);
+      expect(find.textContaining('dẫn đường'), findsNothing);
+      expect(find.textContaining('Dẫn đường'), findsNothing);
+    });
+  }
+
+  testWidgets('shows walking and vehicle distance, time and arrival on load '
+      'when allowed and nearby, without prompting', (tester) async {
+    origin.permitted = northOf(chuaCau, 2000);
+    await pumpDetail(tester);
+    await show(tester, find.byKey(const ValueKey('poi-distance-walking')));
+
+    expect(inRow(TransportMode.motorbike, 'Xe máy / Ô tô'), findsOneWidget);
+    expect(inRow(TransportMode.motorbike, '2.0 km · 10 phút'), findsOneWidget);
+    expect(
+      inRow(TransportMode.motorbike, 'Nếu đi ngay, đến khoảng 21:10'),
+      findsOneWidget,
+    );
+    expect(inRow(TransportMode.walking, 'Đi bộ'), findsOneWidget);
+    expect(inRow(TransportMode.walking, '1.8 km · 25 phút'), findsOneWidget);
+    expect(
+      inRow(TransportMode.walking, 'Nếu đi ngay, đến khoảng 21:25'),
+      findsOneWidget,
+    );
+    expect(origin.requestCount, 0);
+    expect(
+      tester.widget<PoiLocationCard>(find.byType(PoiLocationCard)).route,
+      vehicle,
+    );
+  });
+
+  testWidgets('tapping walking draws the walking route on the map', (
     tester,
   ) async {
-    await pumpDetail(tester, access: PoiNavigationAccess.signIn);
-    await show(tester, find.text('Chỉ đường đến đây'));
-    expect(find.text('Xem tuyến từ vị trí của tôi'), findsOneWidget);
-    expect(find.text('Cần đăng nhập để bắt đầu dẫn đường.'), findsOneWidget);
+    origin.permitted = northOf(chuaCau, 2000);
+    await pumpDetail(tester);
+    await show(tester, find.byKey(const ValueKey('poi-distance-walking')));
 
-    await show(tester, find.text('Bắt đầu dẫn đường'));
-    await tester.tap(find.text('Bắt đầu dẫn đường'));
+    await tester.tap(find.byKey(const ValueKey('poi-distance-walking')));
     await tester.pumpAndSettle();
+
     expect(
-      find.text(
-        'LOGIN /auth/login?from=${Uri.encodeQueryComponent('/explore/poi/356?navigate=1')}',
+      tester.widget<PoiLocationCard>(find.byType(PoiLocationCard)).route,
+      walking,
+    );
+    expect(directions.calls, hasLength(2));
+  });
+
+  testWidgets('a mode without a route says why', (tester) async {
+    origin.permitted = northOf(chuaCau, 2000);
+    directions.byMode[TransportMode.walking] = const NetworkFailure();
+    await pumpDetail(tester);
+    await show(tester, find.byKey(const ValueKey('poi-distance-walking')));
+
+    expect(
+      inRow(
+        TransportMode.walking,
+        poiRouteFailureMessage(const NetworkFailure()),
       ),
       findsOneWidget,
     );
   });
 
-  testWidgets('a Traveler opens guidance with the chosen mode', (tester) async {
-    await pumpDetail(tester, access: PoiNavigationAccess.start);
-    await show(tester, find.text('Ô tô'));
-    await tester.tap(find.text('Ô tô'));
-    await tester.pumpAndSettle();
-    await show(tester, find.text('Bắt đầu dẫn đường'));
-    await tester.tap(find.text('Bắt đầu dẫn đường'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('NAV /traveler/pois/356/navigate?mode=car'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('a Tour Operator can preview but not start guidance', (
-    tester,
-  ) async {
-    await pumpDetail(tester, access: PoiNavigationAccess.none);
-    await show(tester, find.text('Xem tuyến từ vị trí của tôi'));
-    expect(find.text('Bắt đầu dẫn đường'), findsNothing);
-  });
-
-  testWidgets('draws the route on load when allowed and nearby, no prompt', (
-    tester,
-  ) async {
-    origin.permitted = northOf(chuaCau, 2000);
-    await pumpDetail(tester, access: PoiNavigationAccess.signIn);
-    await show(tester, find.byKey(const ValueKey('poi-route-summary')));
-    expect(find.text('2.0 km · 10 phút (xe máy)'), findsOneWidget);
-    expect(origin.requestCount, 0);
-    expect(find.text(poiMotorbikeNote), findsOneWidget);
-  });
-
-  testWidgets('the shortcut scrolls to the route box and asks for a route', (
+  testWidgets('the "Xem khoảng cách" shortcut scrolls to the box and asks', (
     tester,
   ) async {
     origin.requested = PoiRouteOrigin(
       access: NavigationLocationAccess.granted,
       coordinate: northOf(chuaCau, 2000),
     );
-    await pumpDetail(tester, access: PoiNavigationAccess.signIn);
-    await tester.tap(find.byKey(const ValueKey('poi-directions-shortcut')));
+    await pumpDetail(tester);
+    final shortcut = find.byKey(const ValueKey('poi-directions-shortcut'));
+    expect(
+      find.descendant(of: shortcut, matching: find.text('Xem khoảng cách')),
+      findsOneWidget,
+    );
+    await tester.tap(shortcut);
     await tester.pumpAndSettle();
     expect(origin.requestCount, 1);
     expect(
-      find.byKey(const ValueKey('poi-route-summary')).hitTestable(),
+      find.byKey(const ValueKey('poi-distance-motorbike')).hitTestable(),
       findsOneWidget,
     );
   });
@@ -187,38 +212,20 @@ void main() {
     origin.requested = const PoiRouteOrigin(
       access: NavigationLocationAccess.denied,
     );
-    await pumpDetail(tester, access: PoiNavigationAccess.signIn);
-    await show(tester, find.text('Xem tuyến từ vị trí của tôi'));
-    await tester.tap(find.text('Xem tuyến từ vị trí của tôi'));
+    await pumpDetail(tester);
+    await show(tester, find.text('Xem khoảng cách từ vị trí của tôi'));
+    await tester.tap(find.text('Xem khoảng cách từ vị trí của tôi'));
     await tester.pumpAndSettle();
     expect(find.text(poiLocationPermissionMessage), findsOneWidget);
     await tester.tap(find.text('Mở cài đặt'));
     expect(origin.appSettingsOpened, 1);
   });
 
-  testWidgets('walking hides the Old Town vehicle notice in the route box', (
+  testWidgets('no longer shows the Old Town vehicle-hours notice', (
     tester,
   ) async {
-    await pumpDetail(tester, access: PoiNavigationAccess.signIn);
-    await show(tester, find.text('Chỉ đường đến đây'));
-    expect(find.byType(PoiPedestrianZoneNotice), findsNWidgets(2));
-    await show(tester, find.text('Đi bộ'));
-    await tester.tap(find.text('Đi bộ'));
-    await tester.pumpAndSettle();
-    expect(find.byType(PoiPedestrianZoneNotice), findsOneWidget);
-  });
-
-  testWidgets('after signing in for it, guidance opens by itself', (
-    tester,
-  ) async {
-    await pumpDetail(
-      tester,
-      access: PoiNavigationAccess.start,
-      openNavigationOnLoad: true,
-    );
-    expect(
-      find.text('NAV /traveler/pois/356/navigate?mode=motorbike'),
-      findsOneWidget,
-    );
+    await pumpDetail(tester);
+    await show(tester, find.text('Khoảng cách đến đây'));
+    expect(find.textContaining('hạn chế xe'), findsNothing);
   });
 }

@@ -93,16 +93,12 @@ import 'package:trip_mate_mobile/features/partial_refund_proposal/presentation/p
 import 'package:trip_mate_mobile/features/partial_refund_proposal/resources/partial_refund_proposal_en.dart';
 import 'package:trip_mate_mobile/features/payment/presentation/cubit/payment_cubit.dart';
 import 'package:trip_mate_mobile/features/payment/presentation/pages/payment_page.dart';
-import 'package:trip_mate_mobile/features/poi/domain/entities/poi_detail.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/favorite_pois_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/pages/explore_poi_page.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/pages/favorite_pois_page.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/pages/poi_detail_page.dart';
-import 'package:trip_mate_mobile/features/poi/presentation/pages/poi_navigation_page.dart';
-import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_directions_section.dart';
-import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_directions_texts.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/data/datasources/operator_post_trip_complaint_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubit/my_post_trip_complaints_cubit.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/presentation/cubit/operator_post_trip_complaints_cubit.dart';
@@ -302,12 +298,6 @@ GoRouter createAppRouter(
           child: PoiDetailPage(
             isTraveler: sessionCubit.state.role == UserRole.traveler,
             itineraryId: _positiveId(state.uri.queryParameters['itineraryId']),
-            navigationAccess: switch (sessionCubit.state.role) {
-              UserRole.traveler => PoiNavigationAccess.start,
-              UserRole.tourOperator => PoiNavigationAccess.none,
-              null => PoiNavigationAccess.signIn,
-            },
-            openNavigationOnLoad: state.uri.queryParameters['navigate'] == '1',
           ),
         ),
       ),
@@ -859,26 +849,6 @@ GoRouter createAppRouter(
             create: (_) =>
                 serviceLocator<LocationSharingCubit>()..load(groupId),
             child: LocationSharingPage(groupId: groupId),
-          );
-        },
-      ),
-      GoRoute(
-        path: AppRoutes.poiNavigationPattern,
-        name: AppRouteNames.poiNavigation,
-        builder: (_, state) {
-          final id = _positiveId(state.pathParameters['id']);
-          if (id == null) {
-            return const ErrorView(message: 'Không tìm thấy trang.');
-          }
-          final mode = TransportMode.values
-              .asNameMap()[state.uri.queryParameters['mode']];
-          final extra = state.extra;
-          return PoiNavigationEntry(
-            poiId: id,
-            mode: poiTravelModes.contains(mode)
-                ? mode!
-                : TransportMode.motorbike,
-            detail: extra is PoiDetail && extra.id == id ? extra : null,
           );
         },
       ),

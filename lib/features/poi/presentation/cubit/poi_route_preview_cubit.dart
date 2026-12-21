@@ -1,7 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_route_origin_service.dart';
-import 'package:trip_mate_mobile/features/poi/domain/services/poi_guidance_rules.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_route_preview_state.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
@@ -9,26 +10,35 @@ import 'package:trip_mate_mobile/features/traveler/domain/repositories/route_dir
 import 'package:trip_mate_mobile/features/traveler/domain/services/geo_distance.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/services/navigation_location_tracker.dart';
 
-/// "Chỉ đường đến đây" on POI detail: a route from the device position, open
-/// to guests too. The route stays in memory only (Mapbox terms §2.10.1).
+/// Routes are computed on page load only within this straight-line distance;
+/// farther away the page shows the distance and waits for the user to ask.
+const poiAutoPreviewMaxMeters = 50000.0;
+
+/// "Khoảng cách đến đây" on POI detail: road distance and time from the device
+/// position on foot and by motorbike or car, open to everyone. Information
+/// only, no live guidance (21/12/2026 decision). Routes stay in memory only
+/// (Mapbox terms §2.10.1).
 class PoiRoutePreviewCubit extends Cubit<PoiRoutePreviewState> {
   PoiRoutePreviewCubit({
     required NavigationCoordinate destination,
     required RouteDirectionsRepository directions,
     required PoiRouteOriginService originService,
+    DateTime Function() clock = DateTime.now,
   }) : _destination = destination,
        _directions = directions,
        _originService = originService,
+       _clock = clock,
        super(const PoiRoutePreviewState());
 
   final NavigationCoordinate _destination;
   final RouteDirectionsRepository _directions;
   final PoiRouteOriginService _originService;
+  final DateTime Function() _clock;
 
   /// Bumped by every new request so a late answer cannot overwrite it.
   int _generation = 0;
 
-  /// On page load: draws the route only if location access was already
+  /// On page load: computes the routes only if location access was already
   /// granted and the POI is within 50 km. Never prompts.
   Future<void> autoPreview() async {
     if (!_directions.isAvailable) {
@@ -39,13 +49,12 @@ class PoiRoutePreviewCubit extends Cubit<PoiRoutePreviewState> {
     final origin = await _originService.readIfPermitted();
     if (isClosed || generation != _generation || origin == null) return;
     final distance = distanceMeters(origin, _destination);
-    if (!isWithinAutoPreviewRange(distance)) {
+    if (distance > poiAutoPreviewMaxMeters) {
       _emit(
-        state.copyWith(
+        state.withoutRoutes(
           status: PoiRoutePreviewStatus.far,
           origin: origin,
           straightDistanceMeters: distance,
-          clearRoute: true,
         ),
       );
       return;
@@ -53,7 +62,7 @@ class PoiRoutePreviewCubit extends Cubit<PoiRoutePreviewState> {
     await _route(origin, generation);
   }
 
-  /// "Xem tuyến từ vị trí của tôi": asks for location access when needed.
+  /// "Xem khoảng cách từ vị trí của tôi": asks for location access when needed.
   Future<void> preview() async {
     if (!_directions.isAvailable) {
       _emit(state.copyWith(status: PoiRoutePreviewStatus.unavailable));
@@ -81,23 +90,17 @@ class PoiRoutePreviewCubit extends Cubit<PoiRoutePreviewState> {
     await _route(result.coordinate!, generation);
   }
 
-  /// Retries the route from the last known position, or locates again.
+  /// Computes the routes again from the last known position, or locates again.
   Future<void> retry() {
     final origin = state.origin;
     if (origin == null) return preview();
     return _route(origin, ++_generation);
   }
 
-  Future<void> changeMode(TransportMode mode) async {
-    if (mode == state.mode) return;
-    final origin = state.origin;
-    final reroute =
-        origin != null &&
-        (state.status == PoiRoutePreviewStatus.ready ||
-            state.status == PoiRoutePreviewStatus.routing ||
-            state.status == PoiRoutePreviewStatus.failure);
-    _emit(state.copyWith(mode: mode, failure: state.failure));
-    if (reroute) await _route(origin, ++_generation);
+  /// Draws [mode]'s route on the map; ignored when that mode has no route.
+  void select(TransportMode mode) {
+    if (state.routeFor(mode) == null) return;
+    _emit(state.copyWith(selected: mode));
   }
 
   Future<void> openSettings() async {
@@ -116,23 +119,51 @@ class PoiRoutePreviewCubit extends Cubit<PoiRoutePreviewState> {
         straightDistanceMeters: distanceMeters(origin, _destination),
       ),
     );
+    final ((vehicle, vehicleFailure), (walking, walkingFailure)) = await (
+      _attempt(origin, TransportMode.motorbike),
+      _attempt(origin, TransportMode.walking),
+    ).wait;
+    if (isClosed || generation != _generation) return;
+    if (vehicle == null && walking == null) {
+      _emit(
+        state.withoutRoutes(
+          status: PoiRoutePreviewStatus.failure,
+          failure: vehicleFailure ?? walkingFailure,
+        ),
+      );
+      return;
+    }
+    _emit(
+      PoiRoutePreviewState(
+        status: PoiRoutePreviewStatus.ready,
+        selected: vehicle != null
+            ? TransportMode.motorbike
+            : TransportMode.walking,
+        origin: origin,
+        vehicleRoute: vehicle,
+        walkingRoute: walking,
+        vehicleFailure: vehicleFailure,
+        walkingFailure: walkingFailure,
+        computedAt: _clock(),
+        straightDistanceMeters: state.straightDistanceMeters,
+      ),
+    );
+  }
+
+  /// One mode's route, or why Mapbox could not give it.
+  Future<(NavigationRoute?, Failure?)> _attempt(
+    NavigationCoordinate origin,
+    TransportMode mode,
+  ) async {
     try {
       final route = await _directions.getRoute(
         origin: origin,
         destination: _destination,
-        transportMode: state.mode,
+        transportMode: mode,
       );
-      if (isClosed || generation != _generation) return;
-      _emit(state.copyWith(status: PoiRoutePreviewStatus.ready, route: route));
+      return (route, null);
     } on Failure catch (failure) {
-      if (isClosed || generation != _generation) return;
-      _emit(
-        state.copyWith(
-          status: PoiRoutePreviewStatus.failure,
-          clearRoute: true,
-          failure: failure,
-        ),
-      );
+      return (null, failure);
     }
   }
 

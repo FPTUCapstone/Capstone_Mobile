@@ -14,22 +14,29 @@ import '../../helpers/poi_directions_fakes.dart';
 void main() {
   late FakeRouteDirections directions;
   late FakeRouteOriginService origin;
+  final computedAt = DateTime.utc(2026, 12, 21, 14);
+  final vehicle = straightRouteTo(chuaCau);
+  final walking = straightRouteTo(chuaCau, meters: 1800, seconds: 1500);
 
   PoiRoutePreviewCubit build() => PoiRoutePreviewCubit(
     destination: chuaCau,
     directions: directions,
     originService: origin,
+    clock: () => computedAt,
   );
 
   setUp(() {
-    directions = FakeRouteDirections();
+    directions = FakeRouteDirections()
+      ..byMode[TransportMode.motorbike] = vehicle
+      ..byMode[TransportMode.walking] = walking;
     origin = FakeRouteOriginService();
   });
 
-  test('starts idle with motorbike selected', () {
+  test('starts idle with the vehicle route selected', () {
     final cubit = build();
     expect(cubit.state.status, PoiRoutePreviewStatus.idle);
-    expect(cubit.state.mode, TransportMode.motorbike);
+    expect(cubit.state.selected, TransportMode.motorbike);
+    expect(cubit.state.route, isNull);
     cubit.close();
   });
 
@@ -43,19 +50,28 @@ void main() {
       await cubit.close();
     });
 
-    test('with permission and within 50 km draws the route', () async {
-      origin.permitted = northOf(chuaCau, 3000);
-      final cubit = build();
-      await cubit.autoPreview();
-      expect(cubit.state.status, PoiRoutePreviewStatus.ready);
-      expect(cubit.state.route, isNotNull);
-      expect(cubit.state.origin, origin.permitted);
-      expect(directions.calls.single.mode, TransportMode.motorbike);
-      expect(directions.calls.single.destination, chuaCau);
-      await cubit.close();
-    });
+    test(
+      'with permission and within 50 km computes the walking and vehicle routes',
+      () async {
+        origin.permitted = northOf(chuaCau, 3000);
+        final cubit = build();
+        await cubit.autoPreview();
+        expect(cubit.state.status, PoiRoutePreviewStatus.ready);
+        expect(cubit.state.vehicleRoute, vehicle);
+        expect(cubit.state.walkingRoute, walking);
+        expect(cubit.state.route, vehicle, reason: 'vehicle is drawn first');
+        expect(cubit.state.origin, origin.permitted);
+        expect(cubit.state.computedAt, computedAt);
+        expect(directions.calls.map((c) => c.mode), [
+          TransportMode.motorbike,
+          TransportMode.walking,
+        ]);
+        expect(directions.calls.every((c) => c.destination == chuaCau), true);
+        await cubit.close();
+      },
+    );
 
-    test('beyond 50 km only shows the distance', () async {
+    test('beyond 50 km only shows the straight-line distance', () async {
       origin.permitted = northOf(chuaCau, 80000);
       final cubit = build();
       await cubit.autoPreview();
@@ -77,7 +93,7 @@ void main() {
   });
 
   group('preview (user asked)', () {
-    test('asks for permission then draws the route', () async {
+    test('asks for permission then computes both routes', () async {
       origin.requested = PoiRouteOrigin(
         access: NavigationLocationAccess.granted,
         coordinate: northOf(chuaCau, 3000),
@@ -93,6 +109,7 @@ void main() {
         PoiRoutePreviewStatus.routing,
         PoiRoutePreviewStatus.ready,
       ]);
+      expect(directions.calls, hasLength(2));
       await sub.cancel();
       await cubit.close();
     });
@@ -140,19 +157,22 @@ void main() {
       await cubit.close();
     });
 
-    test('network failure keeps the origin so the user can retry', () async {
+    test('both modes failing keeps the origin so the user can retry', () async {
       origin.requested = PoiRouteOrigin(
         access: NavigationLocationAccess.granted,
         coordinate: northOf(chuaCau, 3000),
       );
+      directions.byMode.clear();
       directions.answers.addAll([
         const NetworkFailure(),
-        straightRouteTo(chuaCau),
+        const NetworkFailure(),
+        vehicle,
       ]);
       final cubit = build();
       await cubit.preview();
       expect(cubit.state.status, PoiRoutePreviewStatus.failure);
       expect(cubit.state.failure, isA<NetworkFailure>());
+      expect(cubit.state.route, isNull);
       expect(cubit.state.origin, isNotNull);
       await cubit.retry();
       expect(cubit.state.status, PoiRoutePreviewStatus.ready);
@@ -161,44 +181,72 @@ void main() {
     });
   });
 
-  group('changeMode', () {
-    test('re-routes with the new mode once a route is shown', () async {
-      origin.permitted = northOf(chuaCau, 3000);
+  group('one mode failing', () {
+    setUp(() => origin.permitted = northOf(chuaCau, 3000));
+
+    test('a walking failure keeps the vehicle route', () async {
+      directions.byMode[TransportMode.walking] = const RoutingProviderFailure();
       final cubit = build();
       await cubit.autoPreview();
-      await cubit.changeMode(TransportMode.walking);
-      expect(cubit.state.mode, TransportMode.walking);
-      expect(directions.calls.map((c) => c.mode), [
-        TransportMode.motorbike,
-        TransportMode.walking,
-      ]);
       expect(cubit.state.status, PoiRoutePreviewStatus.ready);
+      expect(cubit.state.walkingRoute, isNull);
+      expect(cubit.state.walkingFailure, isA<RoutingProviderFailure>());
+      expect(cubit.state.selected, TransportMode.motorbike);
+      expect(cubit.state.route, vehicle);
       await cubit.close();
     });
 
-    test('before any route only remembers the mode', () async {
+    test('a vehicle failure draws the walking route instead', () async {
+      directions.byMode[TransportMode.motorbike] = const NetworkFailure();
       final cubit = build();
-      await cubit.changeMode(TransportMode.car);
-      expect(cubit.state.mode, TransportMode.car);
-      expect(cubit.state.status, PoiRoutePreviewStatus.idle);
-      expect(directions.calls, isEmpty);
-      await cubit.close();
-    });
-
-    test('a late answer for the old mode is ignored', () async {
-      origin.permitted = northOf(chuaCau, 3000);
-      final slow = Completer<NavigationRoute>();
-      final walking = straightRouteTo(chuaCau, meters: 2500);
-      directions.answers.addAll([slow, walking]);
-      final cubit = build();
-      unawaited(cubit.autoPreview());
-      await pumpEventQueue();
-      await cubit.changeMode(TransportMode.walking);
-      slow.complete(straightRouteTo(chuaCau, meters: 9999));
-      await pumpEventQueue();
+      await cubit.autoPreview();
+      expect(cubit.state.status, PoiRoutePreviewStatus.ready);
+      expect(cubit.state.vehicleFailure, isA<NetworkFailure>());
+      expect(cubit.state.selected, TransportMode.walking);
       expect(cubit.state.route, walking);
-      expect(cubit.state.mode, TransportMode.walking);
       await cubit.close();
     });
+  });
+
+  group('select', () {
+    setUp(() => origin.permitted = northOf(chuaCau, 3000));
+
+    test('draws the walking route without routing again', () async {
+      final cubit = build();
+      await cubit.autoPreview();
+      cubit.select(TransportMode.walking);
+      expect(cubit.state.selected, TransportMode.walking);
+      expect(cubit.state.route, walking);
+      expect(directions.calls, hasLength(2));
+      await cubit.close();
+    });
+
+    test('ignores a mode that has no route', () async {
+      directions.byMode[TransportMode.walking] = const NetworkFailure();
+      final cubit = build();
+      await cubit.autoPreview();
+      cubit.select(TransportMode.walking);
+      expect(cubit.state.selected, TransportMode.motorbike);
+      expect(cubit.state.route, vehicle);
+      await cubit.close();
+    });
+  });
+
+  test('a late answer from an older request is ignored', () async {
+    origin.permitted = northOf(chuaCau, 3000);
+    final slowVehicle = Completer<NavigationRoute>();
+    final slowWalking = Completer<NavigationRoute>();
+    directions.byMode.clear();
+    directions.answers.addAll([slowVehicle, slowWalking, vehicle, walking]);
+    final cubit = build();
+    unawaited(cubit.autoPreview());
+    await pumpEventQueue();
+    await cubit.retry();
+    slowVehicle.complete(straightRouteTo(chuaCau, meters: 9999));
+    slowWalking.complete(straightRouteTo(chuaCau, meters: 8888));
+    await pumpEventQueue();
+    expect(cubit.state.vehicleRoute, vehicle);
+    expect(cubit.state.walkingRoute, walking);
+    await cubit.close();
   });
 }

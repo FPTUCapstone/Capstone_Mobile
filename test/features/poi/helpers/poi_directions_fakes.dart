@@ -79,6 +79,9 @@ final class FakeRouteDirections implements RouteDirectionsRepository {
   /// thrown, a [NavigationRoute] returned, a [Completer] awaited.
   final answers = <Object>[];
 
+  /// Fixed answer for one travel mode, taking precedence over [answers].
+  final byMode = <TransportMode, Object>{};
+
   @override
   Future<NavigationRoute> getRoute({
     required NavigationCoordinate origin,
@@ -86,7 +89,9 @@ final class FakeRouteDirections implements RouteDirectionsRepository {
     TransportMode? transportMode,
   }) async {
     calls.add(DirectionsCall(origin, destination, transportMode));
-    final answer = answers.length >= calls.length
+    final answer = byMode.containsKey(transportMode)
+        ? byMode[transportMode]!
+        : answers.length >= calls.length
         ? answers[calls.length - 1]
         : (answers.isEmpty ? straightRouteTo(destination) : answers.last);
     if (answer is Completer<NavigationRoute>) return answer.future;
@@ -116,54 +121,6 @@ final class FakeRouteOriginService implements PoiRouteOriginService {
   Future<PoiRouteOrigin> request() async {
     requestCount++;
     return requested;
-  }
-
-  @override
-  Future<bool> openAppSettings() async {
-    appSettingsOpened++;
-    return true;
-  }
-
-  @override
-  Future<bool> openLocationSettings() async {
-    locationSettingsOpened++;
-    return true;
-  }
-}
-
-final class FakeLocationTracker implements NavigationLocationTracker {
-  FakeLocationTracker({this.access = NavigationLocationAccess.granted});
-
-  NavigationLocationAccess access;
-  StreamController<NavigationPosition>? controller;
-  int watchCount = 0;
-  int appSettingsOpened = 0;
-  int locationSettingsOpened = 0;
-
-  bool get isWatching => controller?.hasListener ?? false;
-
-  @override
-  Future<NavigationLocationAccess> ensureAccess() async => access;
-
-  @override
-  Stream<NavigationPosition> watchPosition() {
-    watchCount++;
-    controller = StreamController<NavigationPosition>();
-    return controller!.stream;
-  }
-
-  void emit(
-    NavigationCoordinate coordinate, {
-    double? accuracy = 5,
-    DateTime? at,
-  }) {
-    controller!.add(
-      NavigationPosition(
-        coordinate: coordinate,
-        timestamp: at ?? DateTime.utc(2026, 12, 21, 9),
-        accuracyMeters: accuracy,
-      ),
-    );
   }
 
   @override

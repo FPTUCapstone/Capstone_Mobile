@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_detail.dart';
-import 'package:trip_mate_mobile/features/poi/domain/services/pedestrian_zones.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_state.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_cubit.dart';
@@ -19,7 +18,6 @@ import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_image.dar
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_location_card.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_section_card.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_status_and_rating.dart';
-import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/usecases/add_poi_to_itinerary_use_case.dart';
@@ -30,8 +28,6 @@ class PoiDetailPage extends StatelessWidget {
     this.isTraveler = false,
     this.itineraryId,
     this.launchLink = launchPoiLink,
-    this.navigationAccess,
-    this.openNavigationOnLoad = false,
     super.key,
   });
 
@@ -41,12 +37,6 @@ class PoiDetailPage extends StatelessWidget {
 
   /// Opens phone numbers and links outside the app.
   final PoiLinkLauncher launchLink;
-
-  /// Who may start live guidance; defaults from [isTraveler] (guest signs in).
-  final PoiNavigationAccess? navigationAccess;
-
-  /// Opens live guidance once loaded: a guest just signed in for it.
-  final bool openNavigationOnLoad;
 
   @override
   Widget build(BuildContext context) {
@@ -80,12 +70,6 @@ class PoiDetailPage extends StatelessWidget {
             isTraveler: isTraveler,
             itineraryId: itineraryId,
             launchLink: launchLink,
-            navigationAccess:
-                navigationAccess ??
-                (isTraveler
-                    ? PoiNavigationAccess.start
-                    : PoiNavigationAccess.signIn),
-            openNavigationOnLoad: openNavigationOnLoad,
           ),
         };
       },
@@ -106,8 +90,6 @@ class _PoiDetailContent extends StatefulWidget {
     required this.detail,
     required this.isTraveler,
     required this.launchLink,
-    required this.navigationAccess,
-    this.openNavigationOnLoad = false,
     this.itineraryId,
   });
 
@@ -115,8 +97,6 @@ class _PoiDetailContent extends StatefulWidget {
   final bool isTraveler;
   final int? itineraryId;
   final PoiLinkLauncher launchLink;
-  final PoiNavigationAccess navigationAccess;
-  final bool openNavigationOnLoad;
 
   @override
   State<_PoiDetailContent> createState() => _PoiDetailContentState();
@@ -144,12 +124,6 @@ class _PoiDetailContentState extends State<_PoiDetailContent> {
         ),
       )..autoPreview();
     }
-    if (widget.openNavigationOnLoad &&
-        widget.navigationAccess == PoiNavigationAccess.start) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _startNavigation(TransportMode.motorbike);
-      });
-    }
   }
 
   @override
@@ -158,27 +132,8 @@ class _PoiDetailContentState extends State<_PoiDetailContent> {
     super.dispose();
   }
 
-  void _startNavigation(TransportMode mode) {
-    switch (widget.navigationAccess) {
-      case PoiNavigationAccess.start:
-        context.push(
-          AppRoutes.poiNavigation(detail.id, mode: mode.name),
-          extra: detail,
-        );
-      case PoiNavigationAccess.signIn:
-        context.push(
-          AppRoutes.withReturnTarget(
-            AppRoutes.login,
-            AppRoutes.poiDetail(detail.id, navigate: true),
-          ),
-        );
-      case PoiNavigationAccess.none:
-        break;
-    }
-  }
-
-  /// "Chỉ đường" near the top: brings the location card into view and shows
-  /// the route from the user's position.
+  /// "Xem khoảng cách" near the top: brings the location card into view and
+  /// computes the distance from the user's position.
   Future<void> _showDirections() async {
     final target = _locationKey.currentContext;
     if (target != null) {
@@ -204,7 +159,7 @@ class _PoiDetailContentState extends State<_PoiDetailContent> {
         : BlocProvider.value(value: preview, child: page);
   }
 
-  Widget _buildLocationCard(PedestrianZone? pedestrianZone) {
+  Widget _buildLocationCard() {
     final card = PoiLocationCard(
       key: _locationKey,
       name: detail.name,
@@ -224,20 +179,12 @@ class _PoiDetailContentState extends State<_PoiDetailContent> {
         address: detail.address,
         route: state.route,
         origin: state.route == null ? null : state.origin,
-        directions: PoiDirectionsSection(
-          navigationAccess: widget.navigationAccess,
-          onStartNavigation: _startNavigation,
-          pedestrianZone: pedestrianZone,
-        ),
+        directions: const PoiDirectionsSection(),
       ),
     );
   }
 
   Widget _buildPage(BuildContext context) {
-    final pedestrianZone = findPedestrianZone(
-      detail.latitude,
-      detail.longitude,
-    );
     final guide = detail.guide;
     final visitTips = detail.visitTips;
     final hasContact = detail.phoneNumber != null || detail.websiteUrl != null;
@@ -332,10 +279,6 @@ class _PoiDetailContentState extends State<_PoiDetailContent> {
                         const SizedBox(height: 12),
                         _IconText(icon: Icons.place_outlined, text: address),
                       ],
-                      if (pedestrianZone != null) ...[
-                        const SizedBox(height: 8),
-                        PoiPedestrianZoneNotice(zone: pedestrianZone),
-                      ],
                       const SizedBox(height: 6),
                       _IconText(
                         icon: Icons.payments_outlined,
@@ -351,8 +294,8 @@ class _PoiDetailContentState extends State<_PoiDetailContent> {
                           child: OutlinedButton.icon(
                             key: const ValueKey('poi-directions-shortcut'),
                             onPressed: _showDirections,
-                            icon: const Icon(Icons.directions, size: 18),
-                            label: const Text('Chỉ đường'),
+                            icon: const Icon(Icons.straighten, size: 18),
+                            label: const Text('Xem khoảng cách'),
                           ),
                         ),
                       ],
@@ -480,7 +423,7 @@ class _PoiDetailContentState extends State<_PoiDetailContent> {
                         child: _OpeningHoursTable(hours: detail.openingHours),
                       ),
                       const SizedBox(height: 16),
-                      _buildLocationCard(pedestrianZone),
+                      _buildLocationCard(),
                       if (hasContact) ...[
                         const SizedBox(height: 16),
                         PoiContactCard(
