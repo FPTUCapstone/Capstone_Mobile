@@ -485,7 +485,8 @@ final class _FakeStayRepo implements StayRepository {
       ];
 
   @override
-  Future<void> acceptOffer(int offerId) => throw UnimplementedError();
+  Future<void> acceptOffer(int offerId, {String? terms}) =>
+      throw UnimplementedError();
 
   @override
   Future<StayFacility> facility(int poiId) => throw UnimplementedError();

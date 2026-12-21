@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,12 +18,17 @@ void main() {
     opened = [];
   });
 
-  Future<void> pump(WidgetTester tester, {bool opens = true}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    bool opens = true,
+    int? bookingId,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: BlocProvider(
           create: (_) => CommercialBookingCubit(repository),
           child: CommercialBookingRequestsPage(
+            bookingId: bookingId,
             openCheckout: (url) async {
               opened.add(url);
               return opens;
@@ -45,6 +52,37 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(state);
     }
   }
+
+  Future<void> checkLateRead(WidgetTester tester, {required bool fails}) async {
+    await pump(tester, bookingId: 42);
+    final slow = Completer<TravelerServiceRequest>();
+    repository.nextDetail = slow.future;
+    await tester.tap(find.text('Thanh toán ngay'));
+    await tester.pump();
+    expect(repository.detailIds, [42, 42]);
+    repository.current = _request(status: 'Confirmed', amountPaid: 300000);
+    resume(tester);
+    await tester.pump();
+    if (fails) {
+      slow.completeError(const PermissionFailure('Lỗi từ lượt tải cũ'));
+    } else {
+      slow.complete(_request());
+    }
+    await tester.pumpAndSettle();
+    expect(repository.synced, [42]);
+    expect(find.text('Lỗi từ lượt tải cũ'), findsNothing);
+    expect(find.text('Thanh toán ngay'), findsNothing);
+    expect(find.text('Đã thanh toán 300.000 ₫ qua payOS.'), findsOneWidget);
+  }
+
+  testWidgets(
+    'a slow pre-payment read cannot replace the synced receipt',
+    (tester) => checkLateRead(tester, fails: false),
+  );
+  testWidgets(
+    'a stale pre-payment error cannot hide the synced receipt',
+    (tester) => checkLateRead(tester, fails: true),
+  );
 
   testWidgets('pays at payOS and confirms only after the app comes back', (
     tester,
@@ -119,6 +157,22 @@ void main() {
     expect(opened, isEmpty);
   });
 
+  testWidgets(
+    'notification detail reloads on resume and removes booking after access is revoked',
+    (tester) async {
+      repository.current = _request(status: 'Confirmed', hasServiceUse: true);
+      await pump(tester, bookingId: 42);
+      expect(repository.detailIds, [42]);
+      expect(find.text('Đổi lịch và gia hạn'), findsOneWidget);
+      repository.refusal = const PermissionFailure('Không thể xem đơn');
+      resume(tester);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Honda Vision'), findsNothing);
+      expect(find.text('Không thể xem đơn'), findsOneWidget);
+      expect(find.text('Hủy yêu cầu'), findsNothing);
+    },
+  );
+
   testWidgets('quotes the refund before cancelling a paid booking', (
     tester,
   ) async {
@@ -137,6 +191,7 @@ void main() {
     );
     await tester.tap(find.text('Xác nhận hủy'));
     await tester.pumpAndSettle();
+    expect(repository.quote, 150000);
     expect(
       find.textContaining('Nhà cung cấp sẽ hoàn 150.000 ₫ cho bạn'),
       findsOneWidget,
@@ -167,7 +222,11 @@ TravelerServiceRequest _request({
   num amountPaid = 0,
   num cancelRefundAmount = 0,
   bool canCancel = true,
+  bool hasServiceUse = false,
 }) => (
+  hasServiceUse: hasServiceUse,
+  slip: null,
+  followup: null,
   id: 42,
   requestCode: 'SR-42',
   serviceName: 'Honda Vision',
@@ -218,7 +277,23 @@ final class _Repository implements CommercialBookingRepository {
   }
 
   @override
-  Future<num> cancel(int id) async => current.cancelRefundAmount;
+  Future<num> cancel(int id, {required num expectedRefund}) async {
+    quote = expectedRefund;
+    return current.cancelRefundAmount;
+  }
+
+  num? quote;
+  final detailIds = <int>[];
+  Future<TravelerServiceRequest>? nextDetail;
+  @override
+  Future<TravelerServiceRequest> requestById(int id) async {
+    detailIds.add(id);
+    final pending = nextDetail;
+    nextDetail = null;
+    if (pending != null) return pending;
+    if (refusal case final failure?) throw failure;
+    return current;
+  }
 
   @override
   Never noSuchMethod(Invocation invocation) =>

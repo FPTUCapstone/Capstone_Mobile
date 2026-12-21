@@ -41,11 +41,16 @@ import 'package:trip_mate_mobile/features/booking_refund/presentation/cubit/book
 import 'package:trip_mate_mobile/features/booking_refund/presentation/cubit/operator_refunds_cubit.dart';
 import 'package:trip_mate_mobile/features/booking_refund/presentation/pages/booking_refund_progress_page.dart';
 import 'package:trip_mate_mobile/features/booking_refund/presentation/pages/operator_refunds_page.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_followup.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_page.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_requests_page.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_service_detail_page.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_services_hub_page.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_changes_cubit.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_changes_page.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_operations_cubit.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_operations_page.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/create_coupon_cubit.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/cubit/update_coupon_cubit.dart';
 import 'package:trip_mate_mobile/features/coupon/presentation/pages/create_coupon_page.dart';
@@ -376,6 +381,45 @@ GoRouter createAppRouter(
                 embedded: true,
               ),
             ),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.serviceRecordPattern,
+        builder: (_, state) {
+          final id = _positiveId(state.pathParameters['bookingId']);
+          if (id == null) return const _RouteNotFound();
+          return BlocProvider(
+            key: ValueKey(state.uri),
+            create: (_) => ServiceOperationsCubit(serviceLocator(), id),
+            child: const ServiceOperationsPage(),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.serviceRequestPattern,
+        builder: (_, state) {
+          final id = _positiveId(state.pathParameters['bookingId']);
+          if (id == null) return const _RouteNotFound();
+          return RepositoryProvider.value(
+            key: ValueKey(state.uri),
+            value: serviceLocator<ServiceFollowup>(),
+            child: BlocProvider(
+              create: (_) => serviceLocator<CommercialBookingCubit>(),
+              child: CommercialBookingRequestsPage(bookingId: id),
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.serviceChangesPattern,
+        builder: (_, state) {
+          final id = _positiveId(state.pathParameters['bookingId']);
+          if (id == null) return const _RouteNotFound();
+          return BlocProvider(
+            key: ValueKey(state.uri),
+            create: (_) => ServiceChangesCubit(serviceLocator(), id),
+            child: const ServiceChangesPage(),
           );
         },
       ),

@@ -292,7 +292,10 @@ final class _StayInquiryView extends StatelessWidget {
                   if (inquiry.offer case final offer?)
                     StayOfferCard(
                       offer: offer,
-                      onAccept: () => repository.acceptOffer(offer.id),
+                      onAccept: () => repository.acceptOffer(
+                        offer.id,
+                        terms: offer.terms?.code,
+                      ),
                       onChanged: cubit.load,
                     )
                   else

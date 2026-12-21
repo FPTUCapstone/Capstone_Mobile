@@ -32,6 +32,9 @@ void main() {
       expect(find.textContaining('150000 VND'), findsOneWidget);
       expect(find.text('Giá đã bao gồm thuế'), findsOneWidget);
       expect(find.textContaining('Cọc hoàn lại: 500000 VND'), findsOneWidget);
+      expect(find.textContaining('miễn 15 phút'), findsOneWidget);
+      expect(find.textContaining('50.000 ₫'), findsOneWidget);
+      expect(find.textContaining('lateFeePerHour'), findsNothing);
       expect(
         find.textContaining('Xe ga mới, bảo dưỡng định kỳ.'),
         findsOneWidget,
@@ -65,7 +68,11 @@ final class _FakeRepo implements CommercialBookingRepository {
     priceIncludesTax: true,
     refundableDepositAmount: 500000,
     capacity: 2,
-    attributes: const {'helmetIncluded': '2 mũ bảo hiểm'},
+    attributes: const {
+      'helmetIncluded': '2 mũ bảo hiểm',
+      'lateFeePerHour': 50000,
+      'lateGraceMinutes': 15,
+    },
     coverImageUrl: null,
     poiId: 352,
     fulfilmentLocationLabel: 'Sân bay Đà Nẵng',
@@ -102,7 +109,10 @@ final class _FakeRepo implements CommercialBookingRepository {
   }) async => const [];
 
   @override
-  Future<num> cancel(int id) async => 0;
+  Future<TravelerServiceRequest> requestById(int id) =>
+      throw UnimplementedError();
+  @override
+  Future<num> cancel(int id, {required num expectedRefund}) async => 0;
 
   @override
   Future<ServiceCheckout> createPayment(int id) => throw UnimplementedError();

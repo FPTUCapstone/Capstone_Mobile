@@ -27,6 +27,65 @@ void main() {
     return CommercialBookingApi(client, storage);
   }
 
+  test(
+    'a notification fetches a single owned booking even outside page one',
+    () async {
+      final api = await apiAnswering(
+        200,
+        jsonEncode({
+          'id': 42,
+          'requestCode': 'SR-42',
+          'serviceName': 'Vision',
+          'status': 'Confirmed',
+          'serviceCategory': 'Vehicle',
+          'quantity': 2,
+          'startsAt': '2026-12-20T10:00:00Z',
+          'refundableDepositAmount': 500000,
+          'hasServiceUse': true,
+          'latePolicy': {'perHour': 50000, 'graceMinutes': 15, 'cap': 150000},
+        }),
+      );
+      final booking = await api.requestById(42);
+      expect(booking.slip?.security, 1000000);
+      expect(booking.slip?.lateFee?.cap, 150000);
+      expect(booking.hasServiceUse, isTrue);
+      await expectLater(api.requestById(43), throwsA(isA<Failure>()));
+      for (final status in [403, 404]) {
+        final denied = await apiAnswering(status, '{}');
+        await expectLater(
+          denied.requestById(42),
+          throwsA(isA<PermissionFailure>()),
+        );
+      }
+    },
+  );
+
+  test(
+    'traveler cancellation always binds the quote, including zero',
+    () async {
+      for (final quote in [0, 150000]) {
+        final api = await apiAnswering(200, '{"refundAmount":$quote}');
+        late Uri uri;
+        api.client.dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (r, h) {
+              uri = r.uri;
+              h.next(r);
+            },
+          ),
+        );
+        expect(await api.cancel(5, expectedRefund: quote), quote);
+        expect(uri.path, '/api/v1/traveler/service-booking-requests/5/cancel');
+        expect(uri.queryParameters['expectedRefund'], '$quote');
+      }
+      final api = await apiAnswering(409, '{}');
+      await expectLater(
+        api.cancel(5, expectedRefund: 150000),
+        throwsA(isA<ConflictFailure>()),
+      );
+    },
+  );
+
   test('opens only HTTPS checkouts and the local mock page', () async {
     Future<ServiceCheckout> checkout(String url) async =>
         (await apiAnswering(200, '{"checkoutUrl":"$url"}')).createPayment(5);
@@ -143,6 +202,7 @@ void main() {
 
       final request = (
         serviceId: 9,
+        expectedTerms: '500000-50000-15-150000',
         startsAt: DateTime.utc(2026, 12, 1),
         endsAt: null as DateTime?,
         quantity: 1,
@@ -160,7 +220,8 @@ void main() {
         (await api().submit(request, 'app-restarted')).requestCode,
         'SR-18',
       );
-      await api().submit(request, 'intentional-new-request');
+      expect((await api().submit(request, 'intentional-new-request')).id, 18);
+      expect(adapter.terms, everyElement('500000-50000-15-150000'));
       expect(adapter.keys, [
         'original-key',
         'original-key',
@@ -215,6 +276,7 @@ final class _FixedAdapter implements HttpClientAdapter {
 }
 
 final class _BookingAdapter implements HttpClientAdapter {
+  final terms = <Object?>[];
   final keys = <Object?>[];
   Map<String, dynamic>? catalogQuery;
 
@@ -235,6 +297,7 @@ final class _BookingAdapter implements HttpClientAdapter {
       );
     }
     keys.add(options.headers['Idempotency-Key']);
+    terms.add((options.data as Map)['expectedTerms']);
     if (keys.length == 1) {
       throw DioException(
         requestOptions: options,
@@ -242,7 +305,7 @@ final class _BookingAdapter implements HttpClientAdapter {
       );
     }
     return ResponseBody.fromString(
-      '{"requestCode":"SR-18","status":"PendingConfirmation","estimatedAmount":120000}',
+      '{"id":18,"requestCode":"SR-18","status":"PendingConfirmation","estimatedAmount":120000}',
       200,
       headers: {
         Headers.contentTypeHeader: [Headers.jsonContentType],
