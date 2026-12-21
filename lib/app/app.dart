@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:trip_mate_mobile/app/emergency_push_handler.dart';
 import 'package:trip_mate_mobile/app/router/app_router.dart';
 import 'package:trip_mate_mobile/app/router/app_routes.dart';
+import 'package:trip_mate_mobile/app/service_push_tap_handler.dart';
 import 'package:trip_mate_mobile/app/theme/app_theme.dart';
 import 'package:trip_mate_mobile/core/constants/app_constants.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
@@ -21,6 +22,7 @@ import 'package:trip_mate_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_state.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/pages/splash_page.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
 import 'package:trip_mate_mobile/features/messaging/domain/entities/location_share.dart';
 import 'package:trip_mate_mobile/features/messaging/presentation/cubit/itinerary_share_retry_store.dart';
 import 'package:trip_mate_mobile/features/operator_weather_safety/presentation/cubit/operator_safety_reviews_cubit.dart';
@@ -65,10 +67,28 @@ class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
   late final SessionCoordinator _sessionCoordinator = serviceLocator();
   late final GoRouter _router = createAppRouter(_sessionCubit);
   StreamSubscription<TripPushHint>? _pushSubscription;
+  StreamSubscription<TripPushHint>? _servicePushSubscription;
   StreamSubscription<EmergencyPushHint>? _emergencyPushSubscription;
   StreamSubscription<ChatPushHint>? _chatPushSubscription;
   AppLifecycleListener? _lifecycle;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  int _authGeneration = 0;
+  late final _servicePush = ServicePushTapHandler(
+    isTravelerSession: () =>
+        mounted &&
+        _sessionCubit.state.isAuthenticated &&
+        _sessionCubit.state.role == UserRole.traveler,
+    sessionGeneration: () => _authGeneration,
+    verifyBookingOwner: (bookingId) async {
+      if (!serviceLocator.isRegistered<CommercialBookingRepository>()) {
+        return false;
+      }
+      final booking = await serviceLocator<CommercialBookingRepository>()
+          .requestById(bookingId);
+      return booking.id == bookingId;
+    },
+    open: (location) => unawaited(_router.push(location)),
+  );
   late final _emergencyPush = EmergencyPushHandler(
     open: (location) => _router.push(location),
     refresh: (hint) async => switch (hint) {
@@ -98,6 +118,9 @@ class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
     if (serviceLocator.isRegistered<PushDeviceCoordinator>()) {
       final push = serviceLocator<PushDeviceCoordinator>();
       _pushSubscription = push.hints.listen(_handlePushHint);
+      _servicePushSubscription = push.serviceTaps.listen(
+        (hint) => unawaited(_servicePush.handle(hint)),
+      );
       _emergencyPushSubscription = push.emergencyHints.listen(
         (hint) => unawaited(_emergencyPush.handle(hint)),
       );
@@ -175,6 +198,7 @@ class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
       unawaited(publisher.stopAll().catchError((Object _) {}));
     }
     unawaited(_pushSubscription?.cancel());
+    unawaited(_servicePushSubscription?.cancel());
     unawaited(_emergencyPushSubscription?.cancel());
     unawaited(_chatPushSubscription?.cancel());
     _lifecycle?.dispose();
@@ -193,6 +217,7 @@ class _TripMateAppState extends State<TripMateApp> with WidgetsBindingObserver {
           final session = _sessionCubit.state;
           if (!session.isAuthenticated ||
               session.operation == AuthSessionOperation.signOut) {
+            _authGeneration++;
             locateOptional<ItineraryShareRetryStore>()?.clear();
             if (!session.isOfflineReadOnly ||
                 session.operation == AuthSessionOperation.signOut) {
