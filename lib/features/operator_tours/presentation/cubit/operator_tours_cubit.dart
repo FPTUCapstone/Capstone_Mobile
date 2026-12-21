@@ -14,6 +14,7 @@ final class OperatorToursState extends Equatable {
     this.page = 0,
     this.totalCount = 0,
     this.loadingMore = false,
+    this.reachedEnd = false,
     this.failure,
   });
   final OperatorToursStatus status;
@@ -24,9 +25,10 @@ final class OperatorToursState extends Equatable {
   final int page;
   final int totalCount;
   final bool loadingMore;
+  final bool reachedEnd;
   final Failure? failure;
 
-  bool get hasMore => items.length < totalCount;
+  bool get hasMore => !reachedEnd && items.length < totalCount;
 
   @override
   List<Object?> get props => [
@@ -36,6 +38,7 @@ final class OperatorToursState extends Equatable {
     page,
     totalCount,
     loadingMore,
+    reachedEnd,
     failure,
   ];
 }
@@ -46,12 +49,14 @@ final class OperatorToursCubit extends Cubit<OperatorToursState> {
     : _listTours = listTours,
       super(const OperatorToursState());
   final ListTourPackagesUseCase _listTours;
+  int _requestEpoch = 0;
 
   Future<void> load({TourPackageStatus? filter}) async {
+    final epoch = ++_requestEpoch;
     emit(OperatorToursState(filter: filter));
     try {
       final result = await _listTours(status: filter?.apiName, page: 1);
-      if (isClosed) return;
+      if (isClosed || epoch != _requestEpoch) return;
       emit(
         OperatorToursState(
           status: OperatorToursStatus.ready,
@@ -59,10 +64,12 @@ final class OperatorToursCubit extends Cubit<OperatorToursState> {
           filter: filter,
           page: result.page,
           totalCount: result.totalCount,
+          reachedEnd:
+              result.items.isEmpty || result.items.length >= result.totalCount,
         ),
       );
     } on Failure catch (failure) {
-      if (!isClosed) {
+      if (!isClosed && epoch == _requestEpoch) {
         emit(
           OperatorToursState(
             status: OperatorToursStatus.failure,
@@ -82,7 +89,9 @@ final class OperatorToursCubit extends Cubit<OperatorToursState> {
         state.status != OperatorToursStatus.ready) {
       return;
     }
+    final epoch = _requestEpoch;
     final filter = state.filter;
+    final nextPage = state.page + 1;
     emit(
       OperatorToursState(
         status: state.status,
@@ -91,25 +100,33 @@ final class OperatorToursCubit extends Cubit<OperatorToursState> {
         page: state.page,
         totalCount: state.totalCount,
         loadingMore: true,
+        reachedEnd: state.reachedEnd,
       ),
     );
     try {
-      final result = await _listTours(
-        status: filter?.apiName,
-        page: state.page + 1,
-      );
-      if (isClosed || state.filter != filter) return;
+      final result = await _listTours(status: filter?.apiName, page: nextPage);
+      if (isClosed || epoch != _requestEpoch || state.filter != filter) return;
+      final seen = {for (final item in state.items) item.id};
+      final appended = [
+        for (final item in result.items)
+          if (seen.add(item.id)) item,
+      ];
+      final merged = [...state.items, ...appended];
       emit(
         OperatorToursState(
           status: OperatorToursStatus.ready,
-          items: [...state.items, ...result.items],
+          items: merged,
           filter: filter,
           page: result.page,
           totalCount: result.totalCount,
+          reachedEnd:
+              result.items.isEmpty ||
+              appended.isEmpty ||
+              merged.length >= result.totalCount,
         ),
       );
     } on Failure catch (failure) {
-      if (!isClosed && state.filter == filter) {
+      if (!isClosed && epoch == _requestEpoch && state.filter == filter) {
         emit(
           OperatorToursState(
             status: OperatorToursStatus.ready,
@@ -117,6 +134,7 @@ final class OperatorToursCubit extends Cubit<OperatorToursState> {
             filter: filter,
             page: state.page,
             totalCount: state.totalCount,
+            reachedEnd: state.reachedEnd,
             failure: failure,
           ),
         );
