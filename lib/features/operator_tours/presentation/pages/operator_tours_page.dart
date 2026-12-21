@@ -132,44 +132,52 @@ final class _Body extends StatelessWidget {
             message: 'Hãy tạo gói tour đầu tiên để bắt đầu đón du khách.',
           );
         }
+        final hasFailureFooter = state.failure != null;
+        final footerCount =
+            (hasFailureFooter ? 1 : 0) + (state.hasMore ? 1 : 0);
         return RefreshIndicator(
           color: c.brandTeal,
           onRefresh: () => context.read<OperatorToursCubit>().refresh(),
-          child: ListView(
+          child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.md,
               AppSpacing.sm,
               AppSpacing.md,
               96,
             ),
-            children: [
-              for (var i = 0; i < state.items.length; i++) ...[
-                if (i > 0) const SizedBox(height: AppSpacing.sm),
-                _OperatorTourListItem(
-                  tour: state.items[i],
-                  onTap: () => onOpen(
-                    context,
-                    AppRoutes.editTourPackagePath(state.items[i].id),
+            itemCount: state.items.length + footerCount,
+            itemBuilder: (context, index) {
+              if (index < state.items.length) {
+                final tour = state.items[index];
+                return Padding(
+                  padding: EdgeInsets.only(top: index > 0 ? AppSpacing.sm : 0),
+                  child: _OperatorTourListItem(
+                    tour: tour,
+                    onTap: () =>
+                        onOpen(context, AppRoutes.editTourPackagePath(tour.id)),
                   ),
-                ),
-              ],
-              if (state.failure != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                AppAlert(
-                  type: AppAlertType.error,
-                  message: state.failure!.message,
-                ),
-              ],
-              if (state.hasMore) ...[
-                const SizedBox(height: AppSpacing.md),
-                OutlinedButton(
+                );
+              }
+              final footerIndex = index - state.items.length;
+              if (hasFailureFooter && footerIndex == 0) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.md),
+                  child: AppAlert(
+                    type: AppAlertType.error,
+                    message: state.failure!.message,
+                  ),
+                );
+              }
+              return Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.md),
+                child: OutlinedButton(
                   onPressed: state.loadingMore
                       ? null
                       : () => context.read<OperatorToursCubit>().loadMore(),
                   child: Text(state.loadingMore ? 'Đang tải...' : 'Tải thêm'),
                 ),
-              ],
-            ],
+              );
+            },
           ),
         );
     }
