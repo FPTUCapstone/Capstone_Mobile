@@ -186,10 +186,12 @@ import 'package:trip_mate_mobile/features/poi/data/repositories/poi_discovery_re
 import 'package:trip_mate_mobile/features/poi/data/repositories/poi_favorite_repository_impl.dart';
 import 'package:trip_mate_mobile/features/poi/data/repositories/poi_repository_impl.dart';
 import 'package:trip_mate_mobile/features/poi/data/services/geolocator_poi_location_service.dart';
+import 'package:trip_mate_mobile/features/poi/data/services/geolocator_poi_route_origin_service.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_discovery_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_favorite_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_location_service.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_repository.dart';
+import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_route_origin_service.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_detail_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_favorite_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_location_use_case.dart';
@@ -201,6 +203,8 @@ import 'package:trip_mate_mobile/features/poi/presentation/cubit/favorite_pois_c
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_cubit.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_navigation_cubit.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_route_preview_cubit.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/data/datasources/post_trip_complaint_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/data/repositories/post_trip_complaint_repository_impl.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/domain/repositories/post_trip_complaint_repository.dart';
@@ -257,6 +261,8 @@ import 'package:trip_mate_mobile/features/traveler/data/repositories/travel_pref
 import 'package:trip_mate_mobile/features/traveler/data/repositories/traveler_profile_repository_impl.dart';
 import 'package:trip_mate_mobile/features/traveler/data/services/foreground_group_location_publisher.dart';
 import 'package:trip_mate_mobile/features/traveler/data/services/geolocator_navigation_location_tracker.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/address_search_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/external_review_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/group_location_repository.dart';
@@ -466,6 +472,30 @@ Future<void> configureDependencies({AppConfig? config}) async {
       ),
     )
     ..registerFactory<PoiDetailCubit>(() => PoiDetailCubit(serviceLocator()))
+    // Directions to one POI, outside any itinerary (Mapbox Directions over
+    // HTTP like UC-13, as agreed by the team on 21/12/2026).
+    ..registerLazySingleton<PoiRouteOriginService>(
+      GeolocatorPoiRouteOriginService.new,
+    )
+    ..registerFactoryParam<PoiRoutePreviewCubit, NavigationCoordinate, void>(
+      (destination, _) => PoiRoutePreviewCubit(
+        destination: destination,
+        directions: serviceLocator(),
+        originService: serviceLocator(),
+      ),
+    )
+    ..registerFactoryParam<
+      PoiNavigationCubit,
+      NavigationCoordinate,
+      TransportMode
+    >(
+      (destination, mode) => PoiNavigationCubit(
+        destination: destination,
+        tracker: serviceLocator(),
+        directions: serviceLocator(),
+        initialMode: mode,
+      ),
+    )
     ..registerLazySingleton<PoiFavoriteRemoteDataSource>(
       () => DioPoiFavoriteRemoteDataSource(serviceLocator()),
     )
