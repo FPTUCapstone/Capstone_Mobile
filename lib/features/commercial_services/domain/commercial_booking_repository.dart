@@ -1,4 +1,5 @@
 import 'package:trip_mate_mobile/features/commercial_services/domain/service_followup.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_terms.dart';
 
 typedef CommercialOption = ({
   Map<String, Object?> attributes,
@@ -17,6 +18,11 @@ typedef CommercialOption = ({
 typedef CommercialSlot = ({DateTime startsAt, int remainingQuantity});
 typedef CommercialBookingRequest = ({
   String? expectedTerms,
+
+  /// TM-253 (D3): the unit price and unit the traveler saw; the server
+  /// refuses the request if the provider changed them in the meantime.
+  num? expectedPriceAmount,
+  String? expectedPriceUnit,
   int serviceId,
   DateTime startsAt,
   DateTime? endsAt,
@@ -47,6 +53,11 @@ typedef BookingSlip = ({
   num security,
   num? actualAmount,
   ({num perHour, int graceMinutes, num? cap})? lateFee,
+
+  /// TM-253 (D3): when the booking's terms were frozen; null for a booking
+  /// made before that release, whose slip shows the provider's current details.
+  DateTime? termsSavedAt,
+  ServiceCancellationRule cancellationRule,
 });
 
 typedef TravelerServiceRequest = ({

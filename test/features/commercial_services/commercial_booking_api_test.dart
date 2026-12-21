@@ -203,6 +203,8 @@ void main() {
       final request = (
         serviceId: 9,
         expectedTerms: '500000-50000-15-150000',
+        expectedPriceAmount: null as num?,
+        expectedPriceUnit: null as String?,
         startsAt: DateTime.utc(2026, 12, 1),
         endsAt: null as DateTime?,
         quantity: 1,

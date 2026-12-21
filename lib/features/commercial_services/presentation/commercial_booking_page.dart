@@ -7,8 +7,10 @@ import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/app/theme/app_typography.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_terms.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/vehicle_booking_terms.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_cancellation_terms.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/service_payment_text.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/vehicle_booking_terms_text.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_alert.dart';
@@ -140,6 +142,8 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
     final terms = _terms;
     final request = (
       expectedTerms: terms?.code,
+      expectedPriceAmount: option.priceAmount,
+      expectedPriceUnit: option.priceUnit,
       serviceId: option.id,
       startsAt: slot.startsAt,
       endsAt: _computedEndsAt,
@@ -171,10 +175,20 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                 _isPrepaid
                     ? '$prepaidNotice\n\n$serviceRefundPolicyNotice'
                     : _isVehicle
-                    ? 'Nhà cung cấp sẽ xác nhận trong 24 giờ. Bạn thanh toán tiền thuê và đặt cọc (nếu có) trực tiếp khi nhận xe.'
+                    ? 'Bạn thanh toán tiền thuê và tiền bảo đảm (nếu có) trực tiếp khi nhận xe.'
                     : _isRestaurant
-                    ? 'Nhà hàng sẽ xác nhận giữ bàn trong 24 giờ. Bạn thanh toán theo hóa đơn thực tế tại nhà hàng.'
-                    : 'Nhà cung cấp sẽ xem xét yêu cầu. Bạn thanh toán trực tiếp khi sử dụng dịch vụ.',
+                    ? 'Bạn thanh toán theo hóa đơn thực tế tại nhà hàng.'
+                    : 'Bạn thanh toán trực tiếp khi sử dụng dịch vụ.',
+              ),
+              const SizedBox(height: 12),
+              // TM-253 (D4): the deadline the provider gets for this request.
+              Text(
+                'Đối tác trả lời trước ${_vietnamTime(responseDeadlineFor(slot.startsAt))}. Quá hạn này yêu cầu tự hết hạn.',
+              ),
+              const SizedBox(height: 12),
+              ServiceCancellationTerms(
+                rule: cancellationRuleFor(prepaid: _isPrepaid),
+                providerNote: option.cancellationPolicySummary,
               ),
               if (terms != null) ...[
                 const SizedBox(height: 12),
@@ -494,7 +508,13 @@ final class _CommercialBookingPageState extends State<CommercialBookingPage> {
                                     ),
                                   );
                                 }
-                                final slots = snapshot.data!;
+                                // TM-253 (D4): a request needs an hour's notice.
+                                final slots = snapshot.data!
+                                    .where(
+                                      (item) =>
+                                          isRequestableStart(item.startsAt),
+                                    )
+                                    .toList();
                                 if (slots.isEmpty) {
                                   return Text(
                                     'Chưa có khung giờ còn chỗ.',

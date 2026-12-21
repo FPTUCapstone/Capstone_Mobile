@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_cancellation_terms.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/service_payment_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -34,7 +35,6 @@ class ServiceConfirmationSlip extends StatelessWidget {
       'Điện thoại': s.phone,
       'Email': s.email,
       'Ghi chú': s.note,
-      'Điều kiện hủy': s.policy,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -102,7 +102,26 @@ class ServiceConfirmationSlip extends StatelessWidget {
             'Xem biên bản để kiểm tra khoản đã thu, phụ phí và tiền cọc thực nhận.',
           ),
         const SizedBox(height: 8),
+        ServiceCancellationTerms(
+          rule: s.cancellationRule,
+          providerNote: s.policy,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          s.termsSavedAt == null
+              ? 'Đơn đặt trước khi TripMate lưu điều kiện theo đơn: địa điểm, hướng dẫn và lưu ý hiển thị theo thông tin hiện tại của đối tác.'
+              : 'Điều kiện đã chốt lúc ${_vietnam(s.termsSavedAt!)}. Đối tác sửa dịch vụ sau đó không làm thay đổi đơn này.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
       ],
     );
   }
+}
+
+/// `HH:mm dd/MM/yyyy` in Vietnam time (UTC+7, no daylight saving).
+String _vietnam(DateTime instant) {
+  final t = instant.toUtc().add(const Duration(hours: 7));
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${two(t.hour)}:${two(t.minute)} ${two(t.day)}/${two(t.month)}/${t.year}';
 }

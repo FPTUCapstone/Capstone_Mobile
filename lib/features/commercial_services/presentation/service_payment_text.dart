@@ -1,7 +1,7 @@
 /// Wording shared by the screens that tell a traveler how a service is paid
 /// (TM-231). The refund tiers are the backend's (48 and 24 hours of notice).
 const prepaidNotice =
-    'Nhà cung cấp xác nhận trong 24 giờ. Sau khi được xác nhận, bạn thanh toán trực tuyến toàn bộ số tiền qua payOS trước hạn để giữ chỗ.';
+    'Nhà cung cấp trả lời trước giờ bắt đầu ít nhất 30 phút. Sau khi được xác nhận, bạn thanh toán trực tuyến toàn bộ số tiền qua payOS trước hạn để giữ chỗ.';
 
 const serviceRefundPolicyNotice =
     'Hủy sau khi thanh toán: trước giờ bắt đầu từ 48 giờ hoàn 100%, từ 24 đến dưới 48 giờ hoàn 50%, dưới 24 giờ không hoàn. Nhà cung cấp hủy thì hoàn 100%.';

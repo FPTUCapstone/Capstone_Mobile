@@ -139,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButton<CommercialSlot>));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('27/11/2026 · 14:00').last);
+    await tester.tap(find.text('27/11/2030 · 14:00').last);
     await tester.pumpAndSettle();
 
     final fields = find.byType(TextFormField);
@@ -156,7 +156,7 @@ void main() {
     expect(repository.request?.serviceId, 3);
     expect(repository.request?.expectedTerms, isNull);
     expect(repository.request?.itineraryId, 11);
-    expect(repository.request?.startsAt, DateTime.utc(2026, 11, 27, 7));
+    expect(repository.request?.startsAt, DateTime.utc(2030, 11, 27, 7));
     expect(repository.key, isNotEmpty);
     expect(find.text('Yêu cầu SR-42'), findsOneWidget);
     expect(find.text('Chờ nhà cung cấp xác nhận'), findsOneWidget);
@@ -184,7 +184,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byType(DropdownButton<CommercialSlot>));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('27/11/2026 · 14:00').last);
+        await tester.tap(find.text('27/11/2030 · 14:00').last);
         await tester.pumpAndSettle();
         expect(find.textContaining('miễn 15 phút'), findsOneWidget);
         final fields = find.byType(TextFormField);
@@ -421,12 +421,12 @@ final class _Repository implements CommercialBookingRepository {
         serviceName: 'Double room',
         serviceCategory: 'Restaurant',
         status: cancelledId == null ? 'PendingConfirmation' : 'Cancelled',
-        startsAt: DateTime.utc(2026, 11, 27, 7),
+        startsAt: DateTime.utc(2030, 11, 27, 7),
         endsAt: null,
         quantity: 1,
         estimatedAmount: 120000,
         rejectionReason: null,
-        responseDeadlineUtc: DateTime.utc(2026, 11, 28, 7),
+        responseDeadlineUtc: DateTime.utc(2030, 11, 28, 7),
         amountDueOnline: 0,
         amountPaid: 0,
         paymentDeadline: null,
@@ -497,7 +497,7 @@ final class _Repository implements CommercialBookingRepository {
   @override
   Future<List<CommercialSlot>> availability(int serviceId) async =>
       await fetchAvailability?.call(serviceId) ??
-      [(startsAt: DateTime.utc(2026, 11, 27, 7), remainingQuantity: 2)];
+      [(startsAt: DateTime.utc(2030, 11, 27, 7), remainingQuantity: 2)];
 
   @override
   Future<CommercialBookingReceipt> submit(

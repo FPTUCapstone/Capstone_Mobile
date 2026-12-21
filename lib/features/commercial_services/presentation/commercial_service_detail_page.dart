@@ -6,8 +6,10 @@ import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_terms.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/vehicle_booking_terms.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_cancellation_terms.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/service_payment_text.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/vehicle_booking_terms_text.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
@@ -229,14 +231,15 @@ final class _CommercialServiceDetailPageState
                     ].join('\n\n'),
                   ),
                 ],
-                if (detail.cancellationPolicySummary != null &&
-                    detail.cancellationPolicySummary!.trim().isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  _SectionCard(
-                    title: 'Chính sách hủy',
-                    body: detail.cancellationPolicySummary!.trim(),
+                // TM-253 (D2, D3): TripMate's table, with the provider text as a note.
+                const SizedBox(height: AppSpacing.md),
+                AppCard(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: ServiceCancellationTerms(
+                    rule: cancellationRuleFor(prepaid: detail.prepaid),
+                    providerNote: detail.cancellationPolicySummary,
                   ),
-                ],
+                ),
                 if (attributes != null && attributes.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.md),
                   AppCard(
