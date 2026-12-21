@@ -70,4 +70,13 @@ final class PoiDiscoveryRepositoryImpl implements PoiDiscoveryRepository {
       throw ErrorMapper.toFailure(error);
     }
   }
+
+  @override
+  Future<void> sendNotInterested(int poiId) async {
+    try {
+      await _remoteDataSource.sendNotInterested(poiId);
+    } on Object catch (error) {
+      throw ErrorMapper.toFailure(error);
+    }
+  }
 }

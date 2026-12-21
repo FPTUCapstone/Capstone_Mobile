@@ -16,4 +16,8 @@ abstract interface class PoiDiscoveryRepository {
   Future<List<PoiCategoryOption>> getCategories();
 
   Future<Set<int>> getFavoriteStatuses(List<int> poiIds);
+
+  /// "Không quan tâm" on a place promoted in "Dành cho bạn": an explicit
+  /// dislike from Explore, so the ranking stops promoting it.
+  Future<void> sendNotInterested(int poiId);
 }
