@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_guide.dart';
-import 'package:trip_mate_mobile/features/poi/domain/services/pedestrian_zones.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/theme/poi_palette.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_section_card.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -192,59 +191,6 @@ class PoiContactCard extends StatelessWidget {
                 subtitle: const Text('Mở trang web'),
                 onTap: () => _open(context, launchLink, websiteUri),
               ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Walking-street hours for places in a zone such as the Hội An old town.
-class PoiPedestrianZoneNotice extends StatelessWidget {
-  const PoiPedestrianZoneNotice({required this.zone, this.now, super.key});
-
-  final PedestrianZone zone;
-
-  /// Defaults to the device clock.
-  final DateTime? now;
-
-  @override
-  Widget build(BuildContext context) {
-    final restricted = zone.isRestrictedAt(now ?? DateTime.now());
-    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: const Color(0xFF7A4A12),
-      fontWeight: FontWeight.w600,
-      height: 1.45,
-    );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF4E5),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(
-              Icons.two_wheeler_outlined,
-              size: 18,
-              color: Color(0xFF7A4A12),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(zone.notice, style: style),
-                  if (restricted)
-                    Text(
-                      'Đang trong giờ hạn chế xe.',
-                      style: style?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                ],
-              ),
-            ),
           ],
         ),
       ),

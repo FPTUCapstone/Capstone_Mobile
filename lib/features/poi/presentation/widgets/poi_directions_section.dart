@@ -1,41 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trip_mate_mobile/features/poi/domain/services/pedestrian_zones.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_route_preview_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_route_preview_state.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/theme/poi_palette.dart';
-import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_detail_content_cards.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_directions_texts.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
 import 'package:trip_mate_mobile/features/traveler/presentation/helpers/navigation_formatters.dart';
 
-/// Who may open live guidance from the POI screen.
-enum PoiNavigationAccess {
-  /// A Traveler opens the guidance screen.
-  start,
-
-  /// A guest signs in first, then comes back to the guidance screen.
-  signIn,
-
-  /// A Tour Operator: no guidance button.
-  none,
-}
-
-/// "Chỉ đường đến đây" inside the location card: travel mode, route preview
-/// for everyone, and the live guidance button. Reads [PoiRoutePreviewCubit].
+/// "Khoảng cách đến đây" inside the location card: road distance, time and
+/// arrival on foot and by motorbike or car. Information only, no live
+/// guidance (21/12/2026 decision). Reads [PoiRoutePreviewCubit].
 class PoiDirectionsSection extends StatelessWidget {
-  const PoiDirectionsSection({
-    required this.navigationAccess,
-    required this.onStartNavigation,
-    this.pedestrianZone,
-    super.key,
-  });
-
-  final PoiNavigationAccess navigationAccess;
-
-  /// Opens guidance with the selected mode (sign-in first for a guest).
-  final ValueChanged<TransportMode> onStartNavigation;
-  final PedestrianZone? pedestrianZone;
+  const PoiDirectionsSection({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -44,104 +20,32 @@ class PoiDirectionsSection extends StatelessWidget {
         final cubit = context.read<PoiRoutePreviewCubit>();
         final textTheme = Theme.of(context).textTheme;
         if (state.status == PoiRoutePreviewStatus.unavailable) {
-          return _Note(text: poiDirectionsUnavailableMessage);
+          return const _Note(text: poiDirectionsUnavailableMessage);
         }
-        final zone = state.mode == TransportMode.walking
-            ? null
-            : pedestrianZone;
         return Column(
           key: const ValueKey('poi-directions-section'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Chỉ đường đến đây',
+              'Khoảng cách đến đây',
               style: textTheme.titleSmall?.copyWith(
                 color: PoiPalette.navy,
                 fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: 8),
-            PoiTravelModePicker(
-              mode: state.mode,
-              onChanged: state.isBusy && state.origin == null
-                  ? null
-                  : cubit.changeMode,
-            ),
-            if (state.mode == TransportMode.motorbike) ...[
-              const SizedBox(height: 6),
-              _Note(text: poiMotorbikeNote),
-            ],
-            if (zone != null) ...[
-              const SizedBox(height: 8),
-              PoiPedestrianZoneNotice(zone: zone),
-            ],
-            const SizedBox(height: 8),
             _PreviewStatus(state: state),
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: state.isBusy ? null : cubit.preview,
               icon: const Icon(Icons.my_location, size: 18),
-              label: const Text('Xem tuyến từ vị trí của tôi'),
+              label: const Text('Xem khoảng cách từ vị trí của tôi'),
             ),
-            if (navigationAccess != PoiNavigationAccess.none) ...[
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                onPressed: () => onStartNavigation(state.mode),
-                style: FilledButton.styleFrom(
-                  backgroundColor: PoiPalette.tealDark,
-                  foregroundColor: Colors.white,
-                ),
-                icon: const Icon(Icons.navigation_outlined, size: 18),
-                label: const Text('Bắt đầu dẫn đường'),
-              ),
-              if (navigationAccess == PoiNavigationAccess.signIn) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'Cần đăng nhập để bắt đầu dẫn đường.',
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodySmall?.copyWith(color: PoiPalette.muted),
-                ),
-              ],
-            ],
+            const SizedBox(height: 6),
+            const _Note(text: poiDistanceFootnote),
           ],
         );
       },
-    );
-  }
-}
-
-/// Đi bộ / Xe máy / Ô tô.
-class PoiTravelModePicker extends StatelessWidget {
-  const PoiTravelModePicker({
-    required this.mode,
-    required this.onChanged,
-    super.key,
-  });
-
-  final TransportMode mode;
-  final ValueChanged<TransportMode>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final onChanged = this.onChanged;
-    return SegmentedButton<TransportMode>(
-      showSelectedIcon: false,
-      segments: [
-        for (final item in poiTravelModes)
-          ButtonSegment(
-            value: item,
-            label: Text(poiTravelModeLabel(item)),
-            icon: Icon(switch (item) {
-              TransportMode.walking => Icons.directions_walk,
-              TransportMode.motorbike => Icons.two_wheeler,
-              _ => Icons.directions_car,
-            }, size: 18),
-          ),
-      ],
-      selected: {mode},
-      onSelectionChanged: onChanged == null
-          ? null
-          : (selection) => onChanged(selection.first),
     );
   }
 }
@@ -154,8 +58,6 @@ class _PreviewStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<PoiRoutePreviewCubit>();
-    final textTheme = Theme.of(context).textTheme;
-    final route = state.route;
     switch (state.status) {
       case PoiRoutePreviewStatus.idle:
       case PoiRoutePreviewStatus.unavailable:
@@ -163,23 +65,27 @@ class _PreviewStatus extends StatelessWidget {
       case PoiRoutePreviewStatus.locating:
         return const _Note(text: 'Đang xác định vị trí của bạn…');
       case PoiRoutePreviewStatus.routing:
-        return const _Note(text: 'Đang tìm đường…');
-      case PoiRoutePreviewStatus.ready when route != null:
-        return Text(
-          '${formatNavigationDistance(route.distanceMeters)} · '
-          '${formatNavigationDuration(route.durationSeconds)} '
-          '(${poiTravelModeLabel(state.mode).toLowerCase()})',
-          key: const ValueKey('poi-route-summary'),
-          style: textTheme.titleMedium?.copyWith(
-            color: PoiPalette.tealDark,
-            fontWeight: FontWeight.w800,
-          ),
-        );
+        return const _Note(text: 'Đang tính khoảng cách…');
       case PoiRoutePreviewStatus.ready:
-        return const SizedBox.shrink();
+        final both = poiTravelModes.every((m) => state.routeFor(m) != null);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final mode in poiTravelModes) ...[
+              _ModeRow(mode: mode, state: state),
+              const SizedBox(height: 8),
+            ],
+            if (both)
+              const _Note(
+                text: 'Chạm một phương tiện để xem tuyến trên bản đồ.',
+              ),
+          ],
+        );
       case PoiRoutePreviewStatus.far:
         final km = ((state.straightDistanceMeters ?? 0) / 1000).round();
-        return _Note(text: 'Bạn đang cách điểm này khoảng $km km.');
+        return _Note(
+          text: 'Bạn đang cách điểm này khoảng $km km (đường chim bay).',
+        );
       case PoiRoutePreviewStatus.permissionDenied:
         return _Problem(
           text: poiLocationPermissionMessage,
@@ -205,6 +111,101 @@ class _PreviewStatus extends StatelessWidget {
           onAction: cubit.retry,
         );
     }
+  }
+}
+
+/// One travel mode: distance · time and arrival, or why it has no route.
+/// Tapping it draws its route on the map.
+class _ModeRow extends StatelessWidget {
+  const _ModeRow({required this.mode, required this.state});
+
+  final TransportMode mode;
+  final PoiRoutePreviewState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final route = state.routeFor(mode);
+    final computedAt = state.computedAt;
+    final selected = route != null && state.selected == mode;
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      selected: selected,
+      child: Material(
+        key: ValueKey('poi-distance-${mode.name}'),
+        color: selected ? PoiPalette.tealSoft : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: selected ? PoiPalette.tealDark : PoiPalette.line,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: route == null
+              ? null
+              : () => context.read<PoiRoutePreviewCubit>().select(mode),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  mode == TransportMode.walking
+                      ? Icons.directions_walk
+                      : Icons.two_wheeler,
+                  color: PoiPalette.teal,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        poiTravelModeLabel(mode),
+                        style: textTheme.labelLarge?.copyWith(
+                          color: PoiPalette.navy,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (route != null) ...[
+                        Text(
+                          '${formatNavigationDistance(route.distanceMeters)} · '
+                          '${formatNavigationDuration(route.durationSeconds)}',
+                          style: textTheme.titleMedium?.copyWith(
+                            color: PoiPalette.tealDark,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (computedAt != null)
+                          Text(
+                            'Nếu đi ngay, đến khoảng '
+                            '${poiArrivalClock(computedAt, route.durationSeconds)}',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: PoiPalette.muted,
+                            ),
+                          ),
+                      ] else
+                        Text(
+                          poiRouteFailureMessage(state.failureFor(mode)),
+                          style: textTheme.bodySmall?.copyWith(
+                            color: const Color(0xFF7A3E34),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (selected)
+                  const Icon(
+                    Icons.check_circle,
+                    size: 20,
+                    color: PoiPalette.tealDark,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
