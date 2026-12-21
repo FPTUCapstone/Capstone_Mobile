@@ -36,16 +36,19 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
   final ChatPushMessaging? _chatMessaging;
   final Future<void> Function()? _clearDisplayed;
   final _hints = StreamController<TripPushHint>.broadcast();
+  final _serviceTaps = StreamController<TripPushHint>.broadcast();
   final _emergencyHints = StreamController<EmergencyPushHint>.broadcast();
   final _chatHints = StreamController<ChatPushHint>.broadcast();
   final _handledEmergencyKeys = <String>{};
   final _handledChatKeys = <String>{};
+  final _handledServiceKeys = <String>{};
   final _permissionDenied = ValueNotifier<bool>(false);
 
   /// A tap made while signed out: only route identifiers, held in memory until
   /// sign-in, where the route guards and REST decide what may be shown.
   EmergencyPushHint? _pendingEmergencyTap;
   ChatPushHint? _pendingChatTap;
+  TripPushHint? _pendingServiceTap;
   final List<StreamSubscription<Object?>> _subscriptions = [];
   bool _authenticated = false;
   bool _listening = false;
@@ -53,6 +56,9 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
   final Set<String> _handledHintKeys = {};
 
   Stream<TripPushHint> get hints => _hints.stream;
+
+  /// Service booking push taps, deduplicated per notification ID.
+  Stream<TripPushHint> get serviceTaps => _serviceTaps.stream;
 
   /// UC-70 hints, once per logical notice. A hint only asks for a REST refresh.
   Stream<EmergencyPushHint> get emergencyHints => _emergencyHints.stream;
@@ -74,6 +80,10 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
     if (_pendingChatTap case final chatTap?) {
       _pendingChatTap = null;
       _forwardChat(chatTap);
+    }
+    if (_pendingServiceTap case final serviceTap?) {
+      _pendingServiceTap = null;
+      _forwardServiceTap(serviceTap);
     }
     await _forwardInitialHints();
     try {
@@ -101,7 +111,13 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
   Future<void> _forwardInitialHints() async {
     try {
       final initial = await _messaging.getInitialHint();
-      if (initial != null) _forwardHint(initial);
+      if (initial != null) {
+        if (initial.isServiceBooking) {
+          _forwardServiceTap(initial);
+        } else {
+          _forwardHint(initial);
+        }
+      }
       final initialEmergency = await _emergencyMessaging
           ?.getInitialEmergencyHint();
       if (initialEmergency != null) _forwardEmergency(initialEmergency);
@@ -117,6 +133,8 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
     _authenticated = false;
     _handledEmergencyKeys.clear();
     _handledChatKeys.clear();
+    _handledServiceKeys.clear();
+    _pendingServiceTap = null;
     // Nothing shown to this account may stay behind for the next one.
     await _clearDisplayed?.call();
     // Fire-and-forget: device removal is best effort and must not block logout.
@@ -206,14 +224,28 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
       )
       ..add(
         _messaging.foregroundHints.listen((hint) {
-          if (_authenticated) _forwardHint(hint);
+          if (_authenticated && !hint.isServiceBooking) _forwardHint(hint);
         }),
       )
       ..add(
         _messaging.openedHints.listen((hint) {
-          if (_authenticated) _forwardHint(hint);
+          if (hint.isServiceBooking) {
+            if (_authenticated) {
+              _forwardServiceTap(hint);
+            } else {
+              _pendingServiceTap = hint;
+            }
+          } else if (_authenticated) {
+            _forwardHint(hint);
+          }
         }),
       );
+  }
+
+  void _forwardServiceTap(TripPushHint hint) {
+    if (!hint.opened || !hint.isServiceBooking) return;
+    final key = '${hint.bookingId}:${hint.notificationId}';
+    if (_handledServiceKeys.add(key)) _serviceTaps.add(hint);
   }
 
   void _forwardHint(TripPushHint hint) {
@@ -246,6 +278,7 @@ final class PushDeviceCoordinator implements PushDeviceLifecycle {
       await subscription.cancel();
     }
     await _hints.close();
+    await _serviceTaps.close();
     await _emergencyHints.close();
     await _chatHints.close();
     _permissionDenied.dispose();
