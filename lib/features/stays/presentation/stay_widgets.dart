@@ -159,6 +159,16 @@ final class StayOfferCard extends StatefulWidget {
 
 final class _StayOfferCardState extends State<StayOfferCard> {
   bool _busy = false;
+  String _conditions(StayOffer offer) {
+    final terms = offer.terms;
+    if (terms == null) return '';
+    return [
+      if (terms.securityPerRoom > 0)
+        'Cọc khi nhận phòng: ${formatServiceVnd(terms.securityPerRoom * offer.quantity)} (${formatServiceVnd(terms.securityPerRoom)}/phòng), thu riêng và hoàn sau đối chiếu.',
+      if (terms.perHour > 0)
+        'Trả trễ: miễn ${terms.graceMinutes} phút đầu, sau đó ${formatServiceVnd(terms.perHour)}/giờ cho mỗi phòng, làm tròn lên từng giờ${terms.cap == null ? '' : ', tối đa ${formatServiceVnd(terms.cap!)}/phòng'}.',
+    ].join('\n');
+  }
 
   Future<void> _accept() async {
     if (_busy) return;
@@ -172,9 +182,10 @@ final class _StayOfferCardState extends State<StayOfferCard> {
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('Xác nhận chấp nhận?'),
+        scrollable: true,
         content: Text(
           '${offer.quantity} phòng ${offer.serviceName}, tổng '
-          '${formatServiceVnd(offer.totalPrice)}.\n\n$next',
+          '${formatServiceVnd(offer.totalPrice)}.\n${_conditions(offer)}\n$next',
         ),
         actions: [
           TextButton(
@@ -189,6 +200,15 @@ final class _StayOfferCardState extends State<StayOfferCard> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    if (offer != widget.offer || !offer.expiresAt.isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Báo giá đã thay đổi hoặc hết hạn. Hãy kiểm tra lại.'),
+        ),
+      );
+      await widget.onChanged();
+      return;
+    }
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -235,6 +255,9 @@ final class _StayOfferCardState extends State<StayOfferCard> {
           const SizedBox(height: AppSpacing.xs),
           Text('${offer.quantity} phòng · ${offer.serviceName}'),
           Text('Tổng giá: ${formatServiceVnd(offer.totalPrice)}'),
+          if (offer.status == StayOfferStatus.open &&
+              _conditions(offer).isNotEmpty)
+            Text(_conditions(offer)),
           Text(
             prepaid
                 ? 'Thanh toán trực tuyến ${formatServiceVnd(offer.amountDueOnline)} sau khi chấp nhận'
@@ -256,7 +279,11 @@ final class _StayOfferCardState extends State<StayOfferCard> {
           if (offer.status == StayOfferStatus.accepted) ...[
             const SizedBox(height: AppSpacing.sm),
             FilledButton(
-              onPressed: () => context.push(AppRoutes.serviceRequests()),
+              onPressed: () => context.push(
+                (offer.bookingId ?? 0) > 0
+                    ? AppRoutes.serviceRequest(offer.bookingId!)
+                    : AppRoutes.serviceRequests(),
+              ),
               child: Text(
                 prepaid ? 'Xem đặt phòng và thanh toán' : 'Xem đặt phòng',
               ),

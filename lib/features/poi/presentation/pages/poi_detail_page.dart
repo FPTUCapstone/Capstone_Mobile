@@ -8,20 +8,35 @@ import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_cubi
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_state.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_state.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_route_preview_cubit.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_route_preview_state.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/theme/poi_palette.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/add_poi_to_itinerary_dialog.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_detail_content_cards.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_directions_section.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_image.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_location_card.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_section_card.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_status_and_rating.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/usecases/add_poi_to_itinerary_use_case.dart';
 import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
 
 class PoiDetailPage extends StatelessWidget {
-  const PoiDetailPage({this.isTraveler = false, this.itineraryId, super.key});
+  const PoiDetailPage({
+    this.isTraveler = false,
+    this.itineraryId,
+    this.launchLink = launchPoiLink,
+    super.key,
+  });
 
   /// A signed-in traveler gets the favorite heart.
   final bool isTraveler;
   final int? itineraryId;
+
+  /// Opens phone numbers and links outside the app.
+  final PoiLinkLauncher launchLink;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +69,7 @@ class PoiDetailPage extends StatelessWidget {
             detail: state.detail!,
             isTraveler: isTraveler,
             itineraryId: itineraryId,
+            launchLink: launchLink,
           ),
         };
       },
@@ -69,19 +85,109 @@ class PoiDetailPage extends StatelessWidget {
   }
 }
 
-class _PoiDetailContent extends StatelessWidget {
+class _PoiDetailContent extends StatefulWidget {
   const _PoiDetailContent({
     required this.detail,
     required this.isTraveler,
+    required this.launchLink,
     this.itineraryId,
   });
 
   final PoiDetail detail;
   final bool isTraveler;
   final int? itineraryId;
+  final PoiLinkLauncher launchLink;
+
+  @override
+  State<_PoiDetailContent> createState() => _PoiDetailContentState();
+}
+
+class _PoiDetailContentState extends State<_PoiDetailContent> {
+  final _locationKey = GlobalKey();
+
+  /// Null when directions are not registered (e.g. older widget tests).
+  PoiRoutePreviewCubit? _routePreview;
+
+  PoiDetail get detail => widget.detail;
+  bool get isTraveler => widget.isTraveler;
+  int? get itineraryId => widget.itineraryId;
+  PoiLinkLauncher get launchLink => widget.launchLink;
+
+  @override
+  void initState() {
+    super.initState();
+    if (serviceLocator.isRegistered<PoiRoutePreviewCubit>()) {
+      _routePreview = serviceLocator<PoiRoutePreviewCubit>(
+        param1: NavigationCoordinate(
+          latitude: detail.latitude,
+          longitude: detail.longitude,
+        ),
+      )..autoPreview();
+    }
+  }
+
+  @override
+  void dispose() {
+    _routePreview?.close();
+    super.dispose();
+  }
+
+  /// "Xem khoảng cách" near the top: brings the location card into view and
+  /// computes the distance from the user's position.
+  Future<void> _showDirections() async {
+    final target = _locationKey.currentContext;
+    if (target != null) {
+      await Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 350),
+        alignment: 0.1,
+      );
+    }
+    final preview = _routePreview;
+    if (preview != null &&
+        preview.state.status != PoiRoutePreviewStatus.ready) {
+      await preview.preview();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final preview = _routePreview;
+    final page = _buildPage(context);
+    return preview == null
+        ? page
+        : BlocProvider.value(value: preview, child: page);
+  }
+
+  Widget _buildLocationCard() {
+    final card = PoiLocationCard(
+      key: _locationKey,
+      name: detail.name,
+      latitude: detail.latitude,
+      longitude: detail.longitude,
+      address: detail.address,
+    );
+    if (_routePreview == null) return card;
+    return BlocBuilder<PoiRoutePreviewCubit, PoiRoutePreviewState>(
+      buildWhen: (previous, current) =>
+          previous.route != current.route || previous.origin != current.origin,
+      builder: (context, state) => PoiLocationCard(
+        key: _locationKey,
+        name: detail.name,
+        latitude: detail.latitude,
+        longitude: detail.longitude,
+        address: detail.address,
+        route: state.route,
+        origin: state.route == null ? null : state.origin,
+        directions: const PoiDirectionsSection(),
+      ),
+    );
+  }
+
+  Widget _buildPage(BuildContext context) {
+    final guide = detail.guide;
+    final visitTips = detail.visitTips;
+    final hasContact = detail.phoneNumber != null || detail.websiteUrl != null;
     return Scaffold(
       backgroundColor: PoiPalette.background,
       body: CustomScrollView(
@@ -181,6 +287,18 @@ class _PoiDetailContent extends StatelessWidget {
                           detail.costKind,
                         ),
                       ),
+                      if (_routePreview != null) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            key: const ValueKey('poi-directions-shortcut'),
+                            onPressed: _showDirections,
+                            icon: const Icon(Icons.straighten, size: 18),
+                            label: const Text('Xem khoảng cách'),
+                          ),
+                        ),
+                      ],
                       if (isTraveler) ...[
                         const SizedBox(height: 14),
                         Row(
@@ -232,7 +350,7 @@ class _PoiDetailContent extends StatelessWidget {
                         ),
                       ],
                       const SizedBox(height: 16),
-                      _SectionCard(
+                      PoiSectionCard(
                         title: 'Đặc tính tham quan',
                         child: Wrap(
                           spacing: 12,
@@ -268,7 +386,7 @@ class _PoiDetailContent extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
                       if (detail.description case final description?)
-                        _SectionCard(
+                        PoiSectionCard(
                           title: 'Giới thiệu',
                           child: Text(
                             description,
@@ -277,10 +395,18 @@ class _PoiDetailContent extends StatelessWidget {
                             ).textTheme.bodyLarge?.copyWith(height: 1.55),
                           ),
                         ),
+                      if (visitTips != null) ...[
+                        const SizedBox(height: 16),
+                        PoiVisitTipsCard(tips: visitTips),
+                      ],
+                      if (guide != null) ...[
+                        const SizedBox(height: 16),
+                        PoiGuideCard(guide: guide, launchLink: launchLink),
+                      ],
                       if (detail.tags.isNotEmpty) ...[
                         const SizedBox(height: 16),
-                        _SectionCard(
-                          title: 'Điểm nổi bật',
+                        PoiSectionCard(
+                          title: 'Từ khoá',
                           child: Wrap(
                             spacing: 8,
                             runSpacing: 8,
@@ -292,10 +418,20 @@ class _PoiDetailContent extends StatelessWidget {
                         ),
                       ],
                       const SizedBox(height: 16),
-                      _SectionCard(
+                      PoiSectionCard(
                         title: 'Giờ mở cửa',
                         child: _OpeningHoursTable(hours: detail.openingHours),
                       ),
+                      const SizedBox(height: 16),
+                      _buildLocationCard(),
+                      if (hasContact) ...[
+                        const SizedBox(height: 16),
+                        PoiContactCard(
+                          phoneNumber: detail.phoneNumber,
+                          websiteUrl: detail.websiteUrl,
+                          launchLink: launchLink,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -524,45 +660,6 @@ class _PhotoGalleryState extends State<_PhotoGallery> {
             ),
           ),
       ],
-    );
-  }
-}
-
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.title, required this.child});
-
-  final String title;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: PoiPalette.line),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: PoiPalette.navy,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 10),
-              child,
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

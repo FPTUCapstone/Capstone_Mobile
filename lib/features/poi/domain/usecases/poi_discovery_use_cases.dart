@@ -48,3 +48,11 @@ final class GetPoiFavoriteStatusesUseCase {
   Future<Set<int>> call(List<int> poiIds) =>
       _repository.getFavoriteStatuses(poiIds);
 }
+
+final class SendPoiNotInterestedUseCase {
+  const SendPoiNotInterestedUseCase(this._repository);
+
+  final PoiDiscoveryRepository _repository;
+
+  Future<void> call(int poiId) => _repository.sendNotInterested(poiId);
+}

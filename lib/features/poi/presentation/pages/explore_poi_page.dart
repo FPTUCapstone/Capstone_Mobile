@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -26,12 +28,16 @@ class ExplorePoiPage extends StatefulWidget {
     this.isTraveler = false,
     this.showCategoryPreview,
     this.onOpenTours,
+    this.onOpenPreferences,
     super.key,
   });
 
   final bool isTraveler;
   final bool? showCategoryPreview;
   final VoidCallback? onOpenTours;
+
+  /// Opens Travel Preferences; defaults to the traveler preferences route.
+  final Future<void> Function()? onOpenPreferences;
 
   @override
   State<ExplorePoiPage> createState() => _ExplorePoiPageState();
@@ -164,6 +170,13 @@ class _ExplorePoiPageState extends State<ExplorePoiPage> {
                           onAddToItinerary: canAddToItinerary
                               ? (poi) => _handleAddToItinerary(context, poi)
                               : null,
+                          onNotInterested:
+                              widget.isTraveler &&
+                                  state.feed == PoiFeed.personalized
+                              ? (poi) =>
+                                    _handleNotInterested(context, cubit, poi)
+                              : null,
+                          onOpenPreferences: () => _openPreferences(cubit),
                           onReset: () {
                             _searchController.clear();
                             cubit.resetFilters();
@@ -215,6 +228,45 @@ class _ExplorePoiPageState extends State<ExplorePoiPage> {
       return;
     }
     cubit.toggleFavorite(poi.id);
+  }
+
+  /// "Không quan tâm": hides the place at once, offers "Hoàn tác" for five
+  /// seconds, then sends the dislike unless the traveler undid it.
+  void _handleNotInterested(
+    BuildContext context,
+    PoiListCubit cubit,
+    PoiSummary poi,
+  ) {
+    if (!cubit.dismissNotInterested(poi.id)) return;
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final controller = messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Đã ẩn khỏi gợi ý.'),
+        duration: const Duration(seconds: 5),
+        persist: false,
+        action: SnackBarAction(
+          label: 'Hoàn tác',
+          onPressed: () => cubit.undoNotInterested(poi.id),
+        ),
+      ),
+    );
+    unawaited(
+      controller.closed.then((reason) {
+        if (reason != SnackBarClosedReason.action) {
+          unawaited(cubit.confirmNotInterested(poi.id));
+        }
+      }),
+    );
+  }
+
+  Future<void> _openPreferences(PoiListCubit cubit) async {
+    final open = widget.onOpenPreferences;
+    if (open != null) {
+      await open();
+    } else {
+      await context.push(AppRoutes.travelerPreferences);
+    }
+    if (mounted) await cubit.refresh();
   }
 
   Future<void> _handleAddToItinerary(
@@ -867,6 +919,29 @@ class _ExploreControls extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                 ] else ...[
+                  // Guests see the personal feed as an invitation to sign in.
+                  _CategoryChip(
+                    label: 'Dành cho bạn',
+                    selected: false,
+                    onSelected: () {
+                      _dismissKeyboard();
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            content: const Text(
+                              'Đăng nhập để nhận gợi ý theo sở thích.',
+                            ),
+                            persist: false,
+                            action: SnackBarAction(
+                              label: 'Đăng nhập',
+                              onPressed: () => context.go(AppRoutes.login),
+                            ),
+                          ),
+                        );
+                    },
+                  ),
+                  const SizedBox(width: 6),
                   FilterChip(
                     label: const Text('Đang mở cửa'),
                     selected: state.query.openNow,
@@ -1135,6 +1210,8 @@ class _PoiListBody extends StatelessWidget {
     required this.onToggleFavorite,
     required this.onReset,
     this.onAddToItinerary,
+    this.onNotInterested,
+    this.onOpenPreferences,
   });
 
   final PoiListState state;
@@ -1144,6 +1221,8 @@ class _PoiListBody extends StatelessWidget {
   final bool canAddToItinerary;
   final ValueChanged<PoiSummary> onToggleFavorite;
   final ValueChanged<PoiSummary>? onAddToItinerary;
+  final ValueChanged<PoiSummary>? onNotInterested;
+  final VoidCallback? onOpenPreferences;
   final VoidCallback onReset;
 
   @override
@@ -1231,6 +1310,31 @@ class _PoiListBody extends StatelessWidget {
                       ).textTheme.bodySmall?.copyWith(color: PoiPalette.muted),
                     ),
                   ],
+                  if (isTraveler &&
+                      state.feed == PoiFeed.personalized &&
+                      !state.hasPreferences &&
+                      onOpenPreferences != null) ...[
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Chọn sở thích để nhận gợi ý phù hợp hơn.',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: PoiPalette.muted),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: onOpenPreferences,
+                          style: TextButton.styleFrom(
+                            foregroundColor: PoiPalette.teal,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: const Text('Chọn sở thích'),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               );
             }
@@ -1248,6 +1352,9 @@ class _PoiListBody extends StatelessWidget {
               onAddToItinerary: canAddToItinerary && onAddToItinerary != null
                   ? () => onAddToItinerary!(poi)
                   : null,
+              onNotInterested: onNotInterested == null
+                  ? null
+                  : () => onNotInterested!(poi),
               onTap: () => context.push(AppRoutes.poiDetail(poi.id)),
             );
           },

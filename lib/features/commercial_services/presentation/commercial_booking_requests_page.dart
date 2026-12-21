@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:trip_mate_mobile/app/router/app_routes.dart';
 import 'package:trip_mate_mobile/app/theme/app_colors.dart';
 import 'package:trip_mate_mobile/app/theme/app_spacing.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_followup.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_confirmation_slip.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_followup_cubit.dart';
+import 'package:trip_mate_mobile/features/commercial_services/presentation/service_followup_panel.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/service_payment_text.dart';
 import 'package:trip_mate_mobile/features/trip_history/utils/trip_formatters.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
@@ -22,11 +28,13 @@ Future<bool> _openInBrowser(Uri url) async =>
 final class CommercialBookingRequestsPage extends StatefulWidget {
   const CommercialBookingRequestsPage({
     this.itineraryId,
+    this.bookingId,
     this.openCheckout = _openInBrowser,
     super.key,
   });
 
   final int? itineraryId;
+  final int? bookingId;
   final Future<bool> Function(Uri url) openCheckout;
 
   @override
@@ -39,8 +47,11 @@ final class _CommercialBookingRequestsPageState
     with WidgetsBindingObserver {
   final _requests = <TravelerServiceRequest>[];
   bool _loading = false;
+  int _loadGeneration = 0;
   bool _more = true;
   bool _loadingFailed = false;
+  String? _loadError;
+  int _revision = 0;
   int? _busyId;
 
   /// The request whose payOS page was opened; checked when the app comes back.
@@ -62,7 +73,11 @@ final class _CommercialBookingRequestsPageState
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final id = _awaitingReturn;
-    if (state != AppLifecycleState.resumed || id == null) return;
+    if (state != AppLifecycleState.resumed || _busyId != null) return;
+    if (id == null) {
+      if (ModalRoute.of(context)?.isCurrent == true) _load(reset: true);
+      return;
+    }
     _awaitingReturn = null;
     _checkPayment(id);
   }
@@ -130,37 +145,61 @@ final class _CommercialBookingRequestsPageState
       });
 
   Future<void> _load({required bool reset}) async {
-    if (_loading) return;
+    if ((_loading && !reset) || _busyId != null) return;
+    // A payment sync may finish while the pre-checkout read is still pending.
+    // A refresh supersedes that read, including any late error or loading flag.
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
       _loadingFailed = false;
+      _loadError = null;
     });
     try {
-      final page = await context.read<CommercialBookingCubit>().requests(
-        beforeId: reset || _requests.isEmpty ? null : _requests.last.id,
-        itineraryId: widget.itineraryId,
-      );
-      if (!mounted) return;
+      final id = widget.bookingId;
+      final cubit = context.read<CommercialBookingCubit>();
+      final page = id != null
+          ? [await cubit.requestById(id)]
+          : await cubit.requests(
+              beforeId: reset || _requests.isEmpty ? null : _requests.last.id,
+              itineraryId: widget.itineraryId,
+            );
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         if (reset) _requests.clear();
         _requests.addAll(page);
-        _more = page.length == 20;
+        _more = id == null && page.length == 20;
+        _revision++;
       });
-    } catch (_) {
-      if (mounted) setState(() => _loadingFailed = true);
+    } catch (e) {
+      if (mounted && generation == _loadGeneration) {
+        setState(() {
+          _loadingFailed = true;
+          if (reset) _requests.clear();
+          if (e is PermissionFailure) _loadError = e.message;
+        });
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loading = false);
+      }
     }
+  }
+
+  Future<void> _open(String path) async {
+    await context.push<void>(path);
+    if (mounted) await _load(reset: true);
   }
 
   Future<void> _cancel(TravelerServiceRequest request) async {
     if (_busyId != null || _loading) return;
+    final revision = _revision;
     final refund = request.cancelRefundAmount > 0
         ? 'Hủy lúc này bạn được hoàn ${formatServiceVnd(request.cancelRefundAmount)}.'
         : 'Hủy lúc này bạn không được hoàn tiền.';
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
+        scrollable: true,
         title: Text('Hủy yêu cầu ${request.requestCode}?'),
         content: request.amountPaid > 0
             ? Text(
@@ -181,9 +220,14 @@ final class _CommercialBookingRequestsPageState
       ),
     );
     if (accepted != true || !mounted) return;
+    if (revision != _revision || _loading || !_requests.contains(request)) {
+      _notify('Đơn đã thay đổi. Hãy xem lại thông tin trước khi hủy.');
+      return;
+    }
     await _run(request.id, () async {
       final owed = await context.read<CommercialBookingCubit>().cancel(
         request.id,
+        expectedRefund: request.cancelRefundAmount,
       );
       _notify(
         owed > 0
@@ -209,11 +253,13 @@ final class _CommercialBookingRequestsPageState
     return [
       if (_isPayable(request))
         (
-          'Cần thanh toán ${formatServiceVnd(request.amountDueOnline)}'
+          'Cần thanh toán ${formatServiceVnd(request.onlineRemaining)}'
               '${deadline == null ? '' : ' trước ${TripFormatters.formatVietnamDateTime(deadline)}'} để giữ chỗ.',
           c.warning,
         ),
-      if (request.status == 'Confirmed' && request.amountPaid > 0)
+      if (request.status == 'Confirmed' &&
+          request.amountPaid > 0 &&
+          (widget.bookingId == null || request.slip == null))
         (
           'Đã thanh toán ${formatServiceVnd(request.amountPaid)} qua payOS.',
           c.success,
@@ -223,12 +269,14 @@ final class _CommercialBookingRequestsPageState
           'Đã hủy bởi $cancelledBy.${reason == null ? '' : ' Lý do: $reason'}',
           c.textSecondary,
         ),
-      if (request.refundStatus == 'Pending')
+      if (request.refundStatus == 'Pending' &&
+          (widget.bookingId == null || request.followup == null))
         (
           'Nhà cung cấp đang hoàn ${formatServiceVnd(request.refundAmount)} cho bạn.',
           c.warning,
         ),
-      if (request.refundStatus == 'Completed')
+      if (request.refundStatus == 'Completed' &&
+          (widget.bookingId == null || request.followup == null))
         (
           'Đã hoàn ${formatServiceVnd(request.refundAmount)} cho bạn.'
               '${reference == null ? '' : ' Mã giao dịch: $reference.'}',
@@ -238,14 +286,18 @@ final class _CommercialBookingRequestsPageState
   }
 
   bool _isPayable(TravelerServiceRequest request) =>
-      request.status == 'AwaitingPayment' && request.amountDueOnline > 0;
+      request.status == 'AwaitingPayment' && request.onlineRemaining > 0;
 
   @override
   Widget build(BuildContext context) {
     final c = context.tmColors;
     return Scaffold(
       backgroundColor: c.canvas,
-      appBar: const AppCoastalAppBar(title: 'Yêu cầu đặt dịch vụ'),
+      appBar: AppCoastalAppBar(
+        title: widget.bookingId == null
+            ? 'Yêu cầu đặt dịch vụ'
+            : 'Chi tiết đơn dịch vụ',
+      ),
       body: RefreshIndicator(
         color: c.brandTeal,
         onRefresh: () => _load(reset: true),
@@ -267,7 +319,9 @@ final class _CommercialBookingRequestsPageState
                 child: Center(
                   child: TextButton(
                     onPressed: () => _load(reset: true),
-                    child: const Text('Không tải được yêu cầu · Thử lại'),
+                    child: Text(
+                      _loadError ?? 'Không tải được yêu cầu · Thử lại',
+                    ),
                   ),
                 ),
               ),
@@ -344,6 +398,73 @@ final class _CommercialBookingRequestsPageState
                           style: TextStyle(fontSize: 12, color: color),
                         ),
                       ],
+                      if (widget.bookingId == null)
+                        TextButton.icon(
+                          icon: const Icon(Icons.receipt_long_outlined),
+                          label: Text(
+                            request.followup?.slot != null
+                                ? 'Xem giờ đề xuất'
+                                : request.refundStatus == 'Pending'
+                                ? 'Theo dõi hoàn tiền'
+                                : 'Xem chi tiết đơn',
+                          ),
+                          onPressed: _loading || _busyId != null
+                              ? null
+                              : () =>
+                                    _open(AppRoutes.serviceRequest(request.id)),
+                        ),
+                      if (widget.bookingId != null && request.slip != null)
+                        ServiceConfirmationSlip(request: request),
+                      if (widget.bookingId != null && request.followup != null)
+                        AbsorbPointer(
+                          absorbing: _loading || _busyId != null,
+                          child: BlocProvider(
+                            key: ValueKey(_revision),
+                            create: (ctx) => ServiceFollowupCubit(
+                              ctx.read<ServiceFollowup>(),
+                              request.id,
+                              request.followup!,
+                            ),
+                            child: ServiceFollowupPanel(
+                              onChanged: (id) {
+                                if (!mounted) return;
+                                if (id != null && id > 0 && id != request.id) {
+                                  _open(AppRoutes.serviceRequest(id));
+                                } else {
+                                  _load(reset: true);
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                      if (request.hasServiceUse &&
+                          request.status == 'Confirmed')
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.edit_calendar_outlined),
+                          label: const Text('Đổi lịch và gia hạn'),
+                          onPressed: _loading || _busyId != null
+                              ? null
+                              : () =>
+                                    _open(AppRoutes.serviceChanges(request.id)),
+                        ),
+                      if (request.hasServiceUse &&
+                          const {
+                            'Confirmed',
+                            'Completed',
+                            'NoShow',
+                          }.contains(request.status))
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.assignment_outlined),
+                          label: Text(
+                            request.serviceCategory == 'Vehicle'
+                                ? 'Xem biên bản thuê xe'
+                                : 'Xem biên bản dịch vụ',
+                          ),
+                          onPressed: _loading || _busyId != null
+                              ? null
+                              : () =>
+                                    _open(AppRoutes.serviceRecord(request.id)),
+                        ),
                       if (request.canCancel || _isPayable(request)) ...[
                         Divider(height: 18, color: c.borderSubtle),
                         Align(

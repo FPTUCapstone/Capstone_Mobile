@@ -1,0 +1,248 @@
+{
+  "id": 1,
+  "name": "Bảo tàng Điêu khắc Chăm Đà Nẵng",
+  "description": "Bảo tàng Điêu khắc Chăm Đà Nẵng lưu giữ bộ sưu tập hiện vật điêu khắc văn hóa Chăm Pa lớn nhất Việt Nam với hàng trăm tác phẩm sa thạch và đất nung quý giá từ thế kỷ VII–XV. Mở cửa hằng ngày 07:30–17:00.",
+  "status": "Active",
+  "categoryId": 1,
+  "categoryName": "Bảo tàng",
+  "latitude": 16.060301,
+  "longitude": 108.223268,
+  "address": "02 Đ. 2 Tháng 9, Hải Châu, Đà Nẵng 550000, Việt Nam",
+  "indoorOutdoor": "Indoor",
+  "averageVisitDurationMinutes": 90,
+  "hasShelter": true,
+  "scenicScore": null,
+  "photoRating": null,
+  "estimatedVisitCost": 60000.0,
+  "costKind": "AdmissionTicket",
+  "averageRating": 4.5,
+  "reviewCount": 2,
+  "isOpenNow": false,
+  "openingHours": [
+    {
+      "dayOfWeek": 0,
+      "openTime": "07:00:00",
+      "closeTime": "17:00:00",
+      "isClosed": false
+    },
+    {
+      "dayOfWeek": 1,
+      "openTime": "07:00:00",
+      "closeTime": "17:00:00",
+      "isClosed": false
+    },
+    {
+      "dayOfWeek": 2,
+      "openTime": "07:00:00",
+      "closeTime": "17:00:00",
+      "isClosed": false
+    },
+    {
+      "dayOfWeek": 3,
+      "openTime": "07:00:00",
+      "closeTime": "17:00:00",
+      "isClosed": false
+    },
+    {
+      "dayOfWeek": 4,
+      "openTime": "07:00:00",
+      "closeTime": "17:00:00",
+      "isClosed": false
+    },
+    {
+      "dayOfWeek": 5,
+      "openTime": "07:00:00",
+      "closeTime": "17:00:00",
+      "isClosed": false
+    },
+    {
+      "dayOfWeek": 6,
+      "openTime": "07:00:00",
+      "closeTime": "17:00:00",
+      "isClosed": false
+    }
+  ],
+  "photos": [
+    {
+      "id": 1328,
+      "url": "https://res.cloudinary.com/dgwjlroju/image/upload/v1796542602/poi-photos/run-20261206-main/1/001-7850fda365fe4de2.jpg",
+      "caption": "Bảo tàng Điêu khắc Chăm Đà Nẵng",
+      "sortOrder": 0
+    },
+    {
+      "id": 1329,
+      "url": "https://res.cloudinary.com/dgwjlroju/image/upload/v1796542606/poi-photos/run-20261206-main/1/002-b1ddaa8da2d3578e.jpg",
+      "caption": "Bảo tàng Điêu khắc Chăm Đà Nẵng",
+      "sortOrder": 1
+    },
+    {
+      "id": 1330,
+      "url": "https://res.cloudinary.com/dgwjlroju/image/upload/v1796542608/poi-photos/run-20261206-main/1/003-267d5f93e54b627e.jpg",
+      "caption": "Bảo tàng Điêu khắc Chăm Đà Nẵng",
+      "sortOrder": 2
+    },
+    {
+      "id": 1331,
+      "url": "https://res.cloudinary.com/dgwjlroju/image/upload/v1796542610/poi-photos/run-20261206-main/1/004-a15a7e342aff4e61.jpg",
+      "caption": "Bảo tàng Điêu khắc Chăm Đà Nẵng",
+      "sortOrder": 3
+    },
+    {
+      "id": 1327,
+      "url": "https://res.cloudinary.com/dgwjlroju/image/upload/v1796542597/poi-photos/run-20261206-main/1/000-2b8a00e04654440c.jpg",
+      "caption": "Bảo tàng Điêu khắc Chăm Đà Nẵng",
+      "sortOrder": 4
+    }
+  ],
+  "tags": [
+    {
+      "id": 259,
+      "name": "Bảo tàng"
+    },
+    {
+      "id": 179,
+      "name": "Kiến trúc"
+    },
+    {
+      "id": 176,
+      "name": "Lịch sử"
+    },
+    {
+      "id": 217,
+      "name": "Nổi bật"
+    },
+    {
+      "id": 175,
+      "name": "Văn hóa"
+    }
+  ],
+  "createdAtUtc": "2026-10-14T17:41:05.4359527+00:00",
+  "updatedAtUtc": "2026-12-20T13:01:28.1122891+00:00",
+  "isVerified": true,
+  "phoneNumber": "0236 3574 801",
+  "websiteUrl": "https://chammuseum.vn/",
+  "visitTips": "Mở cửa 07:00–17:00 mỗi ngày, kể cả Lễ, Tết. Có thuyết minh tự phục vụ: kết nối Wi-Fi của bảo tàng rồi mở chamaudio.com, chọn tiếng Việt, Anh hoặc Pháp và quét mã cạnh hiện vật. Mang thẻ sinh viên hoặc giấy tờ thường trú Đà Nẵng để mua vé ưu đãi. Không dùng đèn flash, chân máy và không chạm vào hiện vật.",
+  "city": "Đà Nẵng",
+  "guide": {
+    "version": 1,
+    "publishedAtUtc": "2026-12-20T13:01:21.2859658+00:00",
+    "contentCheckedAtUtc": "2026-12-19T00:00:00+00:00",
+    "sources": [
+      {
+        "fieldPath": "highlights[0]",
+        "url": "https://tuoitre.vn/le-2-9-bao-tang-co-nhieu-bao-vat-quoc-gia-nhat-da-nang-mo-cua-mien-phi-100260831121235207.htm",
+        "publisher": "Tuổi Trẻ Online (31/8/2026)",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-12-19T00:00:00+00:00"
+      },
+      {
+        "fieldPath": "activities[0]",
+        "url": "https://chammuseum.vn/dich-vu/",
+        "publisher": "Bảo tàng Điêu khắc Chăm Đà Nẵng – Dịch vụ",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-12-19T00:00:00+00:00"
+      },
+      {
+        "fieldPath": "activities[1]",
+        "url": "https://chammuseum.vn/dich-vu/",
+        "publisher": "Bảo tàng Điêu khắc Chăm Đà Nẵng – Dịch vụ",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-12-19T00:00:00+00:00"
+      },
+      {
+        "fieldPath": "prices[0]",
+        "url": "https://chammuseum.vn/ve-tham-quan/",
+        "publisher": "Bảo tàng Điêu khắc Chăm Đà Nẵng – Vé tham quan",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-01-18T00:00:00+00:00"
+      },
+      {
+        "fieldPath": "prices[1]",
+        "url": "https://chammuseum.vn/ve-tham-quan/",
+        "publisher": "Bảo tàng Điêu khắc Chăm Đà Nẵng – Vé tham quan",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-01-18T00:00:00+00:00"
+      },
+      {
+        "fieldPath": "rules[0]",
+        "url": "https://chammuseum.vn/noi-quy-tham-quan/",
+        "publisher": "Bảo tàng Điêu khắc Chăm Đà Nẵng – Nội quy tham quan",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-12-19T00:00:00+00:00"
+      },
+      {
+        "fieldPath": "rules[1]",
+        "url": "https://chammuseum.vn/noi-quy-tham-quan/",
+        "publisher": "Bảo tàng Điêu khắc Chăm Đà Nẵng – Nội quy tham quan",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-12-19T00:00:00+00:00"
+      },
+      {
+        "fieldPath": "rules[2]",
+        "url": "https://chammuseum.vn/noi-quy-tham-quan/",
+        "publisher": "Bảo tàng Điêu khắc Chăm Đà Nẵng – Nội quy tham quan",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-12-19T00:00:00+00:00"
+      },
+      {
+        "fieldPath": "faq[0]",
+        "url": "https://chammuseum.vn/ve-tham-quan/",
+        "publisher": "Bảo tàng Điêu khắc Chăm Đà Nẵng – Vé tham quan",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-12-19T00:00:00+00:00"
+      }
+    ],
+    "schemaVersion": 1,
+    "highlights": [
+      "Lưu giữ 12 bảo vật quốc gia, nhiều nhất thành phố Đà Nẵng, trong đó có bàn thờ Trà Kiệu và tượng Bồ tát Tara."
+    ],
+    "activities": [
+      {
+        "title": "Nghe thuyết minh điện tử qua chamaudio.com",
+        "minutes": null,
+        "notes": "Kết nối Wi-Fi bảo tàng, chọn tiếng Việt, Anh hoặc Pháp."
+      },
+      {
+        "title": "Thuyết minh cho đoàn từ 15 người",
+        "minutes": null,
+        "notes": "07:30–11:00 và 14:00–17:00; tiếng Anh, Pháp cần đặt trước ít nhất 3 ngày."
+      }
+    ],
+    "bestTimes": [],
+    "amenities": [],
+    "audiences": [],
+    "prices": [
+      {
+        "label": "Vé thông thường",
+        "amountMin": 60000,
+        "amountMax": null,
+        "unit": "người",
+        "currency": "VND",
+        "validUntil": "2027-01-18T00:00:00+00:00"
+      },
+      {
+        "label": "Vé ưu đãi cho người thường trú Đà Nẵng, sinh viên",
+        "amountMin": 20000,
+        "amountMax": null,
+        "unit": "người",
+        "currency": "VND",
+        "validUntil": "2027-01-18T00:00:00+00:00"
+      }
+    ],
+    "access": [],
+    "rules": [
+      "Không chạm vào hiện vật, không leo hay ngồi lên bục trưng bày.",
+      "Không dùng đèn flash và chân máy khi chụp ảnh.",
+      "Gửi hành lý trên 3 kg tại nơi quy định; không ăn uống, hút thuốc trong khu trưng bày."
+    ],
+    "faq": [
+      {
+        "question": "Ai được miễn vé?",
+        "answer": "Trẻ em dưới 16 tuổi và học sinh, người Việt Nam từ 60 tuổi, người khuyết tật và khách ngoại giao; mọi người được miễn vé vào mùng 1 Tết, 29/3, 10/3 âm lịch và 2/9."
+      }
+    ],
+    "photoCredits": []
+  },
+  "googleMapsUrl": null,
+  "googlePlaceId": null
+}

@@ -17,6 +17,7 @@ String? travelerNotificationDestination(InAppNotification item) {
   }
   return switch (item.relatedEntityType) {
     'Booking' => AppRoutes.tripHistory,
+    'ServiceBooking' when id != null && id > 0 => AppRoutes.serviceRequest(id),
     'ServiceBooking' => AppRoutes.commercialBookingRequests,
     'StayInquiry' when id != null && id > 0 => AppRoutes.stayInquiry(id),
     _ => null,

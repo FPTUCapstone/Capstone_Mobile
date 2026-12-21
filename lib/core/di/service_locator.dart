@@ -80,7 +80,13 @@ import 'package:trip_mate_mobile/features/booking_refund/domain/repositories/boo
 import 'package:trip_mate_mobile/features/booking_refund/domain/usecases/get_booking_refund_progress_use_case.dart';
 import 'package:trip_mate_mobile/features/booking_refund/presentation/cubit/booking_refund_progress_cubit.dart';
 import 'package:trip_mate_mobile/features/commercial_services/data/commercial_booking_api.dart';
+import 'package:trip_mate_mobile/features/commercial_services/data/service_changes_api.dart';
+import 'package:trip_mate_mobile/features/commercial_services/data/service_followup_api.dart';
+import 'package:trip_mate_mobile/features/commercial_services/data/service_operations_api.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_changes.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_followup.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_operations.dart';
 import 'package:trip_mate_mobile/features/commercial_services/presentation/commercial_booking_cubit.dart';
 import 'package:trip_mate_mobile/features/coupon/data/datasources/coupon_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/coupon/data/repositories/coupon_repository_impl.dart';
@@ -186,10 +192,12 @@ import 'package:trip_mate_mobile/features/poi/data/repositories/poi_discovery_re
 import 'package:trip_mate_mobile/features/poi/data/repositories/poi_favorite_repository_impl.dart';
 import 'package:trip_mate_mobile/features/poi/data/repositories/poi_repository_impl.dart';
 import 'package:trip_mate_mobile/features/poi/data/services/geolocator_poi_location_service.dart';
+import 'package:trip_mate_mobile/features/poi/data/services/geolocator_poi_route_origin_service.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_discovery_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_favorite_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_location_service.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_repository.dart';
+import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_route_origin_service.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_detail_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_favorite_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_location_use_case.dart';
@@ -201,6 +209,7 @@ import 'package:trip_mate_mobile/features/poi/presentation/cubit/favorite_pois_c
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_cubit.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_route_preview_cubit.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/data/datasources/post_trip_complaint_remote_data_source.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/data/repositories/post_trip_complaint_repository_impl.dart';
 import 'package:trip_mate_mobile/features/post_trip_complaints/domain/repositories/post_trip_complaint_repository.dart';
@@ -257,6 +266,7 @@ import 'package:trip_mate_mobile/features/traveler/data/repositories/travel_pref
 import 'package:trip_mate_mobile/features/traveler/data/repositories/traveler_profile_repository_impl.dart';
 import 'package:trip_mate_mobile/features/traveler/data/services/foreground_group_location_publisher.dart';
 import 'package:trip_mate_mobile/features/traveler/data/services/geolocator_navigation_location_tracker.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/address_search_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/external_review_repository.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/repositories/group_location_repository.dart';
@@ -453,6 +463,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
     ..registerFactory<GetPoiFavoriteStatusesUseCase>(
       () => GetPoiFavoriteStatusesUseCase(serviceLocator()),
     )
+    ..registerFactory<SendPoiNotInterestedUseCase>(
+      () => SendPoiNotInterestedUseCase(serviceLocator()),
+    )
     ..registerFactory<PoiListCubit>(
       () => PoiListCubit(
         getPois: serviceLocator(),
@@ -463,9 +476,22 @@ Future<void> configureDependencies({AppConfig? config}) async {
         getCategories: serviceLocator(),
         getFavoriteStatuses: serviceLocator(),
         setFavorite: serviceLocator(),
+        sendNotInterested: serviceLocator(),
       ),
     )
     ..registerFactory<PoiDetailCubit>(() => PoiDetailCubit(serviceLocator()))
+    // Distance to one POI, outside any itinerary: Mapbox Directions over HTTP
+    // like UC-13 (team decision 21/12/2026), information only, no guidance.
+    ..registerLazySingleton<PoiRouteOriginService>(
+      GeolocatorPoiRouteOriginService.new,
+    )
+    ..registerFactoryParam<PoiRoutePreviewCubit, NavigationCoordinate, void>(
+      (destination, _) => PoiRoutePreviewCubit(
+        destination: destination,
+        directions: serviceLocator(),
+        originService: serviceLocator(),
+      ),
+    )
     ..registerLazySingleton<PoiFavoriteRemoteDataSource>(
       () => DioPoiFavoriteRemoteDataSource(serviceLocator()),
     )
@@ -981,6 +1007,24 @@ Future<void> configureDependencies({AppConfig? config}) async {
         serviceLocator(),
         realtime: locateOptional<InAppNotificationRealtime>(),
       ),
+    )
+    ..registerLazySingleton<ServiceChangesRepository>(
+      () => ServiceChangesApi(serviceLocator<DioClient>().dio),
+    )
+    ..registerLazySingleton<ServiceChanges>(
+      () => ServiceChanges(serviceLocator()),
+    )
+    ..registerLazySingleton<ServiceFollowupRepository>(
+      () => ServiceFollowupApi(serviceLocator<DioClient>().dio),
+    )
+    ..registerLazySingleton<ServiceFollowup>(
+      () => ServiceFollowup(serviceLocator()),
+    )
+    ..registerLazySingleton<ServiceOperationsRepository>(
+      () => ServiceOperationsApi(serviceLocator<DioClient>().dio),
+    )
+    ..registerLazySingleton<ServiceOperations>(
+      () => ServiceOperations(serviceLocator()),
     )
     ..registerLazySingleton<CommercialBookingRepository>(
       () => CommercialBookingApi(serviceLocator(), serviceLocator()),

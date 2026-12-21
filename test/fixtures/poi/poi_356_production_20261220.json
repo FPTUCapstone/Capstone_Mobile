@@ -1,0 +1,178 @@
+{
+  "id": 356,
+  "name": "Chùa Cầu",
+  "description": "Chùa Cầu (Lai Viễn Kiều) được xây dựng từ đầu thế kỷ XVII bởi thương nhân Nhật Bản, là biểu tượng kiến trúc – văn hóa tiêu biểu nhất của đô thị cổ Hội An.",
+  "status": "Active",
+  "categoryId": 54,
+  "categoryName": "Danh lam & Di sản",
+  "latitude": 15.877,
+  "longitude": 108.3277,
+  "address": "Đường Nguyễn Thị Minh Khai, Phường Minh An, Hội An, Quảng Nam",
+  "indoorOutdoor": "Outdoor",
+  "averageVisitDurationMinutes": 30,
+  "hasShelter": false,
+  "scenicScore": null,
+  "photoRating": null,
+  "estimatedVisitCost": 80000.0,
+  "costKind": "AdmissionTicket",
+  "averageRating": 4.8,
+  "reviewCount": 5,
+  "isOpenNow": true,
+  "openingHours": [
+    {
+      "dayOfWeek": 0,
+      "openTime": "00:00:00",
+      "closeTime": "23:59:00",
+      "isClosed": false
+    },
+    {
+      "dayOfWeek": 1,
+      "openTime": "00:00:00",
+      "closeTime": "23:59:00",
+      "isClosed": false
+    },
+    {
+      "dayOfWeek": 2,
+      "openTime": "00:00:00",
+      "closeTime": "23:59:00",
+      "isClosed": false
+    },
+    {
+      "dayOfWeek": 3,
+      "openTime": "00:00:00",
+      "closeTime": "23:59:00",
+      "isClosed": false
+    },
+    {
+      "dayOfWeek": 4,
+      "openTime": "00:00:00",
+      "closeTime": "23:59:00",
+      "isClosed": false
+    },
+    {
+      "dayOfWeek": 5,
+      "openTime": "00:00:00",
+      "closeTime": "23:59:00",
+      "isClosed": false
+    },
+    {
+      "dayOfWeek": 6,
+      "openTime": "00:00:00",
+      "closeTime": "23:59:00",
+      "isClosed": false
+    }
+  ],
+  "photos": [
+    {
+      "id": 1483,
+      "url": "https://res.cloudinary.com/dgwjlroju/image/upload/v1796542766/poi-photos/run-20261206-main/356/000-0cb08b9b4fc4d292.jpg",
+      "caption": "Chùa Cầu",
+      "sortOrder": 0
+    },
+    {
+      "id": 1485,
+      "url": "https://res.cloudinary.com/dgwjlroju/image/upload/v1796542771/poi-photos/run-20261206-main/356/002-6a3679252c7b29cd.jpg",
+      "caption": "Chùa Cầu",
+      "sortOrder": 1
+    },
+    {
+      "id": 1486,
+      "url": "https://res.cloudinary.com/dgwjlroju/image/upload/v1796542773/poi-photos/run-20261206-main/356/003-319d89f1cc2eaa43.jpg",
+      "caption": "Chùa Cầu",
+      "sortOrder": 2
+    }
+  ],
+  "tags": [
+    {
+      "id": 217,
+      "name": "Nổi bật"
+    },
+    {
+      "id": 175,
+      "name": "Văn hóa"
+    }
+  ],
+  "createdAtUtc": "2026-02-09T01:00:00+00:00",
+  "updatedAtUtc": "2026-12-20T13:01:28.1122891+00:00",
+  "isVerified": true,
+  "phoneNumber": null,
+  "websiteUrl": null,
+  "visitTips": "Đi bộ qua và vào bên trong Chùa Cầu cần vé tham quan phố cổ Hội An. Buổi sáng sớm ít người hơn để chụp ảnh. Đây là công trình gỗ cổ: không leo lên lan can, không chạm vào tượng.",
+  "city": "Hội An",
+  "guide": {
+    "version": 1,
+    "publishedAtUtc": "2026-12-20T13:01:21.2859658+00:00",
+    "contentCheckedAtUtc": "2026-12-19T00:00:00+00:00",
+    "sources": [
+      {
+        "fieldPath": "highlights[0]",
+        "url": "https://www.hoianworldheritage.org.vn/vi/news/Diem-di-tich/Chua-Cau-8.hwh",
+        "publisher": "Trung tâm Bảo tồn Di sản văn hóa thế giới Hội An – Chùa Cầu",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-12-19T00:00:00+00:00"
+      },
+      {
+        "fieldPath": "highlights[1]",
+        "url": "https://www.hoianworldheritage.org.vn/vi/news/Diem-di-tich/Chua-Cau-8.hwh",
+        "publisher": "Trung tâm Bảo tồn Di sản văn hóa thế giới Hội An – Chùa Cầu",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-12-19T00:00:00+00:00"
+      },
+      {
+        "fieldPath": "highlights[2]",
+        "url": "https://www.hoianworldheritage.org.vn/vi/news/Diem-di-tich/Chua-Cau-8.hwh",
+        "publisher": "Trung tâm Bảo tồn Di sản văn hóa thế giới Hội An – Chùa Cầu",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-12-19T00:00:00+00:00"
+      },
+      {
+        "fieldPath": "prices[0]",
+        "url": "https://danangfantasticity.com/en/news/plan-your-da-nang-journey-2026-updated-admission-prices-for-attractions-and-tourist-sites",
+        "publisher": "Cổng thông tin du lịch Đà Nẵng – Giá vé tham khảo 2026",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-01-18T00:00:00+00:00"
+      },
+      {
+        "fieldPath": "prices[1]",
+        "url": "https://danangfantasticity.com/en/news/plan-your-da-nang-journey-2026-updated-admission-prices-for-attractions-and-tourist-sites",
+        "publisher": "Cổng thông tin du lịch Đà Nẵng – Giá vé tham khảo 2026",
+        "checkedAtUtc": "2026-12-19T00:00:00+00:00",
+        "validUntil": "2027-01-18T00:00:00+00:00"
+      }
+    ],
+    "schemaVersion": 1,
+    "highlights": [
+      "Do thương nhân Nhật Bản xây vào đầu thế kỷ 17; phần chùa được dựng thêm năm 1653.",
+      "Hai đầu cầu có tượng thú bằng gỗ đứng chầu: một đầu tượng chó, một đầu tượng khỉ.",
+      "Chùa không thờ Phật mà thờ Bắc Đế Trấn Võ; công trình đã qua ít nhất sáu lần trùng tu."
+    ],
+    "activities": [],
+    "bestTimes": [],
+    "amenities": [],
+    "audiences": [],
+    "prices": [
+      {
+        "label": "Vé tham quan phố cổ – khách Việt Nam",
+        "amountMin": 80000,
+        "amountMax": null,
+        "unit": "người",
+        "currency": "VND",
+        "validUntil": "2027-01-18T00:00:00+00:00"
+      },
+      {
+        "label": "Vé tham quan phố cổ – khách quốc tế",
+        "amountMin": 120000,
+        "amountMax": null,
+        "unit": "người",
+        "currency": "VND",
+        "validUntil": "2027-01-18T00:00:00+00:00"
+      }
+    ],
+    "access": [],
+    "rules": [],
+    "faq": [],
+    "photoCredits": []
+  },
+  "googleMapsUrl": null,
+  "googlePlaceId": null
+}

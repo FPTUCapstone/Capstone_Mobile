@@ -62,7 +62,11 @@ final class _FakeCommercialBookingRepository
     int? itineraryId,
   }) => throw UnimplementedError();
   @override
-  Future<num> cancel(int id) => throw UnimplementedError();
+  Future<TravelerServiceRequest> requestById(int id) =>
+      throw UnimplementedError();
+  @override
+  Future<num> cancel(int id, {required num expectedRefund}) =>
+      throw UnimplementedError();
   @override
   Future<ServiceCheckout> createPayment(int id) => throw UnimplementedError();
   @override

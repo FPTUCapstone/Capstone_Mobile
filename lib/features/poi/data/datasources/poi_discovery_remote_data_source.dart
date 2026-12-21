@@ -3,6 +3,7 @@ import 'package:trip_mate_mobile/core/network/dio_client.dart';
 import 'package:trip_mate_mobile/features/poi/data/models/poi_discovery_models.dart';
 import 'package:trip_mate_mobile/features/poi/data/models/poi_page_model.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_query.dart';
+import 'package:uuid/uuid.dart';
 
 abstract interface class PoiDiscoveryRemoteDataSource {
   Future<PoiPageModel> discoverPois(PoiQuery query, {required PoiFeed feed});
@@ -17,6 +18,8 @@ abstract interface class PoiDiscoveryRemoteDataSource {
   Future<List<PoiCategoryOptionModel>> getCategories();
 
   Future<Set<int>> getFavoriteStatuses(List<int> poiIds);
+
+  Future<void> sendNotInterested(int poiId);
 }
 
 final class DioPoiDiscoveryRemoteDataSource
@@ -103,6 +106,21 @@ final class DioPoiDiscoveryRemoteDataSource
       for (final item in data)
         if (item is num) item.toInt(),
     };
+  }
+
+  @override
+  Future<void> sendNotInterested(int poiId) async {
+    // A fresh event id per tap: the backend treats a repeated id as a replay.
+    await _dio.post<Object?>(
+      '/api/v1/recommendation-feedback',
+      data: {
+        'clientEventId': const Uuid().v4(),
+        'eventType': 'Dislike',
+        'poiId': poiId,
+        'itineraryId': null,
+        'source': 'Explore',
+      },
+    );
   }
 
   Map<String, Object?> _jsonObject(Object? data) {

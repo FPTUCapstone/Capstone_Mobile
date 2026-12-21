@@ -38,7 +38,10 @@ final class CommercialBookingCubit extends Cubit<CommercialBookingState> {
     int? beforeId,
     int? itineraryId,
   }) => _repository.requests(beforeId: beforeId, itineraryId: itineraryId);
-  Future<num> cancel(int id) => _repository.cancel(id);
+  Future<TravelerServiceRequest> requestById(int id) =>
+      _repository.requestById(id);
+  Future<num> cancel(int id, {required num expectedRefund}) =>
+      _repository.cancel(id, expectedRefund: expectedRefund);
   Future<ServiceCheckout> createPayment(int id) =>
       _repository.createPayment(id);
   Future<ServicePaymentOutcome> syncPayment(int id) =>

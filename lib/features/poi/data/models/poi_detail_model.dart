@@ -1,6 +1,8 @@
 import 'package:trip_mate_mobile/features/poi/data/models/cost_kind_json.dart';
+import 'package:trip_mate_mobile/features/poi/data/models/poi_guide_model.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/cost_kind.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_detail.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/poi_guide.dart';
 
 final class PoiDetailModel {
   const PoiDetailModel({
@@ -28,9 +30,14 @@ final class PoiDetailModel {
     this.averageRating,
     this.estimatedVisitCost,
     this.costKind,
+    this.visitTips,
+    this.phoneNumber,
+    this.websiteUrl,
+    this.guide,
   });
 
-  factory PoiDetailModel.fromJson(Map<String, Object?> json) {
+  /// [now] decides which guide sources and prices are still valid.
+  factory PoiDetailModel.fromJson(Map<String, Object?> json, {DateTime? now}) {
     return PoiDetailModel(
       id: _int(json, 'id'),
       name: _string(json, 'name'),
@@ -59,6 +66,10 @@ final class PoiDetailModel {
       tags: _maps(json, 'tags').map(PoiTagModel.fromJson).toList(),
       createdAtUtc: DateTime.parse(_string(json, 'createdAtUtc')).toUtc(),
       updatedAtUtc: DateTime.parse(_string(json, 'updatedAtUtc')).toUtc(),
+      visitTips: parseOptionalText(json['visitTips']),
+      phoneNumber: parseOptionalText(json['phoneNumber']),
+      websiteUrl: parseWebsiteUrl(json['websiteUrl']),
+      guide: parsePoiGuide(json['guide'], (now ?? DateTime.now()).toUtc()),
     );
   }
 
@@ -88,6 +99,10 @@ final class PoiDetailModel {
   final List<PoiTagModel> tags;
   final DateTime createdAtUtc;
   final DateTime updatedAtUtc;
+  final String? visitTips;
+  final String? phoneNumber;
+  final String? websiteUrl;
+  final PoiGuide? guide;
 
   PoiDetail toEntity() => PoiDetail(
     id: id,
@@ -114,6 +129,10 @@ final class PoiDetailModel {
     tags: tags.map((item) => item.toEntity()).toList(),
     createdAtUtc: createdAtUtc,
     updatedAtUtc: updatedAtUtc,
+    visitTips: visitTips,
+    phoneNumber: phoneNumber,
+    websiteUrl: websiteUrl,
+    guide: guide,
   );
 }
 
