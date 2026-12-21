@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:trip_mate_mobile/app/router/app_routes.dart';
+import 'package:trip_mate_mobile/app/service_push_tap_handler.dart';
 import 'package:trip_mate_mobile/core/constants/app_constants.dart';
 import 'package:trip_mate_mobile/core/push/push_device_coordinator.dart';
 import 'package:trip_mate_mobile/core/push/push_device_repository.dart';
@@ -9,6 +11,97 @@ import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
 import 'package:trip_mate_mobile/features/auth/presentation/cubit/auth_session_cubit.dart';
 
 void main() {
+  test(
+    'service taps survive startup and deduplicate per notification',
+    () async {
+      TripPushHint tap(String booking, String notice) => TripPushHint.fromData({
+        'kind': 'ServiceBooking',
+        'bookingId': booking,
+        'notificationId': notice,
+      }, opened: true);
+      final first = tap('42', '8');
+      expect(first.isValid, isTrue);
+      expect(tap('-2', '8').isValid, isFalse);
+      expect(tap('42', '0').isValid, isFalse);
+      final messaging = _FakeMessaging(token: 'test')..initial = first;
+      final push = PushDeviceCoordinator(
+        repository: _FakeRepository(),
+        storage: _MemoryStorage(),
+        messaging: messaging,
+      );
+      addTearDown(push.close);
+      final received = <TripPushHint>[];
+      push.serviceTaps.listen(received.add);
+      push.listen();
+      await push.onAuthenticated();
+      messaging.openedController
+        ..add(first)
+        ..add(tap('42', '9'));
+      await Future<void>.delayed(Duration.zero);
+      expect(received.map((h) => h.bookingId), [42, 42]);
+      await push.onBeforeLogout();
+      messaging.openedController.add(tap('43', '10'));
+      await Future<void>.delayed(Duration.zero);
+      expect(received, hasLength(2));
+      await push.onAuthenticated();
+      await Future<void>.delayed(Duration.zero);
+      expect(received.last.bookingId, 43);
+    },
+  );
+
+  test(
+    'service tap handler verifies ownership and drops account-switch races',
+    () async {
+      final opened = <String>[];
+      var isTraveler = false;
+      var generation = 1;
+      var verifyCalls = 0;
+      Completer<bool>? pendingVerify;
+      final handler = ServicePushTapHandler(
+        isTravelerSession: () => isTraveler,
+        sessionGeneration: () => generation,
+        verifyBookingOwner: (bookingId) {
+          verifyCalls++;
+          return pendingVerify?.future ?? Future.value(bookingId == 42);
+        },
+        open: opened.add,
+      );
+      final tap = TripPushHint.fromData({
+        'kind': 'ServiceBooking',
+        'bookingId': '42',
+        'notificationId': '8',
+      }, opened: true);
+
+      // Non-traveler / signed-out session never probes or navigates.
+      await handler.handle(tap);
+      expect(verifyCalls, 0);
+      expect(opened, isEmpty);
+
+      // Owner verified for active traveler session opens the service request.
+      isTraveler = true;
+      await handler.handle(tap);
+      expect(opened, [AppRoutes.serviceRequest(42)]);
+
+      // Unauthorized booking fails closed without navigation.
+      await handler.handle(
+        TripPushHint.fromData({
+          'kind': 'ServiceBooking',
+          'bookingId': '99',
+          'notificationId': '9',
+        }, opened: true),
+      );
+      expect(opened, hasLength(1));
+
+      // Account switch while verification is in flight suppresses navigation.
+      pendingVerify = Completer<bool>();
+      final inFlight = handler.handle(tap);
+      generation++;
+      pendingVerify.complete(true);
+      await inFlight;
+      expect(opened, hasLength(1));
+    },
+  );
+
   test(
     'abandoned chat expiry restores real push registration and delivery',
     () async {
@@ -230,7 +323,13 @@ final class _FakeMessaging implements TripPushMessaging {
   @override
   Future<String?> getToken() async => token;
   @override
-  Future<TripPushHint?> getInitialHint() async => null;
+  Future<TripPushHint?> getInitialHint() async {
+    final tap = initial;
+    initial = null;
+    return tap;
+  }
+
+  TripPushHint? initial;
   @override
   Future<bool> requestPermission() async => permissionGranted;
   @override

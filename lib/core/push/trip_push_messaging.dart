@@ -4,8 +4,10 @@ import 'package:trip_mate_mobile/core/push/emergency_push_hint.dart';
 
 final class TripPushHint {
   const TripPushHint({
-    required this.sessionId,
-    required this.incidentId,
+    this.sessionId,
+    this.incidentId,
+    this.bookingId,
+    this.notificationId,
     required this.opened,
   });
 
@@ -13,6 +15,13 @@ final class TripPushHint {
     Map<String, dynamic> data, {
     required bool opened,
   }) {
+    if (data['kind'] == 'ServiceBooking') {
+      return TripPushHint(
+        bookingId: int.tryParse('${data['bookingId']}'),
+        notificationId: int.tryParse('${data['notificationId']}'),
+        opened: opened,
+      );
+    }
     return TripPushHint(
       sessionId: int.tryParse('${data['sessionId']}'),
       incidentId: int.tryParse('${data['incidentId']}'),
@@ -22,9 +31,18 @@ final class TripPushHint {
 
   final int? sessionId;
   final int? incidentId;
+  final int? bookingId;
+  final int? notificationId;
   final bool opened;
 
-  bool get isValid => sessionId != null && incidentId != null;
+  bool get isServiceBooking =>
+      bookingId != null &&
+      bookingId! > 0 &&
+      notificationId != null &&
+      notificationId! > 0;
+
+  bool get isValid =>
+      (sessionId != null && incidentId != null) || isServiceBooking;
 }
 
 abstract interface class TripPushMessaging {
@@ -61,6 +79,7 @@ final class FirebaseTripPushMessaging
 
   final FirebaseMessaging _messaging;
   Future<RemoteMessage?>? _initialMessage;
+  bool _initialTripRead = false;
   bool _initialEmergencyRead = false;
   bool _initialChatRead = false;
 
@@ -155,6 +174,8 @@ final class FirebaseTripPushMessaging
 
   @override
   Future<TripPushHint?> getInitialHint() async {
+    if (_initialTripRead) return null;
+    _initialTripRead = true;
     final message = await _readInitialMessage();
     if (message == null) return null;
     final hint = TripPushHint.fromData(message.data, opened: true);
