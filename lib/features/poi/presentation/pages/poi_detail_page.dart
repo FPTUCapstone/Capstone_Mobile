@@ -9,13 +9,18 @@ import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_cubi
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_detail_state.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_favorite_state.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_route_preview_cubit.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_route_preview_state.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/theme/poi_palette.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/add_poi_to_itinerary_dialog.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_detail_content_cards.dart';
+import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_directions_section.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_image.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_location_card.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_section_card.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_status_and_rating.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/itinerary_generation.dart';
+import 'package:trip_mate_mobile/features/traveler/domain/entities/navigation_route.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/entities/selectable_poi.dart';
 import 'package:trip_mate_mobile/features/traveler/domain/usecases/add_poi_to_itinerary_use_case.dart';
 import 'package:trip_mate_mobile/shared/formatters/visit_price_format.dart';
@@ -25,6 +30,8 @@ class PoiDetailPage extends StatelessWidget {
     this.isTraveler = false,
     this.itineraryId,
     this.launchLink = launchPoiLink,
+    this.navigationAccess,
+    this.openNavigationOnLoad = false,
     super.key,
   });
 
@@ -34,6 +41,12 @@ class PoiDetailPage extends StatelessWidget {
 
   /// Opens phone numbers and links outside the app.
   final PoiLinkLauncher launchLink;
+
+  /// Who may start live guidance; defaults from [isTraveler] (guest signs in).
+  final PoiNavigationAccess? navigationAccess;
+
+  /// Opens live guidance once loaded: a guest just signed in for it.
+  final bool openNavigationOnLoad;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +80,12 @@ class PoiDetailPage extends StatelessWidget {
             isTraveler: isTraveler,
             itineraryId: itineraryId,
             launchLink: launchLink,
+            navigationAccess:
+                navigationAccess ??
+                (isTraveler
+                    ? PoiNavigationAccess.start
+                    : PoiNavigationAccess.signIn),
+            openNavigationOnLoad: openNavigationOnLoad,
           ),
         };
       },
@@ -82,11 +101,13 @@ class PoiDetailPage extends StatelessWidget {
   }
 }
 
-class _PoiDetailContent extends StatelessWidget {
+class _PoiDetailContent extends StatefulWidget {
   const _PoiDetailContent({
     required this.detail,
     required this.isTraveler,
     required this.launchLink,
+    required this.navigationAccess,
+    this.openNavigationOnLoad = false,
     this.itineraryId,
   });
 
@@ -94,9 +115,125 @@ class _PoiDetailContent extends StatelessWidget {
   final bool isTraveler;
   final int? itineraryId;
   final PoiLinkLauncher launchLink;
+  final PoiNavigationAccess navigationAccess;
+  final bool openNavigationOnLoad;
+
+  @override
+  State<_PoiDetailContent> createState() => _PoiDetailContentState();
+}
+
+class _PoiDetailContentState extends State<_PoiDetailContent> {
+  final _locationKey = GlobalKey();
+
+  /// Null when directions are not registered (e.g. older widget tests).
+  PoiRoutePreviewCubit? _routePreview;
+
+  PoiDetail get detail => widget.detail;
+  bool get isTraveler => widget.isTraveler;
+  int? get itineraryId => widget.itineraryId;
+  PoiLinkLauncher get launchLink => widget.launchLink;
+
+  @override
+  void initState() {
+    super.initState();
+    if (serviceLocator.isRegistered<PoiRoutePreviewCubit>()) {
+      _routePreview = serviceLocator<PoiRoutePreviewCubit>(
+        param1: NavigationCoordinate(
+          latitude: detail.latitude,
+          longitude: detail.longitude,
+        ),
+      )..autoPreview();
+    }
+    if (widget.openNavigationOnLoad &&
+        widget.navigationAccess == PoiNavigationAccess.start) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _startNavigation(TransportMode.motorbike);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _routePreview?.close();
+    super.dispose();
+  }
+
+  void _startNavigation(TransportMode mode) {
+    switch (widget.navigationAccess) {
+      case PoiNavigationAccess.start:
+        context.push(
+          AppRoutes.poiNavigation(detail.id, mode: mode.name),
+          extra: detail,
+        );
+      case PoiNavigationAccess.signIn:
+        context.push(
+          AppRoutes.withReturnTarget(
+            AppRoutes.login,
+            AppRoutes.poiDetail(detail.id, navigate: true),
+          ),
+        );
+      case PoiNavigationAccess.none:
+        break;
+    }
+  }
+
+  /// "Chỉ đường" near the top: brings the location card into view and shows
+  /// the route from the user's position.
+  Future<void> _showDirections() async {
+    final target = _locationKey.currentContext;
+    if (target != null) {
+      await Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 350),
+        alignment: 0.1,
+      );
+    }
+    final preview = _routePreview;
+    if (preview != null &&
+        preview.state.status != PoiRoutePreviewStatus.ready) {
+      await preview.preview();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final preview = _routePreview;
+    final page = _buildPage(context);
+    return preview == null
+        ? page
+        : BlocProvider.value(value: preview, child: page);
+  }
+
+  Widget _buildLocationCard(PedestrianZone? pedestrianZone) {
+    final card = PoiLocationCard(
+      key: _locationKey,
+      name: detail.name,
+      latitude: detail.latitude,
+      longitude: detail.longitude,
+      address: detail.address,
+    );
+    if (_routePreview == null) return card;
+    return BlocBuilder<PoiRoutePreviewCubit, PoiRoutePreviewState>(
+      buildWhen: (previous, current) =>
+          previous.route != current.route || previous.origin != current.origin,
+      builder: (context, state) => PoiLocationCard(
+        key: _locationKey,
+        name: detail.name,
+        latitude: detail.latitude,
+        longitude: detail.longitude,
+        address: detail.address,
+        route: state.route,
+        origin: state.route == null ? null : state.origin,
+        directions: PoiDirectionsSection(
+          navigationAccess: widget.navigationAccess,
+          onStartNavigation: _startNavigation,
+          pedestrianZone: pedestrianZone,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPage(BuildContext context) {
     final pedestrianZone = findPedestrianZone(
       detail.latitude,
       detail.longitude,
@@ -207,6 +344,18 @@ class _PoiDetailContent extends StatelessWidget {
                           detail.costKind,
                         ),
                       ),
+                      if (_routePreview != null) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            key: const ValueKey('poi-directions-shortcut'),
+                            onPressed: _showDirections,
+                            icon: const Icon(Icons.directions, size: 18),
+                            label: const Text('Chỉ đường'),
+                          ),
+                        ),
+                      ],
                       if (isTraveler) ...[
                         const SizedBox(height: 14),
                         Row(
@@ -331,12 +480,7 @@ class _PoiDetailContent extends StatelessWidget {
                         child: _OpeningHoursTable(hours: detail.openingHours),
                       ),
                       const SizedBox(height: 16),
-                      PoiLocationCard(
-                        name: detail.name,
-                        latitude: detail.latitude,
-                        longitude: detail.longitude,
-                        address: detail.address,
-                      ),
+                      _buildLocationCard(pedestrianZone),
                       if (hasContact) ...[
                         const SizedBox(height: 16),
                         PoiContactCard(
