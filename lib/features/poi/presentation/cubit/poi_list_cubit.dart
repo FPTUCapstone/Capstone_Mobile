@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/paged_poi_result.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_query.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/poi_summary.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_location_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_pois_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/poi_discovery_use_cases.dart';
@@ -20,6 +21,7 @@ final class PoiListCubit extends Cubit<PoiListState> {
     GetPoiCategoriesUseCase? getCategories,
     GetPoiFavoriteStatusesUseCase? getFavoriteStatuses,
     SetPoiFavoriteUseCase? setFavorite,
+    SendPoiNotInterestedUseCase? sendNotInterested,
   }) : _getPois = getPois,
        _getLocation = getLocation,
        _discoverPois = discoverPois,
@@ -28,6 +30,7 @@ final class PoiListCubit extends Cubit<PoiListState> {
        _getCategories = getCategories,
        _getFavoriteStatuses = getFavoriteStatuses,
        _setFavorite = setFavorite,
+       _sendNotInterested = sendNotInterested,
        super(const PoiListState());
 
   final GetPoisUseCase _getPois;
@@ -38,6 +41,14 @@ final class PoiListCubit extends Cubit<PoiListState> {
   final GetPoiCategoriesUseCase? _getCategories;
   final GetPoiFavoriteStatusesUseCase? _getFavoriteStatuses;
   final SetPoiFavoriteUseCase? _setFavorite;
+  final SendPoiNotInterestedUseCase? _sendNotInterested;
+
+  /// Places the traveler said "Không quan tâm" to: hidden from "Dành cho bạn"
+  /// for the rest of the session, including later pages and refreshes.
+  final Set<int> _dismissedIds = {};
+
+  /// Dismissals still inside their undo window, with where to put them back.
+  final Map<int, ({PoiSummary item, int index})> _pendingNotInterested = {};
 
   int _requestEpoch = 0;
   int _latestResolvedEpoch = 0;
@@ -281,6 +292,78 @@ final class PoiListCubit extends Cubit<PoiListState> {
     }
   }
 
+  /// "Không quan tâm" on a place in "Dành cho bạn": hides it at once. The
+  /// dislike is sent by [confirmNotInterested] when the undo window is over, or
+  /// when the cubit closes. Returns false when nothing was hidden.
+  bool dismissNotInterested(int poiId) {
+    if (isClosed ||
+        !_isTraveler ||
+        _sendNotInterested == null ||
+        state.feed != PoiFeed.personalized) {
+      return false;
+    }
+    final index = state.items.indexWhere((item) => item.id == poiId);
+    if (index < 0) return false;
+    _dismissedIds.add(poiId);
+    _pendingNotInterested[poiId] = (item: state.items[index], index: index);
+    emit(
+      state.copyWith(
+        items: [...state.items]..removeAt(index),
+        selectedPoiId: state.selectedPoiId == poiId
+            ? null
+            : state.selectedPoiId,
+      ),
+    );
+    return true;
+  }
+
+  /// "Hoàn tác": puts the place back where it was and sends nothing.
+  void undoNotInterested(int poiId) {
+    final pending = _pendingNotInterested.remove(poiId);
+    if (pending == null) return;
+    _dismissedIds.remove(poiId);
+    if (isClosed ||
+        state.feed != PoiFeed.personalized ||
+        state.items.any((item) => item.id == poiId)) {
+      return;
+    }
+    final index = pending.index.clamp(0, state.items.length);
+    emit(state.copyWith(items: [...state.items]..insert(index, pending.item)));
+  }
+
+  /// Sends the dislike of a dismissal whose undo window is over.
+  Future<void> confirmNotInterested(int poiId) async {
+    if (_pendingNotInterested.remove(poiId) == null) return;
+    await _sendDislike(poiId);
+  }
+
+  Future<void> _sendDislike(int poiId) async {
+    final send = _sendNotInterested;
+    if (send == null) return;
+    try {
+      await send(poiId);
+    } on Failure {
+      // Optional signal: the place is already hidden for this session.
+    }
+  }
+
+  List<PoiSummary> _withoutDismissed(List<PoiSummary> items, PoiFeed feed) =>
+      feed == PoiFeed.personalized && _dismissedIds.isNotEmpty
+      ? items
+            .where((item) => !_dismissedIds.contains(item.id))
+            .toList(growable: false)
+      : items;
+
+  @override
+  Future<void> close() {
+    // Leaving the page must not lose a dismissal still inside its undo window.
+    for (final poiId in _pendingNotInterested.keys.toList()) {
+      unawaited(_sendDislike(poiId));
+    }
+    _pendingNotInterested.clear();
+    return super.close();
+  }
+
   Future<void> loadNextPage() async {
     if (isClosed ||
         state.isLoadingMore ||
@@ -297,7 +380,7 @@ final class PoiListCubit extends Cubit<PoiListState> {
       final result = await _fetchPage(query.copyWith(page: nextPage), feed);
       if (isClosed || requestEpoch != _requestEpoch) return;
       final byId = {for (final item in state.items) item.id: item};
-      for (final item in result.items) {
+      for (final item in _withoutDismissed(result.items, feed)) {
         byId[item.id] = item;
       }
       final nextFavoriteIds = feed == PoiFeed.favorites
@@ -538,10 +621,11 @@ final class PoiListCubit extends Cubit<PoiListState> {
       final nextFavoriteIds = effectiveFeed == PoiFeed.favorites
           ? {...state.favoriteIds, for (final item in result.items) item.id}
           : state.favoriteIds;
+      final items = _withoutDismissed(result.items, effectiveFeed);
       emit(
         state.copyWith(
           status: PoiListStatus.success,
-          items: result.items,
+          items: items,
           query: query.copyWith(page: result.page),
           page: result.page,
           totalCount: result.totalCount,
@@ -552,7 +636,7 @@ final class PoiListCubit extends Cubit<PoiListState> {
           isLocating: false,
           failure: null,
           validationFailure: null,
-          selectedPoiId: result.items.isEmpty ? null : result.items.first.id,
+          selectedPoiId: items.isEmpty ? null : items.first.id,
         ),
       );
       if (effectiveFeed != PoiFeed.favorites) {

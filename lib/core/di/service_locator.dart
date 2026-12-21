@@ -459,6 +459,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
     ..registerFactory<GetPoiFavoriteStatusesUseCase>(
       () => GetPoiFavoriteStatusesUseCase(serviceLocator()),
     )
+    ..registerFactory<SendPoiNotInterestedUseCase>(
+      () => SendPoiNotInterestedUseCase(serviceLocator()),
+    )
     ..registerFactory<PoiListCubit>(
       () => PoiListCubit(
         getPois: serviceLocator(),
@@ -469,6 +472,7 @@ Future<void> configureDependencies({AppConfig? config}) async {
         getCategories: serviceLocator(),
         getFavoriteStatuses: serviceLocator(),
         setFavorite: serviceLocator(),
+        sendNotInterested: serviceLocator(),
       ),
     )
     ..registerFactory<PoiDetailCubit>(() => PoiDetailCubit(serviceLocator()))

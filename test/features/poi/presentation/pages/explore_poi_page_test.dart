@@ -157,6 +157,112 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('guest sees "Dành cho bạn" as an invitation to sign in', (
+    tester,
+  ) async {
+    final cubit = PoiListCubit(getPois: GetPoisUseCase(_PageRepository()));
+    addTearDown(cubit.close);
+    await cubit.loadInitial();
+    await _pumpExplore(tester, cubit, isTraveler: false);
+
+    await tester.tap(find.text('Dành cho bạn'));
+    await tester.pump();
+
+    expect(find.text('Đăng nhập để nhận gợi ý theo sở thích.'), findsOneWidget);
+    expect(find.widgetWithText(SnackBarAction, 'Đăng nhập'), findsOneWidget);
+    expect(cubit.state.feed, PoiFeed.popular);
+  });
+
+  testWidgets('traveler without interests is invited to choose them', (
+    tester,
+  ) async {
+    final discovery = _FakeDiscoveryRepository(hasPreferences: false);
+    final cubit = _travelerCubit(discovery);
+    addTearDown(cubit.close);
+    await cubit.loadInitial(isTraveler: true);
+    var opened = 0;
+    await _pumpExplore(tester, cubit, onOpenPreferences: () async => opened++);
+
+    expect(
+      find.text('Chọn sở thích để nhận gợi ý phù hợp hơn.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Chọn sở thích'));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+  });
+
+  testWidgets('travelers with interests do not see the preferences hint', (
+    tester,
+  ) async {
+    final cubit = _travelerCubit(_FakeDiscoveryRepository());
+    addTearDown(cubit.close);
+    await cubit.loadInitial(isTraveler: true);
+    await _pumpExplore(tester, cubit);
+
+    expect(find.text('Chọn sở thích để nhận gợi ý phù hợp hơn.'), findsNothing);
+  });
+
+  testWidgets(
+    '"Không quan tâm" hides the card, offers undo, then sends the dislike',
+    (tester) async {
+      final discovery = _FakeDiscoveryRepository();
+      final cubit = _travelerCubit(discovery);
+      addTearDown(cubit.close);
+      await cubit.loadInitial(isTraveler: true);
+      await _pumpExplore(tester, cubit);
+
+      await tester.tap(find.byKey(const Key('poi-not-interested-1')));
+      await tester.pump();
+      expect(find.byKey(const Key('poi-card-1')), findsNothing);
+      expect(find.text('Đã ẩn khỏi gợi ý.'), findsOneWidget);
+      // Let the SnackBar finish sliding in before tapping its action.
+      await tester.pump(const Duration(milliseconds: 500));
+
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Hoàn tác'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('poi-card-1')), findsOneWidget);
+      expect(discovery.notInterested, isEmpty);
+
+      await tester.tap(find.byKey(const Key('poi-not-interested-1')));
+      await tester.pump();
+      // The five seconds start once the SnackBar has finished sliding in.
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã ẩn khỏi gợi ý.'), findsNothing);
+      expect(find.byKey(const Key('poi-card-1')), findsNothing);
+      expect(discovery.notInterested, [1]);
+    },
+  );
+}
+
+PoiListCubit _travelerCubit(_FakeDiscoveryRepository discovery) => PoiListCubit(
+  getPois: GetPoisUseCase(_PageRepository()),
+  discoverPois: DiscoverPoisUseCase(discovery),
+  getFavoriteStatuses: GetPoiFavoriteStatusesUseCase(discovery),
+  sendNotInterested: SendPoiNotInterestedUseCase(discovery),
+);
+
+Future<void> _pumpExplore(
+  WidgetTester tester,
+  PoiListCubit cubit, {
+  bool isTraveler = true,
+  Future<void> Function()? onOpenPreferences,
+}) async {
+  await tester.pumpWidget(
+    BlocProvider.value(
+      value: cubit,
+      child: MaterialApp(
+        home: ExplorePoiPage(
+          isTraveler: isTraveler,
+          onOpenPreferences: onOpenPreferences,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 class _FakeLocationService implements PoiLocationService {
@@ -198,19 +304,27 @@ class _PageRepository implements PoiRepository {
 }
 
 class _FakeDiscoveryRepository implements PoiDiscoveryRepository {
+  _FakeDiscoveryRepository({this.hasPreferences = true});
+
+  final bool hasPreferences;
+  final List<int> notInterested = [];
+
+  @override
+  Future<void> sendNotInterested(int poiId) async => notInterested.add(poiId);
+
   @override
   Future<PagedPoiResult> discoverPois(
     PoiQuery query, {
     required PoiFeed feed,
   }) async {
-    return const PagedPoiResult(
+    return PagedPoiResult(
       page: 1,
       pageSize: 20,
       totalCount: 1,
       totalPages: 1,
-      hasPreferences: true,
-      personalizedCount: 1,
-      items: [
+      hasPreferences: hasPreferences,
+      personalizedCount: hasPreferences ? 1 : 0,
+      items: const [
         PoiSummary(
           id: 1,
           name: 'Ngũ Hành Sơn (Marble Mountains)',

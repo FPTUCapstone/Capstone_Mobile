@@ -41,12 +41,25 @@ void main() {
     expect(favorites, {1});
   });
 
+  test('forwards "Không quan tâm" to the data source', () async {
+    final dataSource = _SuccessfulDataSource();
+    final repository = PoiDiscoveryRepositoryImpl(dataSource);
+
+    await repository.sendNotInterested(7);
+
+    expect(dataSource.notInterested, [7]);
+  });
+
   test('maps DioException to typed Failure', () async {
     final repository = PoiDiscoveryRepositoryImpl(_FailingDataSource());
 
     expect(
       () => repository.discoverPois(const PoiQuery(), feed: PoiFeed.favorites),
       throwsA(isA<AuthenticationFailure>()),
+    );
+    expect(
+      () => repository.sendNotInterested(7),
+      throwsA(isA<NotFoundFailure>()),
     );
   });
 }
@@ -119,6 +132,11 @@ class _SuccessfulDataSource implements PoiDiscoveryRemoteDataSource {
 
   @override
   Future<Set<int>> getFavoriteStatuses(List<int> poiIds) async => {1};
+
+  final List<int> notInterested = [];
+
+  @override
+  Future<void> sendNotInterested(int poiId) async => notInterested.add(poiId);
 }
 
 class _FailingDataSource implements PoiDiscoveryRemoteDataSource {
@@ -148,4 +166,14 @@ class _FailingDataSource implements PoiDiscoveryRemoteDataSource {
   @override
   Future<Set<int>> getFavoriteStatuses(List<int> poiIds) =>
       throw UnimplementedError();
+
+  @override
+  Future<void> sendNotInterested(int poiId) {
+    final request = RequestOptions(path: '/api/v1/recommendation-feedback');
+    throw DioException(
+      requestOptions: request,
+      response: Response<Object?>(requestOptions: request, statusCode: 404),
+      type: DioExceptionType.badResponse,
+    );
+  }
 }

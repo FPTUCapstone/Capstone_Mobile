@@ -782,6 +782,142 @@ void main() {
       },
     );
   });
+
+  group('"Không quan tâm" in Dành cho bạn', () {
+    PoiListCubit build(
+      _DismissDiscoveryRepository discovery, {
+      bool withSender = true,
+    }) => PoiListCubit(
+      getPois: GetPoisUseCase(_PagingRepository()),
+      discoverPois: DiscoverPoisUseCase(discovery),
+      sendNotInterested: withSender
+          ? SendPoiNotInterestedUseCase(discovery)
+          : null,
+    );
+
+    List<int> ids(PoiListCubit cubit) =>
+        cubit.state.items.map((item) => item.id).toList();
+
+    test('hides the place at once and sends one dislike on confirm', () async {
+      final discovery = _DismissDiscoveryRepository();
+      final cubit = build(discovery);
+      addTearDown(cubit.close);
+      await cubit.loadInitial(isTraveler: true);
+      expect(ids(cubit), [1, 2, 3]);
+
+      expect(cubit.dismissNotInterested(2), isTrue);
+      expect(ids(cubit), [1, 3]);
+      expect(discovery.notInterested, isEmpty);
+
+      await cubit.confirmNotInterested(2);
+      await cubit.confirmNotInterested(2);
+      expect(discovery.notInterested, [2]);
+    });
+
+    test('undo restores the place at its position and sends nothing', () async {
+      final discovery = _DismissDiscoveryRepository();
+      final cubit = build(discovery);
+      await cubit.loadInitial(isTraveler: true);
+
+      cubit.dismissNotInterested(2);
+      cubit.undoNotInterested(2);
+      expect(ids(cubit), [1, 2, 3]);
+
+      await cubit.close();
+      expect(discovery.notInterested, isEmpty);
+    });
+
+    test('a dismissed place stays hidden on refresh and later pages', () async {
+      final discovery = _DismissDiscoveryRepository();
+      final cubit = build(discovery);
+      addTearDown(cubit.close);
+      await cubit.loadInitial(isTraveler: true);
+
+      cubit.dismissNotInterested(2);
+      await cubit.confirmNotInterested(2);
+      await cubit.refresh();
+      expect(ids(cubit), [1, 3]);
+
+      await cubit.loadNextPage();
+      expect(ids(cubit), [1, 3, 4]);
+    });
+
+    test('a pending dismissal is sent when the cubit closes', () async {
+      final discovery = _DismissDiscoveryRepository();
+      final cubit = build(discovery);
+      await cubit.loadInitial(isTraveler: true);
+
+      cubit.dismissNotInterested(3);
+      await cubit.close();
+      await pumpEventQueue();
+
+      expect(discovery.notInterested, [3]);
+    });
+
+    test('a failed request is ignored and the place stays hidden', () async {
+      final discovery = _DismissDiscoveryRepository()..failSend = true;
+      final cubit = build(discovery);
+      addTearDown(cubit.close);
+      await cubit.loadInitial(isTraveler: true);
+
+      cubit.dismissNotInterested(1);
+      await cubit.confirmNotInterested(1);
+
+      expect(ids(cubit), [2, 3]);
+      expect(cubit.state.failure, isNull);
+    });
+
+    test('does nothing outside Dành cho bạn or without the use case', () async {
+      final discovery = _DismissDiscoveryRepository();
+      final cubit = build(discovery);
+      addTearDown(cubit.close);
+      await cubit.loadInitial(isTraveler: true);
+      await cubit.setFeed(PoiFeed.popular);
+      expect(cubit.dismissNotInterested(1), isFalse);
+      expect(ids(cubit), [1]);
+
+      final withoutSender = build(discovery, withSender: false);
+      addTearDown(withoutSender.close);
+      await withoutSender.loadInitial(isTraveler: true);
+      expect(withoutSender.dismissNotInterested(1), isFalse);
+      expect(ids(withoutSender), [1, 2, 3]);
+    });
+  });
+}
+
+class _DismissDiscoveryRepository extends _StubDiscoveryRepository {
+  final List<int> notInterested = [];
+  bool failSend = false;
+
+  @override
+  Future<PagedPoiResult> discoverPois(
+    PoiQuery query, {
+    required PoiFeed feed,
+  }) async => query.page == 1
+      ? PagedPoiResult(
+          page: 1,
+          pageSize: 3,
+          totalCount: 5,
+          totalPages: 2,
+          hasPreferences: true,
+          personalizedCount: 3,
+          items: [_poi(1, 'A'), _poi(2, 'B'), _poi(3, 'C')],
+        )
+      : PagedPoiResult(
+          page: 2,
+          pageSize: 3,
+          totalCount: 5,
+          totalPages: 2,
+          hasPreferences: true,
+          personalizedCount: 3,
+          items: [_poi(2, 'B'), _poi(4, 'D')],
+        );
+
+  @override
+  Future<void> sendNotInterested(int poiId) async {
+    if (failSend) throw const ServerFailure('Không thể gửi phản hồi');
+    notInterested.add(poiId);
+  }
 }
 
 final class _PendingLocationService implements PoiLocationService {
@@ -983,6 +1119,9 @@ class _StubDiscoveryRepository implements PoiDiscoveryRepository {
 
   @override
   Future<Set<int>> getFavoriteStatuses(List<int> poiIds) async => {1};
+
+  @override
+  Future<void> sendNotInterested(int poiId) async {}
 }
 
 class _StubFavoriteRepository implements PoiFavoriteRepository {
