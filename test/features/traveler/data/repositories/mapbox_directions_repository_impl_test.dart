@@ -50,7 +50,10 @@ void main() {
                 Response(
                   requestOptions: options,
                   statusCode: 200,
-                  data: <String, dynamic>{'code': 'NoRoute', 'routes': <dynamic>[]},
+                  data: <String, dynamic>{
+                    'code': 'NoRoute',
+                    'routes': <dynamic>[],
+                  },
                 ),
               );
               return;
@@ -73,7 +76,9 @@ void main() {
                           [108.277882, 16.100205],
                         ],
                       },
-                      'legs': [<String, dynamic>{'steps': <dynamic>[]}],
+                      'legs': [
+                        <String, dynamic>{'steps': <dynamic>[]},
+                      ],
                     },
                   ],
                 },
@@ -88,8 +93,14 @@ void main() {
     );
 
     final route = await repository.getRoute(
-      origin: const NavigationCoordinate(latitude: 16.112383, longitude: 108.309409),
-      destination: const NavigationCoordinate(latitude: 16.100205, longitude: 108.277882),
+      origin: const NavigationCoordinate(
+        latitude: 16.112383,
+        longitude: 108.309409,
+      ),
+      destination: const NavigationCoordinate(
+        latitude: 16.100205,
+        longitude: 108.277882,
+      ),
       transportMode: TransportMode.walking,
     );
 
@@ -100,37 +111,46 @@ void main() {
     expect(route.distanceMeters, 5900);
   });
 
-  test('does not fall back to driving when walking fails with HTTP 403', () async {
-    final paths = <String>[];
-    final dio = Dio()
-      ..interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            paths.add(options.path);
-            handler.reject(
-              DioException(
-                requestOptions: options,
-                response: Response(requestOptions: options, statusCode: 403),
-              ),
-            );
-          },
-        ),
+  test(
+    'does not fall back to driving when walking fails with HTTP 403',
+    () async {
+      final paths = <String>[];
+      final dio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              paths.add(options.path);
+              handler.reject(
+                DioException(
+                  requestOptions: options,
+                  response: Response(requestOptions: options, statusCode: 403),
+                ),
+              );
+            },
+          ),
+        );
+      final repository = MapboxDirectionsRepositoryImpl(
+        accessToken: 'pk.test',
+        dio: dio,
       );
-    final repository = MapboxDirectionsRepositoryImpl(
-      accessToken: 'pk.test',
-      dio: dio,
-    );
 
-    await expectLater(
-      repository.getRoute(
-        origin: const NavigationCoordinate(latitude: 16.06, longitude: 108.22),
-        destination: const NavigationCoordinate(latitude: 16.07, longitude: 108.23),
-        transportMode: TransportMode.walking,
-      ),
-      throwsA(isA<RoutingProviderFailure>()),
-    );
+      await expectLater(
+        repository.getRoute(
+          origin: const NavigationCoordinate(
+            latitude: 16.06,
+            longitude: 108.22,
+          ),
+          destination: const NavigationCoordinate(
+            latitude: 16.07,
+            longitude: 108.23,
+          ),
+          transportMode: TransportMode.walking,
+        ),
+        throwsA(isA<RoutingProviderFailure>()),
+      );
 
-    expect(paths, hasLength(1));
-    expect(paths[0], contains('/mapbox/walking/'));
-  });
+      expect(paths, hasLength(1));
+      expect(paths[0], contains('/mapbox/walking/'));
+    },
+  );
 }
