@@ -36,5 +36,6 @@ final class SelectablePoiModel {
     todayOpenTime: _json['todayOpenTime'] as String?,
     todayCloseTime: _json['todayCloseTime'] as String?,
     isClosedToday: _json['isClosedToday'] as bool?,
+    hoursEstimated: _json['openingHoursStatus'] == 'Estimated',
   );
 }

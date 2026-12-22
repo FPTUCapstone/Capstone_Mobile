@@ -26,5 +26,21 @@ void main() {
     expect(poi.todayOpenTime, '07:00:00');
     expect(poi.todayCloseTime, '17:00:00');
     expect(poi.isClosedToday, isFalse);
+    expect(poi.hoursEstimated, isFalse);
+  });
+
+  test('reads estimated opening hours (UC-52 batch C)', () {
+    final poi = SelectablePoiModel.fromJson({
+      'id': 1,
+      'name': 'Cầu Rồng',
+      'latitude': 16.06,
+      'longitude': 108.23,
+      'averageVisitDurationMinutes': 30,
+      'openingHoursKnown': true,
+      'hasShelter': false,
+      'openingHoursStatus': 'Estimated',
+    }).toEntity();
+
+    expect(poi.hoursEstimated, isTrue);
   });
 }

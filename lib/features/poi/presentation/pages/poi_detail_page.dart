@@ -420,7 +420,10 @@ class _PoiDetailContentState extends State<_PoiDetailContent> {
                       const SizedBox(height: 16),
                       PoiSectionCard(
                         title: 'Giờ mở cửa',
-                        child: _OpeningHoursTable(hours: detail.openingHours),
+                        child: _OpeningHoursTable(
+                          hours: detail.openingHours,
+                          estimated: detail.hoursEstimated,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       _buildLocationCard(),
@@ -721,9 +724,12 @@ class _Attribute extends StatelessWidget {
 }
 
 class _OpeningHoursTable extends StatelessWidget {
-  const _OpeningHoursTable({required this.hours});
+  const _OpeningHoursTable({required this.hours, this.estimated = false});
 
   final List<PoiOpeningHour> hours;
+
+  /// The hours are a TripMate planning window, not published ones.
+  final bool estimated;
 
   static const _days = [
     'Chủ nhật',
@@ -741,7 +747,20 @@ class _OpeningHoursTable extends StatelessWidget {
     final vietnamNow = DateTime.now().toUtc().add(const Duration(hours: 7));
     final today = vietnamNow.weekday % 7;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (estimated && hours.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Giờ mở cửa ước tính: địa điểm không công bố giờ, '
+              'TripMate tự đặt khung giờ này để lập lịch.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: const Color(0xFF7A5A1E),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
         for (var day = 0; day < 7; day++) ...[
           _HoursRow(day: day, hour: byDay[day], isToday: day == today),
           if (day < 6) const Divider(height: 1),

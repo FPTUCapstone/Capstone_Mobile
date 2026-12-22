@@ -274,9 +274,12 @@ PoiHoursBadgeInfo? evaluatePoiHoursBadge(
 
   final openMin = _parseHmMinutes(poi.todayOpenTime);
   final closeLabel = _formatHm(poi.todayCloseTime!, closeMin);
-  final rangeLabel = openMin != null && poi.todayOpenTime != null
-      ? '${_formatHm(poi.todayOpenTime!, openMin)}–$closeLabel'
-      : 'Đóng $closeLabel';
+  final estimated = poi.hoursEstimated ? ' (ước tính)' : '';
+  final rangeLabel =
+      (openMin != null && poi.todayOpenTime != null
+          ? '${_formatHm(poi.todayOpenTime!, openMin)}–$closeLabel'
+          : 'Đóng $closeLabel') +
+      estimated;
 
   if (plannedStartMinutes != null && plannedEndMinutes != null) {
     final effWEnd = plannedEndMinutes <= plannedStartMinutes

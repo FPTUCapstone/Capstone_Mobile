@@ -32,6 +32,7 @@ final class PoiDetail extends Equatable {
     this.phoneNumber,
     this.websiteUrl,
     this.guide,
+    this.hoursEstimated = false,
   });
 
   final int id;
@@ -71,6 +72,9 @@ final class PoiDetail extends Equatable {
   /// Sourced visit guide; null when nothing can be shown.
   final PoiGuide? guide;
 
+  /// The hours are a TripMate planning window, not published ones (UC-52 batch C).
+  final bool hoursEstimated;
+
   @override
   List<Object?> get props => [
     id,
@@ -101,6 +105,7 @@ final class PoiDetail extends Equatable {
     phoneNumber,
     websiteUrl,
     guide,
+    hoursEstimated,
   ];
 }
 

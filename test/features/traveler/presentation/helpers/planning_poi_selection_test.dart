@@ -321,6 +321,7 @@ void main() {
       String? open,
       String? close,
       bool? isClosedToday,
+      bool hoursEstimated = false,
     }) => SelectablePoi(
       id: 99,
       name: 'Test POI',
@@ -332,7 +333,18 @@ void main() {
       todayOpenTime: open,
       todayCloseTime: close,
       isClosedToday: isClosedToday,
+      hoursEstimated: hoursEstimated,
     );
+
+    test('marks estimated hours (UC-52 batch C)', () {
+      final badge = evaluatePoiHoursBadge(
+        withHours(open: '05:00:00', close: '23:00:00', hoursEstimated: true),
+        plannedStartMinutes: 8 * 60,
+        plannedEndMinutes: 16 * 60,
+      );
+      expect(badge?.label, '05:00–23:00 (ước tính)');
+      expect(badge?.tone, PoiHoursTone.open);
+    });
 
     test('returns closed badge when closed all day', () {
       final badge = evaluatePoiHoursBadge(
