@@ -35,6 +35,9 @@ final class PoiDetailModel {
     this.websiteUrl,
     this.guide,
     this.hoursEstimated = false,
+    this.openingBreaks = const [],
+    this.upcomingSpecialDays = const [],
+    this.isOnBreakNow = false,
   });
 
   /// [now] decides which guide sources and prices are still valid.
@@ -73,8 +76,53 @@ final class PoiDetailModel {
       guide: parsePoiGuide(json['guide'], (now ?? DateTime.now()).toUtc()),
       // Absent on older backends: the hours are then shown as published.
       hoursEstimated: json['openingHoursStatus'] == 'Estimated',
+      // UC-52 batch D; absent on older backends.
+      openingBreaks: _parseBreaks(json['openingBreaks']),
+      upcomingSpecialDays: _parseSpecialDays(json['upcomingOpeningExceptions']),
+      isOnBreakNow: json['isOnBreakNow'] == true,
     );
   }
+
+  static final RegExp _clock = RegExp(r'^\d{2}:\d{2}(:\d{2})?$');
+  static final RegExp _isoDate = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+  static List<PoiOpeningBreak> _parseBreaks(Object? value) => [
+    if (value is List)
+      for (final item in value)
+        if (item is Map &&
+            item['dayOfWeek'] is int &&
+            item['breakStart'] is String &&
+            _clock.hasMatch(item['breakStart'] as String) &&
+            item['breakEnd'] is String &&
+            _clock.hasMatch(item['breakEnd'] as String))
+          PoiOpeningBreak(
+            dayOfWeek: item['dayOfWeek'] as int,
+            breakStart: item['breakStart'] as String,
+            breakEnd: item['breakEnd'] as String,
+          ),
+  ];
+
+  static List<PoiSpecialDay> _parseSpecialDays(Object? value) => [
+    if (value is List)
+      for (final item in value)
+        if (item is Map &&
+            item['date'] is String &&
+            _isoDate.hasMatch(item['date'] as String) &&
+            item['isClosed'] is bool &&
+            (item['isClosed'] == true ||
+                (item['openTime'] is String && item['closeTime'] is String)))
+          PoiSpecialDay(
+            date: item['date'] as String,
+            isClosed: item['isClosed'] as bool,
+            openTime: item['openTime'] is String
+                ? item['openTime'] as String
+                : null,
+            closeTime: item['closeTime'] is String
+                ? item['closeTime'] as String
+                : null,
+            note: parseOptionalText(item['note']),
+          ),
+  ];
 
   final int id;
   final String name;
@@ -107,6 +155,9 @@ final class PoiDetailModel {
   final String? websiteUrl;
   final PoiGuide? guide;
   final bool hoursEstimated;
+  final List<PoiOpeningBreak> openingBreaks;
+  final List<PoiSpecialDay> upcomingSpecialDays;
+  final bool isOnBreakNow;
 
   PoiDetail toEntity() => PoiDetail(
     id: id,
@@ -138,6 +189,9 @@ final class PoiDetailModel {
     websiteUrl: websiteUrl,
     guide: guide,
     hoursEstimated: hoursEstimated,
+    openingBreaks: openingBreaks,
+    upcomingSpecialDays: upcomingSpecialDays,
+    isOnBreakNow: isOnBreakNow,
   );
 }
 

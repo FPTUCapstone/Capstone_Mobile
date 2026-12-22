@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:trip_mate_mobile/features/poi/data/models/poi_detail_model.dart';
 import 'package:trip_mate_mobile/features/poi/data/models/poi_page_model.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/cost_kind.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/poi_detail.dart';
 
 void main() {
   test('maps paged POIs and nullable list fields', () {
@@ -185,4 +186,51 @@ void main() {
       isFalse,
     );
   });
+
+  test(
+    'reads lunch breaks, special days and the break state (UC-52 batch D)',
+    () {
+      final detail = PoiDetailModel.fromJson({
+        'id': 1,
+        'name': 'Bảo tàng',
+        'description': null,
+        'status': 'Active',
+        'categoryId': 1,
+        'categoryName': 'Museum',
+        'latitude': 16.06,
+        'longitude': 108.22,
+        'indoorOutdoor': 'Indoor',
+        'averageVisitDurationMinutes': 60,
+        'hasShelter': true,
+        'reviewCount': 0,
+        'isOpenNow': false,
+        'isOnBreakNow': true,
+        'openingHours': [],
+        'photos': [],
+        'tags': [],
+        'createdAtUtc': '2026-01-01T00:00:00Z',
+        'updatedAtUtc': '2026-01-01T00:00:00Z',
+        'openingBreaks': [
+          {'dayOfWeek': 2, 'breakStart': '11:30:00', 'breakEnd': '13:30:00'},
+          {'dayOfWeek': 3},
+        ],
+        'upcomingOpeningExceptions': [
+          {'date': '2027-02-06', 'isClosed': true, 'note': 'Tết'},
+          {'date': '2027-02-07', 'isClosed': false},
+        ],
+      }).toEntity();
+
+      expect(detail.isOnBreakNow, isTrue);
+      expect(detail.openingBreaks, const [
+        PoiOpeningBreak(
+          dayOfWeek: 2,
+          breakStart: '11:30:00',
+          breakEnd: '13:30:00',
+        ),
+      ]);
+      expect(detail.upcomingSpecialDays, const [
+        PoiSpecialDay(date: '2027-02-06', isClosed: true, note: 'Tết'),
+      ]);
+    },
+  );
 }

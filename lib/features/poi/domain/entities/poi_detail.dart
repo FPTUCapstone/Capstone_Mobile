@@ -33,6 +33,9 @@ final class PoiDetail extends Equatable {
     this.websiteUrl,
     this.guide,
     this.hoursEstimated = false,
+    this.openingBreaks = const [],
+    this.upcomingSpecialDays = const [],
+    this.isOnBreakNow = false,
   });
 
   final int id;
@@ -75,6 +78,15 @@ final class PoiDetail extends Equatable {
   /// The hours are a TripMate planning window, not published ones (UC-52 batch C).
   final bool hoursEstimated;
 
+  /// Weekday lunch breaks (UC-52 batch D).
+  final List<PoiOpeningBreak> openingBreaks;
+
+  /// Special days of the next weeks, oldest first (UC-52 batch D).
+  final List<PoiSpecialDay> upcomingSpecialDays;
+
+  /// True during today's lunch break (UC-52 batch D).
+  final bool isOnBreakNow;
+
   @override
   List<Object?> get props => [
     id,
@@ -106,7 +118,46 @@ final class PoiDetail extends Equatable {
     websiteUrl,
     guide,
     hoursEstimated,
+    openingBreaks,
+    upcomingSpecialDays,
+    isOnBreakNow,
   ];
+}
+
+/// The lunch break of one weekday (0 = Sunday), times as "HH:mm:ss".
+final class PoiOpeningBreak extends Equatable {
+  const PoiOpeningBreak({
+    required this.dayOfWeek,
+    required this.breakStart,
+    required this.breakEnd,
+  });
+
+  final int dayOfWeek;
+  final String breakStart;
+  final String breakEnd;
+
+  @override
+  List<Object?> get props => [dayOfWeek, breakStart, breakEnd];
+}
+
+/// A date (yyyy-MM-dd) that replaces the weekday hours: closed, or open with its own hours.
+final class PoiSpecialDay extends Equatable {
+  const PoiSpecialDay({
+    required this.date,
+    required this.isClosed,
+    this.openTime,
+    this.closeTime,
+    this.note,
+  });
+
+  final String date;
+  final bool isClosed;
+  final String? openTime;
+  final String? closeTime;
+  final String? note;
+
+  @override
+  List<Object?> get props => [date, isClosed, openTime, closeTime, note];
 }
 
 final class PoiOpeningHour extends Equatable {

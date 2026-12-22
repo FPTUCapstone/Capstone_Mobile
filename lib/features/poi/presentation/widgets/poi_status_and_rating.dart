@@ -2,15 +2,31 @@ import 'package:flutter/material.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/theme/poi_palette.dart';
 
 class PoiOpenStatus extends StatelessWidget {
-  const PoiOpenStatus({required this.isOpen, super.key});
+  const PoiOpenStatus({
+    required this.isOpen,
+    this.isOnBreak = false,
+    super.key,
+  });
 
   final bool isOpen;
 
+  /// Closed for the lunch break, open again later today (UC-52 batch D).
+  final bool isOnBreak;
+
   @override
   Widget build(BuildContext context) {
-    final color = isOpen ? PoiPalette.success : PoiPalette.muted;
+    final label = isOpen
+        ? 'Đang mở cửa'
+        : isOnBreak
+        ? 'Đang nghỉ trưa'
+        : 'Đã đóng';
+    final color = isOpen
+        ? PoiPalette.success
+        : isOnBreak
+        ? const Color(0xFFB7791F)
+        : PoiPalette.muted;
     return Semantics(
-      label: isOpen ? 'Đang mở cửa' : 'Đã đóng',
+      label: label,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -18,7 +34,7 @@ class PoiOpenStatus extends StatelessWidget {
           const SizedBox(width: 6),
           Flexible(
             child: Text(
-              isOpen ? 'Đang mở cửa' : 'Đã đóng',
+              label,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: color,
