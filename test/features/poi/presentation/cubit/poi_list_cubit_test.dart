@@ -563,7 +563,7 @@ void main() {
     );
 
     test(
-      'preserves manual city selection when GPS activates in another city',
+      'jumps city filter to detected GPS city even when another city or all-cities was previously selected',
       () async {
         final discovery = _StubDiscoveryRepository();
         final cubit = PoiListCubit(
@@ -574,15 +574,54 @@ void main() {
             ),
           ),
           discoverPois: DiscoverPoisUseCase(discovery),
+          getCities: GetPoiCitiesUseCase(discovery),
           getNearbyCity: GetNearbyPoiCityUseCase(discovery),
         );
 
         await cubit.loadInitial(isTraveler: true);
         await cubit.selectCity('Hội An');
-        await cubit.requestLocation();
-
         expect(cubit.state.query.city, 'Hội An');
+
+        final located = await cubit.requestLocation();
+        expect(located, isTrue);
+        expect(cubit.state.query.city, 'Đà Nẵng');
         expect(cubit.state.query.hasOrigin, isTrue);
+
+        await cubit.selectCity('Hội An');
+        expect(cubit.state.query.city, 'Hội An');
+
+        await cubit.setFeed(PoiFeed.nearby);
+        expect(cubit.state.feed, PoiFeed.nearby);
+        expect(cubit.state.query.sort, PoiSort.distance);
+        expect(cubit.state.query.city, 'Đà Nẵng');
+
+        await cubit.close();
+      },
+    );
+
+    test(
+      'falls back to loaded cities when getNearbyCity fails',
+      () async {
+        final discovery = _StubDiscoveryRepository()..failNearbyCity = true;
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_PagingRepository()),
+          getLocation: GetPoiLocationUseCase(
+            _FixedLocationService(
+              const PoiLocation(latitude: 16.0544, longitude: 108.2022),
+            ),
+          ),
+          discoverPois: DiscoverPoisUseCase(discovery),
+          getCities: GetPoiCitiesUseCase(discovery),
+          getNearbyCity: GetNearbyPoiCityUseCase(discovery),
+        );
+
+        await cubit.loadInitial(isTraveler: true);
+        await pumpEventQueue();
+        await cubit.selectCity(null);
+
+        final located = await cubit.requestLocation();
+        expect(located, isTrue);
+        expect(cubit.state.query.city, 'Đà Nẵng');
 
         await cubit.close();
       },
@@ -1067,6 +1106,7 @@ class _FixedLocationService implements PoiLocationService {
 
 class _StubDiscoveryRepository implements PoiDiscoveryRepository {
   final List<PoiFeed> calledFeeds = [];
+  bool failNearbyCity = false;
 
   @override
   Future<PagedPoiResult> discoverPois(
@@ -1105,12 +1145,17 @@ class _StubDiscoveryRepository implements PoiDiscoveryRepository {
   Future<PoiCityOption?> getNearbyCity({
     required double latitude,
     required double longitude,
-  }) async => const PoiCityOption(
-    city: 'Đà Nẵng',
-    poiCount: 2454,
-    centerLatitude: 16.0544,
-    centerLongitude: 108.2022,
-  );
+  }) async {
+    if (failNearbyCity) {
+      throw const ServerFailure('Không thể xác định thành phố');
+    }
+    return const PoiCityOption(
+      city: 'Đà Nẵng',
+      poiCount: 2454,
+      centerLatitude: 16.0544,
+      centerLongitude: 108.2022,
+    );
+  }
 
   @override
   Future<List<PoiCategoryOption>> getCategories() async => const [

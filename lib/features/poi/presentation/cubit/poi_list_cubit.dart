@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/paged_poi_result.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/poi_city_option.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_query.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_summary.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_location_use_case.dart';
@@ -55,6 +57,7 @@ final class PoiListCubit extends Cubit<PoiListState> {
   bool _isTraveler = false;
   bool _manualCitySelected = false;
   bool _metadataLoaded = false;
+  String? _detectedCity;
 
   bool get _hasTravelerDiscovery => _isTraveler && _discoverPois != null;
 
@@ -146,8 +149,21 @@ final class PoiListCubit extends Cubit<PoiListState> {
       if (!state.query.hasOrigin) {
         return requestLocation(targetFeed: PoiFeed.nearby);
       }
+      final targetCity =
+          _detectedCity ??
+          _nearestLoadedCity(
+            state.query.originLatitude!,
+            state.query.originLongitude!,
+          )?.city ??
+          state.query.city;
+      final cityChanged = targetCity != state.query.city;
       return _replace(
-        state.query.copyWith(sort: PoiSort.distance, page: 1),
+        state.query.copyWith(
+          city: targetCity,
+          maxDistanceKm: cityChanged ? null : state.query.maxDistanceKm,
+          sort: PoiSort.distance,
+          page: 1,
+        ),
         feed: PoiFeed.nearby,
       );
     }
@@ -200,6 +216,7 @@ final class PoiListCubit extends Cubit<PoiListState> {
   }
 
   Future<void> disableLocation() {
+    _detectedCity = null;
     final nextSort = state.query.sort == PoiSort.distance
         ? _defaultSort
         : state.query.sort;
@@ -417,9 +434,15 @@ final class PoiListCubit extends Cubit<PoiListState> {
     }
   }
 
-  Future<void> requestLocation({PoiFeed? targetFeed}) async {
-    if (isClosed || _getLocation == null || state.isLocating) return;
+  Future<bool> requestLocation({
+    PoiFeed? targetFeed,
+    bool forceCitySync = true,
+  }) async {
+    if (isClosed || _getLocation == null || state.isLocating) return false;
     final requestEpoch = ++_requestEpoch;
+    if (forceCitySync) {
+      _manualCitySelected = false;
+    }
     final previousFeed = state.feed;
     final previousStatus = state.status;
     emit(
@@ -432,28 +455,40 @@ final class PoiListCubit extends Cubit<PoiListState> {
     );
     try {
       final location = await _getLocation();
-      if (isClosed || requestEpoch != _requestEpoch) return;
+      if (isClosed || requestEpoch != _requestEpoch) return false;
 
       String? detectedCity;
       String? notice;
-      if (!_manualCitySelected &&
-          state.query.city == null &&
-          _getNearbyCity != null) {
-        try {
-          final nearby = await _getNearbyCity(
-            latitude: location.latitude,
-            longitude: location.longitude,
-          );
-          if (isClosed || requestEpoch != _requestEpoch) return;
-          if (nearby != null) {
-            detectedCity = nearby.city;
-            notice = 'Đã bật vị trí · Đang khám phá ${nearby.city}.';
-          } else {
-            notice =
-                'Đã bật vị trí. Khu vực hiện tại chưa nằm trong danh sách hỗ trợ.';
+      final shouldDetectCity =
+          (forceCitySync || (!_manualCitySelected && state.query.city == null)) &&
+          (_getNearbyCity != null || state.cities.isNotEmpty);
+      if (shouldDetectCity) {
+        PoiCityOption? nearby;
+        var resolvedFromApi = false;
+        if (_getNearbyCity != null) {
+          try {
+            nearby = await _getNearbyCity(
+              latitude: location.latitude,
+              longitude: location.longitude,
+            );
+            resolvedFromApi = true;
+            if (isClosed || requestEpoch != _requestEpoch) return false;
+          } on Failure {
+            if (isClosed || requestEpoch != _requestEpoch) return false;
+            nearby = _nearestLoadedCity(location.latitude, location.longitude);
           }
-        } on Failure {
-          if (isClosed || requestEpoch != _requestEpoch) return;
+        } else {
+          nearby = _nearestLoadedCity(location.latitude, location.longitude);
+        }
+
+        if (nearby != null) {
+          detectedCity = nearby.city;
+          _detectedCity = nearby.city;
+          notice = 'Đã bật vị trí · Đang khám phá ${nearby.city}.';
+        } else if (resolvedFromApi) {
+          _detectedCity = null;
+          notice =
+              'Đã bật vị trí. Khu vực hiện tại chưa nằm trong danh sách hỗ trợ.';
         }
       }
 
@@ -461,11 +496,14 @@ final class PoiListCubit extends Cubit<PoiListState> {
       final nextSort = targetFeed == PoiFeed.nearby
           ? PoiSort.distance
           : state.query.sort;
+      final nextCity = detectedCity ?? state.query.city;
+      final cityChanged = nextCity != state.query.city;
       await _replace(
         state.query.copyWith(
           originLatitude: location.latitude,
           originLongitude: location.longitude,
-          city: detectedCity ?? state.query.city,
+          city: nextCity,
+          maxDistanceKm: cityChanged ? null : state.query.maxDistanceKm,
           sort: nextSort,
           page: 1,
         ),
@@ -473,8 +511,11 @@ final class PoiListCubit extends Cubit<PoiListState> {
         feed: nextFeed,
         locationMessage: notice,
       );
+      return !isClosed &&
+          state.query.originLatitude == location.latitude &&
+          state.query.originLongitude == location.longitude;
     } on LocationPermissionFailure catch (failure) {
-      if (isClosed || requestEpoch != _requestEpoch) return;
+      if (isClosed || requestEpoch != _requestEpoch) return false;
       _latestResolvedEpoch = requestEpoch;
       emit(
         state.copyWith(
@@ -488,8 +529,9 @@ final class PoiListCubit extends Cubit<PoiListState> {
           locationMessage: failure.message,
         ),
       );
+      return false;
     } on Failure catch (failure) {
-      if (isClosed || requestEpoch != _requestEpoch) return;
+      if (isClosed || requestEpoch != _requestEpoch) return false;
       _latestResolvedEpoch = requestEpoch;
       emit(
         state.copyWith(
@@ -503,7 +545,49 @@ final class PoiListCubit extends Cubit<PoiListState> {
           locationMessage: failure.message,
         ),
       );
+      return false;
     }
+  }
+
+  static const double _maxNearbyCityDistanceKm = 40.0;
+
+  PoiCityOption? _nearestLoadedCity(double latitude, double longitude) {
+    PoiCityOption? best;
+    var bestDistance = double.infinity;
+    for (final option in state.cities) {
+      final distance = _haversineKm(
+        latitude,
+        longitude,
+        option.centerLatitude,
+        option.centerLongitude,
+      );
+      if (distance > _maxNearbyCityDistanceKm) continue;
+      if (distance < bestDistance ||
+          (distance == bestDistance &&
+              best != null &&
+              option.city.compareTo(best.city) < 0)) {
+        best = option;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  static double _haversineKm(
+    double lat1,
+    double lon1,
+    double lat2,
+    double lon2,
+  ) {
+    const radians = math.pi / 180.0;
+    final radLat1 = lat1 * radians;
+    final radLat2 = lat2 * radians;
+    final dLat = radLat2 - radLat1;
+    final dLon = (lon2 - lon1) * radians;
+    final a =
+        math.pow(math.sin(dLat / 2), 2) +
+        math.cos(radLat1) * math.cos(radLat2) * math.pow(math.sin(dLon / 2), 2);
+    return 6371.0088 * 2 * math.asin(math.sqrt(a.clamp(0.0, 1.0)));
   }
 
   PoiFeed _syncFeedForSort(PoiSort sort, PoiFeed currentFeed) {

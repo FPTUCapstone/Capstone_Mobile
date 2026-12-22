@@ -8,14 +8,18 @@ import 'package:trip_mate_mobile/app/config/environment.dart';
 import 'package:trip_mate_mobile/core/di/service_locator.dart';
 import 'package:trip_mate_mobile/core/error/failures.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/paged_poi_result.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/poi_category_option.dart';
+import 'package:trip_mate_mobile/features/poi/domain/entities/poi_city_option.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_detail.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_location.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_query.dart';
 import 'package:trip_mate_mobile/features/poi/domain/entities/poi_summary.dart';
+import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_discovery_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_location_service.dart';
 import 'package:trip_mate_mobile/features/poi/domain/repositories/poi_repository.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_poi_location_use_case.dart';
 import 'package:trip_mate_mobile/features/poi/domain/usecases/get_pois_use_case.dart';
+import 'package:trip_mate_mobile/features/poi/domain/usecases/poi_discovery_use_cases.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_cubit.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/cubit/poi_list_state.dart';
 import 'package:trip_mate_mobile/features/poi/presentation/widgets/poi_map_preview.dart';
@@ -531,6 +535,105 @@ void main() {
         expect(fakeController.easeToLocationCallCount, 0);
       },
     );
+
+    testWidgets(
+      'eases camera to user location even when city detection sets a success notice message',
+      (tester) async {
+        final locationService = _TestLocationService(
+          location: const PoiLocation(latitude: 16.0544, longitude: 108.2022),
+        );
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_TestPoiRepository()),
+          getLocation: GetPoiLocationUseCase(locationService),
+          getNearbyCity: GetNearbyPoiCityUseCase(_TestDiscoveryRepository()),
+        );
+        addTearDown(cubit.close);
+
+        const state = PoiListState(
+          status: PoiListStatus.success,
+          items: [samplePoi1],
+          query: PoiQuery(city: 'Hội An'),
+        );
+
+        final fakeController = _FakePoiMapController();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: PoiMapPreview(
+                state: state,
+                cubit: cubit,
+                controller: fakeController,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Vị trí của tôi'));
+        await tester.pumpAndSettle();
+
+        expect(cubit.state.query.city, 'Đà Nẵng');
+        expect(cubit.state.locationMessage, contains('Đà Nẵng'));
+        expect(fakeController.easeToLocationCallCount, 1);
+        expect(fakeController.lastEasedLat, 16.0544);
+        expect(fakeController.lastEasedLng, 108.2022);
+      },
+    );
+
+    testWidgets(
+      'syncs user location coordinates to map controller when origin updates',
+      (tester) async {
+        final cubit = PoiListCubit(
+          getPois: GetPoisUseCase(_TestPoiRepository()),
+        );
+        addTearDown(cubit.close);
+
+        final fakeController = _FakePoiMapController();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: PoiMapPreview(
+                state: const PoiListState(
+                  status: PoiListStatus.success,
+                  items: [samplePoi1],
+                  query: PoiQuery(),
+                ),
+                cubit: cubit,
+                controller: fakeController,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(fakeController.lastUserLat, isNull);
+        expect(fakeController.lastUserLng, isNull);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: PoiMapPreview(
+                state: const PoiListState(
+                  status: PoiListStatus.success,
+                  items: [samplePoi1],
+                  query: PoiQuery(
+                    originLatitude: 16.0544,
+                    originLongitude: 108.2022,
+                  ),
+                ),
+                cubit: cubit,
+                controller: fakeController,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(fakeController.lastUserLat, 16.0544);
+        expect(fakeController.lastUserLng, 108.2022);
+      },
+    );
   });
 
   group('MAPBOX-P1-02: Isolated Initialization and Error Handling', () {
@@ -833,6 +936,8 @@ class _FakePoiMapController implements PoiMapController {
   List<PoiSummary>? lastSyncedPois;
   int? lastSelectedId;
   bool? lastShowLabels;
+  double? lastUserLat;
+  double? lastUserLng;
 
   double? lastEasedLat;
   double? lastEasedLng;
@@ -871,11 +976,15 @@ class _FakePoiMapController implements PoiMapController {
     required bool showLabels,
     required bool fit,
     required bool easeToSelected,
+    double? userLatitude,
+    double? userLongitude,
   }) async {
     syncCount++;
     lastSyncedPois = pois;
     lastSelectedId = selectedId;
     lastShowLabels = showLabels;
+    lastUserLat = userLatitude;
+    lastUserLng = userLongitude;
   }
 
   @override
@@ -889,4 +998,33 @@ class _FakePoiMapController implements PoiMapController {
   void dispose() {
     isDisposed = true;
   }
+}
+
+class _TestDiscoveryRepository implements PoiDiscoveryRepository {
+  @override
+  Future<PagedPoiResult> discoverPois(PoiQuery query, {required PoiFeed feed}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<PoiCityOption>> getCities() async => const [];
+
+  @override
+  Future<PoiCityOption?> getNearbyCity({
+    required double latitude,
+    required double longitude,
+  }) async => const PoiCityOption(
+    city: 'Đà Nẵng',
+    poiCount: 2288,
+    centerLatitude: 16.0544,
+    centerLongitude: 108.2022,
+  );
+
+  @override
+  Future<List<PoiCategoryOption>> getCategories() async => const [];
+
+  @override
+  Future<Set<int>> getFavoriteStatuses(List<int> poiIds) async => const {};
+
+  @override
+  Future<void> sendNotInterested(int poiId) async {}
 }
