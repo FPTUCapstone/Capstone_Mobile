@@ -28,6 +28,8 @@ abstract class PoiMapController {
     required bool showLabels,
     required bool fit,
     required bool easeToSelected,
+    double? userLatitude,
+    double? userLongitude,
   });
   Future<void> easeToLocation(double latitude, double longitude);
   void dispose();
@@ -130,12 +132,17 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
     final itemsChanged = !listEquals(oldWidget.state.items, widget.state.items);
     final selectedChanged =
         oldWidget.state.selectedPoiId != widget.state.selectedPoiId;
+    final originChanged =
+        oldWidget.state.query.originLatitude !=
+            widget.state.query.originLatitude ||
+        oldWidget.state.query.originLongitude !=
+            widget.state.query.originLongitude;
 
     if (selectedChanged && _dismissedPoiId != null) {
       _dismissedPoiId = null;
     }
 
-    if (itemsChanged || selectedChanged) {
+    if (itemsChanged || selectedChanged || originChanged) {
       _scheduleSync(fit: itemsChanged, easeToSelected: selectedChanged);
     }
   }
@@ -224,7 +231,11 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
                   color: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
-                    side: const BorderSide(color: AppColors.line),
+                    side: BorderSide(
+                      color: widget.state.query.hasOrigin
+                          ? const Color(0xFF2563EB).withValues(alpha: 0.45)
+                          : AppColors.line,
+                    ),
                   ),
                   child: IconButton(
                     constraints: const BoxConstraints.tightFor(
@@ -243,9 +254,11 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
                               color: AppColors.secondary,
                             ),
                           )
-                        : const Icon(
+                        : Icon(
                             Icons.my_location_rounded,
-                            color: AppColors.secondary,
+                            color: widget.state.query.hasOrigin
+                                ? const Color(0xFF2563EB)
+                                : AppColors.secondary,
                             size: 22,
                           ),
                   ),
@@ -420,25 +433,29 @@ class _PoiMapPreviewState extends State<PoiMapPreview> {
             showLabels: showLabels,
             fit: fit,
             easeToSelected: easeToSelected,
+            userLatitude: widget.state.query.originLatitude,
+            userLongitude: widget.state.query.originLongitude,
           ),
         )
         .catchError((Object _) {});
   }
 
   Future<void> _handleLocationRequest() async {
-    await widget.cubit.requestLocation();
-    if (!mounted) return;
+    final located = await widget.cubit.requestLocation();
+    if (!mounted || !located) return;
 
     final latestState = widget.cubit.state;
     final lat = latestState.query.originLatitude;
     final lng = latestState.query.originLongitude;
 
-    if (latestState.locationMessage == null &&
-        PoiMapPreview.isValidCoordinate(lat, lng) &&
-        _controller != null) {
-      try {
-        await _controller!.easeToLocation(lat!, lng!);
-      } catch (_) {}
+    if (PoiMapPreview.isValidCoordinate(lat, lng) && _controller != null) {
+      _syncQueue = _syncQueue.then((_) async {
+        if (!mounted || _controller == null) return;
+        try {
+          await _controller!.easeToLocation(lat!, lng!);
+        } catch (_) {}
+      });
+      await _syncQueue;
     }
   }
 }
@@ -731,6 +748,7 @@ class _RealMapboxController implements PoiMapController {
 
   final MapboxMap _map;
   CircleAnnotationManager? _circleManager;
+  CircleAnnotationManager? _userLocationManager;
   PointAnnotationManager? _pointManager;
   Cancelable? _circleTapSub;
   Cancelable? _pointTapSub;
@@ -765,6 +783,12 @@ class _RealMapboxController implements PoiMapController {
 
       _circleManager = circleManager;
       _pointManager = pointManager;
+      try {
+        _userLocationManager = await _map.annotations
+            .createCircleAnnotationManager();
+      } catch (e) {
+        debugPrint('[Mapbox] Optional user location manager failed: $e');
+      }
 
       _circleTapSub = circleManager.tapEvents(
         onTap: (annotation) {
@@ -794,6 +818,7 @@ class _RealMapboxController implements PoiMapController {
     _pointTapSub?.cancel();
     _pointTapSub = null;
     _circleManager = null;
+    _userLocationManager = null;
     _pointManager = null;
   }
 
@@ -813,6 +838,8 @@ class _RealMapboxController implements PoiMapController {
     required bool showLabels,
     required bool fit,
     required bool easeToSelected,
+    double? userLatitude,
+    double? userLongitude,
   }) async {
     final circleManager = _circleManager;
     final pointManager = _pointManager;
@@ -820,6 +847,31 @@ class _RealMapboxController implements PoiMapController {
 
     await circleManager.deleteAll();
     await pointManager.deleteAll();
+
+    final userLocationManager = _userLocationManager;
+    if (userLocationManager != null) {
+      await userLocationManager.deleteAll();
+      if (PoiMapPreview.isValidCoordinate(userLatitude, userLongitude)) {
+        final userPoint = Point(
+          coordinates: Position(userLongitude!, userLatitude!),
+        );
+        await userLocationManager.createMulti([
+          CircleAnnotationOptions(
+            geometry: userPoint,
+            circleRadius: 14.0,
+            circleColor: const Color(0x332563EB).toARGB32(),
+            circleStrokeWidth: 0.0,
+          ),
+          CircleAnnotationOptions(
+            geometry: userPoint,
+            circleRadius: 7.0,
+            circleColor: const Color(0xFF2563EB).toARGB32(),
+            circleStrokeColor: Colors.white.toARGB32(),
+            circleStrokeWidth: 2.5,
+          ),
+        ]);
+      }
+    }
 
     final validPois = pois.where(PoiMapPreview.isValidPoiCoordinate).toList();
     if (validPois.isEmpty) return;

@@ -104,12 +104,18 @@ void main() {
       expect(find.text('Phù hợp với sở thích thiên nhiên'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // City picker bottom sheet formats thousands and selects Đà Nẵng
+      // GPS auto-detects Đà Nẵng from loaded cities; city picker bottom sheet
+      // formats thousands and lets the user re-select Đà Nẵng.
+      expect(cubit.state.query.city, 'Đà Nẵng');
       await tester.tap(find.byKey(const Key('poi-city-picker')));
       await tester.pumpAndSettle();
       expect(find.text('2.454 địa điểm'), findsOneWidget);
-      await tester.ensureVisible(find.text('Đà Nẵng'));
-      await tester.tap(find.text('Đà Nẵng'));
+      final sheetCityOption = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Đà Nẵng'),
+      );
+      await tester.ensureVisible(sheetCityOption);
+      await tester.tap(sheetCityOption);
       await tester.pumpAndSettle();
       expect(cubit.state.query.city, 'Đà Nẵng');
 
