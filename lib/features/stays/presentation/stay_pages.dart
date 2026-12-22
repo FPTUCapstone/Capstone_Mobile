@@ -292,6 +292,9 @@ final class _StayInquiryView extends StatelessWidget {
                   if (inquiry.offer case final offer?)
                     StayOfferCard(
                       offer: offer,
+                      facilityAddress: inquiry.facilityAddress,
+                      facilityLatitude: inquiry.facilityLatitude,
+                      facilityLongitude: inquiry.facilityLongitude,
                       onAccept: () => repository.acceptOffer(
                         offer.id,
                         terms: offer.terms?.code,

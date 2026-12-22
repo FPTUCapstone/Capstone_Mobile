@@ -124,7 +124,26 @@ void main() {
             'reply': 'Cơ sở không thể tiếp nhận ngày này.',
           },
           _ => [
-            {..._inquiry, 'status': 'Replied', 'reply': 'Vui lòng gọi lại.'},
+            {
+              ..._inquiry,
+              'status': 'Replied',
+              'reply': 'Vui lòng gọi lại.',
+              'facilityAddress': '123 Võ Nguyên Giáp, Đà Nẵng',
+              'facilityLatitude': 16.0544,
+              'facilityLongitude': 108.2422,
+              'offer': {
+                'id': 7,
+                'serviceName': 'Deluxe',
+                'quantity': 2,
+                'totalPrice': 2400000,
+                'amountDueOnline': 2400000,
+                'status': 'Open',
+                'expiresAtUtc': '2030-12-01T00:00:00Z',
+                'fulfilmentLocationLabel': 'Quầy lễ tân tầng 1',
+                'pickupOrArrivalInstructions':
+                    'Nhận phòng từ 14:00, mang CCCD.',
+              },
+            },
           ],
         };
       });
@@ -140,6 +159,14 @@ void main() {
       expect(listed.id, 39);
       expect(listed.status, StayInquiryStatus.replied);
       expect(listed.reply, 'Vui lòng gọi lại.');
+      expect(listed.facilityAddress, '123 Võ Nguyên Giáp, Đà Nẵng');
+      expect(listed.facilityLatitude, 16.0544);
+      expect(listed.facilityLongitude, 108.2422);
+      expect(listed.offer?.fulfilmentLocationLabel, 'Quầy lễ tân tầng 1');
+      expect(
+        listed.offer?.pickupOrArrivalInstructions,
+        'Nhận phòng từ 14:00, mang CCCD.',
+      );
       expect(listed.arrival, DateTime(2026, 12, 1));
       expect(listed.departure, DateTime(2026, 12, 3));
       expect((await api.inquiry(39)).status, StayInquiryStatus.declined);
