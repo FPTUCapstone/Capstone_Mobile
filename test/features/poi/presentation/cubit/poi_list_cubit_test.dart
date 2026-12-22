@@ -599,33 +599,30 @@ void main() {
       },
     );
 
-    test(
-      'falls back to loaded cities when getNearbyCity fails',
-      () async {
-        final discovery = _StubDiscoveryRepository()..failNearbyCity = true;
-        final cubit = PoiListCubit(
-          getPois: GetPoisUseCase(_PagingRepository()),
-          getLocation: GetPoiLocationUseCase(
-            _FixedLocationService(
-              const PoiLocation(latitude: 16.0544, longitude: 108.2022),
-            ),
+    test('falls back to loaded cities when getNearbyCity fails', () async {
+      final discovery = _StubDiscoveryRepository()..failNearbyCity = true;
+      final cubit = PoiListCubit(
+        getPois: GetPoisUseCase(_PagingRepository()),
+        getLocation: GetPoiLocationUseCase(
+          _FixedLocationService(
+            const PoiLocation(latitude: 16.0544, longitude: 108.2022),
           ),
-          discoverPois: DiscoverPoisUseCase(discovery),
-          getCities: GetPoiCitiesUseCase(discovery),
-          getNearbyCity: GetNearbyPoiCityUseCase(discovery),
-        );
+        ),
+        discoverPois: DiscoverPoisUseCase(discovery),
+        getCities: GetPoiCitiesUseCase(discovery),
+        getNearbyCity: GetNearbyPoiCityUseCase(discovery),
+      );
 
-        await cubit.loadInitial(isTraveler: true);
-        await pumpEventQueue();
-        await cubit.selectCity(null);
+      await cubit.loadInitial(isTraveler: true);
+      await pumpEventQueue();
+      await cubit.selectCity(null);
 
-        final located = await cubit.requestLocation();
-        expect(located, isTrue);
-        expect(cubit.state.query.city, 'Đà Nẵng');
+      final located = await cubit.requestLocation();
+      expect(located, isTrue);
+      expect(cubit.state.query.city, 'Đà Nẵng');
 
-        await cubit.close();
-      },
-    );
+      await cubit.close();
+    });
 
     test(
       'toggleFavorite updates optimistically and rolls back on failure',

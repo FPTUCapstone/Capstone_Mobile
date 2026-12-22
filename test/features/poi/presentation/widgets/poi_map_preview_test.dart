@@ -1002,8 +1002,10 @@ class _FakePoiMapController implements PoiMapController {
 
 class _TestDiscoveryRepository implements PoiDiscoveryRepository {
   @override
-  Future<PagedPoiResult> discoverPois(PoiQuery query, {required PoiFeed feed}) =>
-      throw UnimplementedError();
+  Future<PagedPoiResult> discoverPois(
+    PoiQuery query, {
+    required PoiFeed feed,
+  }) => throw UnimplementedError();
 
   @override
   Future<List<PoiCityOption>> getCities() async => const [];

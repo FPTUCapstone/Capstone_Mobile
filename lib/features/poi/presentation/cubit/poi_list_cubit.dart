@@ -460,7 +460,8 @@ final class PoiListCubit extends Cubit<PoiListState> {
       String? detectedCity;
       String? notice;
       final shouldDetectCity =
-          (forceCitySync || (!_manualCitySelected && state.query.city == null)) &&
+          (forceCitySync ||
+              (!_manualCitySelected && state.query.city == null)) &&
           (_getNearbyCity != null || state.cities.isNotEmpty);
       if (shouldDetectCity) {
         PoiCityOption? nearby;
