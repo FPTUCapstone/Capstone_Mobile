@@ -9,6 +9,7 @@ import 'package:trip_mate_mobile/core/network/dio_client.dart';
 import 'package:trip_mate_mobile/core/storage/secure_storage_service.dart';
 import 'package:trip_mate_mobile/features/commercial_services/data/service_followup_api.dart';
 import 'package:trip_mate_mobile/features/commercial_services/domain/commercial_booking_repository.dart';
+import 'package:trip_mate_mobile/features/commercial_services/domain/service_terms.dart';
 
 final class CommercialBookingApi implements CommercialBookingRepository {
   const CommercialBookingApi(this.client, this.storage);
@@ -189,6 +190,17 @@ final class CommercialBookingApi implements CommercialBookingRepository {
                       graceMinutes: policy['graceMinutes'] as int,
                       cap: policy['cap'] as num?,
                     ),
+              termsSavedAt: item['termsSavedAtUtc'] is String
+                  ? DateTime.parse(item['termsSavedAtUtc'] as String)
+                  : null,
+              cancellationRule:
+                  ServiceCancellationRule.fromCode(item['cancellationRule']) ??
+                  cancellationRuleFor(
+                    prepaid: const {
+                      'Full',
+                      'Deposit',
+                    }.contains(item['paymentPolicy']),
+                  ),
             )
           : null,
       serviceName: item['serviceName'] as String,
@@ -392,6 +404,8 @@ final class CommercialBookingApi implements CommercialBookingRepository {
       'contactEmail': request.contactEmail.trim().toLowerCase(),
       'specialRequest': request.specialRequest,
       'expectedTerms': ?request.expectedTerms,
+      'expectedPriceAmount': ?request.expectedPriceAmount,
+      'expectedPriceUnit': ?request.expectedPriceUnit,
       'itineraryId': ?request.itineraryId,
     };
     String? storageKey;
@@ -429,7 +443,10 @@ final class CommercialBookingApi implements CommercialBookingRepository {
       if (error is Failure) rethrow;
       if (error is DioException) {
         final status = error.response?.statusCode;
-        if ((status == 400 || status == 404 || status == 409) &&
+        if ((status == 400 ||
+                status == 404 ||
+                status == 409 ||
+                status == 422) &&
             storageKey != null &&
             effectiveKey != null) {
           await _forget(storageKey, effectiveKey);
@@ -443,6 +460,16 @@ final class CommercialBookingApi implements CommercialBookingRepository {
                 'Điều kiện bảo đảm hoặc trả trễ đã thay đổi. Vui lòng tải lại.') {
           throw const ConflictFailure(
             'Cọc hoặc phí trả trễ đã thay đổi. Hãy kiểm tra điều kiện mới trước khi đặt.',
+          );
+        }
+        if (code == 'ServiceBooking.PriceChanged') {
+          throw const ConflictFailure(
+            'Giá dịch vụ vừa thay đổi. Hãy tải lại để xem giá mới trước khi gửi.',
+          );
+        }
+        if (code == 'ServiceBooking.TooSoon') {
+          throw const ConflictFailure(
+            'Vui lòng đặt trước giờ sử dụng ít nhất 1 giờ để đối tác kịp xác nhận.',
           );
         }
         if (code == 'MSG70' || code == 'MSG71') {
