@@ -144,4 +144,45 @@ void main() {
     expect(older.estimatedVisitCost, isNull);
     expect(older.costKind, isNull);
   });
+
+  test('reads estimated opening hours; absent or Verified means published', () {
+    Map<String, Object?> json(Map<String, Object?> extra) => {
+      'id': 1,
+      'name': 'Cầu Rồng',
+      'description': null,
+      'status': 'Active',
+      'categoryId': 1,
+      'categoryName': 'Culture',
+      'latitude': 16.06,
+      'longitude': 108.23,
+      'indoorOutdoor': 'Outdoor',
+      'averageVisitDurationMinutes': 30,
+      'hasShelter': false,
+      'reviewCount': 0,
+      'isOpenNow': true,
+      'openingHours': [],
+      'photos': [],
+      'tags': [],
+      'createdAtUtc': '2026-01-01T00:00:00Z',
+      'updatedAtUtc': '2026-01-01T00:00:00Z',
+      ...extra,
+    };
+
+    expect(
+      PoiDetailModel.fromJson(
+        json({'openingHoursStatus': 'Estimated'}),
+      ).toEntity().hoursEstimated,
+      isTrue,
+    );
+    expect(
+      PoiDetailModel.fromJson(
+        json({'openingHoursStatus': 'Verified'}),
+      ).toEntity().hoursEstimated,
+      isFalse,
+    );
+    expect(
+      PoiDetailModel.fromJson(json({})).toEntity().hoursEstimated,
+      isFalse,
+    );
+  });
 }

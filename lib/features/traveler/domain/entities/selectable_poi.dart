@@ -15,6 +15,7 @@ final class SelectablePoi extends Equatable {
     this.todayOpenTime,
     this.todayCloseTime,
     this.isClosedToday,
+    this.hoursEstimated = false,
   });
 
   final int id;
@@ -37,6 +38,9 @@ final class SelectablePoi extends Equatable {
   /// True when the POI is explicitly closed today.
   final bool? isClosedToday;
 
+  /// The hours are a TripMate planning window, not published ones (UC-52 batch C).
+  final bool hoursEstimated;
+
   @override
   List<Object?> get props => [
     id,
@@ -52,5 +56,6 @@ final class SelectablePoi extends Equatable {
     todayOpenTime,
     todayCloseTime,
     isClosedToday,
+    hoursEstimated,
   ];
 }

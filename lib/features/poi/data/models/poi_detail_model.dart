@@ -34,6 +34,7 @@ final class PoiDetailModel {
     this.phoneNumber,
     this.websiteUrl,
     this.guide,
+    this.hoursEstimated = false,
   });
 
   /// [now] decides which guide sources and prices are still valid.
@@ -70,6 +71,8 @@ final class PoiDetailModel {
       phoneNumber: parseOptionalText(json['phoneNumber']),
       websiteUrl: parseWebsiteUrl(json['websiteUrl']),
       guide: parsePoiGuide(json['guide'], (now ?? DateTime.now()).toUtc()),
+      // Absent on older backends: the hours are then shown as published.
+      hoursEstimated: json['openingHoursStatus'] == 'Estimated',
     );
   }
 
@@ -103,6 +106,7 @@ final class PoiDetailModel {
   final String? phoneNumber;
   final String? websiteUrl;
   final PoiGuide? guide;
+  final bool hoursEstimated;
 
   PoiDetail toEntity() => PoiDetail(
     id: id,
@@ -133,6 +137,7 @@ final class PoiDetailModel {
     phoneNumber: phoneNumber,
     websiteUrl: websiteUrl,
     guide: guide,
+    hoursEstimated: hoursEstimated,
   );
 }
 

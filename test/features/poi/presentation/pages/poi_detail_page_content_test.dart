@@ -113,6 +113,24 @@ void main() {
     },
   );
 
+  testWidgets('marks estimated opening hours (UC-52 batch C)', (tester) async {
+    final json = _fixture(356)..['openingHoursStatus'] = 'Estimated';
+    await _pumpDetail(tester, json);
+
+    final label = find.textContaining('Giờ mở cửa ước tính');
+    await _show(tester, label);
+    expect(label, findsOneWidget);
+  });
+
+  testWidgets('published opening hours carry no estimate label', (
+    tester,
+  ) async {
+    await _pumpDetail(tester, _fixture(356));
+
+    await _show(tester, find.text('Giờ mở cửa'));
+    expect(find.textContaining('Giờ mở cửa ước tính'), findsNothing);
+  });
+
   testWidgets('labels tags as keywords, not as the guide highlights', (
     tester,
   ) async {
