@@ -52,32 +52,60 @@ final class MapboxDirectionsRepositoryImpl
     TransportMode? transportMode,
   }) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>(
-        '/directions/v5/${profileFor(transportMode)}/'
-        '${origin.longitude},${origin.latitude};'
-        '${destination.longitude},${destination.latitude}',
-        queryParameters: {
-          'alternatives': 'false',
-          'geometries': 'geojson',
-          'overview': 'full',
-          'steps': 'true',
-          // Turn instructions are shown to Vietnamese travelers, live and offline.
-          'language': 'vi',
-          'access_token': _accessToken,
-        },
-        cancelToken: _cancelToken,
+      return await _fetchRoute(
+        profile: profileFor(transportMode),
+        origin: origin,
+        destination: destination,
       );
-      final data = response.data;
-      if (data == null) throw const FormatException('Empty directions.');
-      return MapboxDirectionsModel.fromJson(data);
     } on DioException catch (error) {
       if (error.response == null) throw const NetworkFailure();
       throw const RoutingProviderFailure();
     } on FormatException {
+      // Some coastal/mountain roads (e.g., Sơn Trà peninsula) lack OSM pedestrian tags so
+      // `mapbox/walking` answers HTTP 200 with NoRoute while `mapbox/driving` follows the road.
+      if (transportMode == TransportMode.walking) {
+        try {
+          return await _fetchRoute(
+            profile: 'mapbox/driving',
+            origin: origin,
+            destination: destination,
+          );
+        } on DioException catch (error) {
+          if (error.response == null) throw const NetworkFailure();
+          throw const RoutingProviderFailure();
+        } on FormatException {
+          // Fall through to unified RoutingProviderFailure below.
+        }
+      }
       throw const RoutingProviderFailure(
         'Không tìm thấy tuyến đường đến điểm dừng này.',
       );
     }
+  }
+
+  Future<NavigationRoute> _fetchRoute({
+    required String profile,
+    required NavigationCoordinate origin,
+    required NavigationCoordinate destination,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/directions/v5/$profile/'
+      '${origin.longitude},${origin.latitude};'
+      '${destination.longitude},${destination.latitude}',
+      queryParameters: {
+        'alternatives': 'false',
+        'geometries': 'geojson',
+        'overview': 'full',
+        'steps': 'true',
+        // Turn instructions are shown to Vietnamese travelers, live and offline.
+        'language': 'vi',
+        'access_token': _accessToken,
+      },
+      cancelToken: _cancelToken,
+    );
+    final data = response.data;
+    if (data == null) throw const FormatException('Empty directions.');
+    return MapboxDirectionsModel.fromJson(data);
   }
 }
 
