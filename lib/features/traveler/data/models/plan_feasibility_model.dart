@@ -11,7 +11,7 @@ final class PlanFeasibilityModel {
       requiredMinutes: (json['requiredMinutes'] as num?)?.toInt(),
       options: [
         for (final item in optionsRaw.whereType<Map<String, dynamic>>())
-          _optionFromJson(item),
+          if (_parseKind(item['kind']) != null) _optionFromJson(item),
       ],
       blockedPlaces: [
         for (final item in blockedRaw.whereType<Map<String, dynamic>>())
@@ -26,10 +26,16 @@ final class PlanFeasibilityModel {
         poiName: (json['poiName'] as String? ?? '').trim(),
         reason: (json['reason'] as String? ?? '').trim(),
         closesAt: (json['closesAt'] as String?)?.trim(),
+        openDays: json['openDays'] is List
+            ? [
+                for (final day in (json['openDays'] as List).whereType<num>())
+                  if (day == day.toInt() && day >= 0 && day <= 6) day.toInt(),
+              ]
+            : null,
       );
 
   static PlanOption _optionFromJson(Map<String, dynamic> json) => PlanOption(
-    kind: _parseKind(json['kind']),
+    kind: _parseKind(json['kind'])!,
     startAtUtc:
         DateTime.tryParse(json['startAtUtc'] as String? ?? '') ??
         DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
@@ -47,7 +53,9 @@ final class PlanFeasibilityModel {
       ? [for (final item in raw.whereType<num>()) item.toInt()]
       : const [];
 
-  static PlanOptionKind _parseKind(Object? raw) {
+  /// Null for an offer this build does not know, so it is skipped rather than
+  /// shown as another kind.
+  static PlanOptionKind? _parseKind(Object? raw) {
     if (raw is num) {
       final index = raw.toInt();
       if (index >= 0 && index < PlanOptionKind.values.length) {
@@ -61,7 +69,8 @@ final class PlanFeasibilityModel {
       'startearlier' || 'start_earlier' => PlanOptionKind.startEarlier,
       'dropplaces' || 'drop_places' => PlanOptionKind.dropPlaces,
       'increasebudget' || 'increase_budget' => PlanOptionKind.increaseBudget,
-      _ => PlanOptionKind.dropPlaces,
+      'startlater' || 'start_later' => PlanOptionKind.startLater,
+      _ => null,
     };
   }
 }

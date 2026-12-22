@@ -6,6 +6,9 @@ enum PlanOptionKind {
   startEarlier,
   dropPlaces,
   increaseBudget,
+
+  /// UC-10 D5: the same window length, started when the chosen places open.
+  startLater,
 }
 
 final class BlockedPlace extends Equatable {
@@ -14,6 +17,7 @@ final class BlockedPlace extends Equatable {
     required this.poiName,
     required this.reason,
     this.closesAt,
+    this.openDays,
   });
 
   final int poiId;
@@ -21,8 +25,12 @@ final class BlockedPlace extends Equatable {
   final String reason;
   final String? closesAt;
 
+  /// UC-10 D5: the days a place closed that day opens (0 = Sunday); null for
+  /// any other reason.
+  final List<int>? openDays;
+
   @override
-  List<Object?> get props => [poiId, poiName, reason, closesAt];
+  List<Object?> get props => [poiId, poiName, reason, closesAt, openDays];
 }
 
 final class PlanOption extends Equatable {

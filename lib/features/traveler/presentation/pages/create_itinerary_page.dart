@@ -1030,6 +1030,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
           onDropPois: _dropBlockedPoisAndResubmit,
           onScheduleTomorrow: _shiftToTomorrowAndResubmit,
           onStartEarlier: _startEarlierAndResubmit,
+          onStartLater: _startEarlierAndResubmit,
         ),
       );
     } finally {
