@@ -60,4 +60,7 @@ final class PostTripComplaintRepositoryImpl
     () =>
         _remote.downloadEvidence(bookingId: bookingId, evidenceId: evidenceId),
   );
+  @override
+  Future<void> escalate({required int complaintId, required String reason}) =>
+      _guard(() => _remote.escalate(complaintId: complaintId, reason: reason));
 }

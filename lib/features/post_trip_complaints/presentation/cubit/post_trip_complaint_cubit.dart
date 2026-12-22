@@ -15,17 +15,20 @@ final class PostTripComplaintCubit extends Cubit<PostTripComplaintState> {
     required SubmitPostTripComplaint submit,
     required AmendPostTripComplaintEvidence amend,
     required DownloadPostTripComplaintEvidence download,
+    EscalateRejectedComplaint? escalate,
   }) : _bookingId = bookingId,
        _getContext = getContext,
        _submit = submit,
        _amend = amend,
        _download = download,
+       _escalate = escalate,
        super(const PostTripComplaintState());
   final int _bookingId;
   final GetPostTripComplaintContext _getContext;
   final SubmitPostTripComplaint _submit;
   final AmendPostTripComplaintEvidence _amend;
   final DownloadPostTripComplaintEvidence _download;
+  final EscalateRejectedComplaint? _escalate;
   String? _submitKey;
   String? _amendKey;
   String? _amendFingerprint;
@@ -193,6 +196,45 @@ final class PostTripComplaintCubit extends Cubit<PostTripComplaintState> {
       await _loadFresh(PostTripComplaintStrings.evidenceAdded);
       _amendKey = null;
       _amendFingerprint = null;
+    } on Object catch (error) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            phase: PostTripComplaintPhase.existing,
+            message: _message(error),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> escalate(String reason) async {
+    if (isClosed || state.isBusy) return;
+    final complaint = state.context?.complaint;
+    final escalateUseCase = _escalate;
+    final trimmed = reason.trim();
+    if (complaint == null ||
+        !complaint.canEscalateToStaff ||
+        escalateUseCase == null) {
+      return;
+    }
+    if (trimmed.isEmpty || trimmed.length > 1000) {
+      emit(
+        state.copyWith(
+          message: PostTripComplaintStrings.escalationReasonRequired,
+        ),
+      );
+      return;
+    }
+    emit(
+      state.copyWith(
+        phase: PostTripComplaintPhase.amending,
+        clearMessage: true,
+      ),
+    );
+    try {
+      await escalateUseCase(complaintId: complaint.id, reason: trimmed);
+      await _loadFresh(PostTripComplaintStrings.escalatedToStaff);
     } on Object catch (error) {
       if (!isClosed) {
         emit(

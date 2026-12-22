@@ -34,6 +34,31 @@ void main() {
       await cubit.close();
     },
   );
+
+  test('escalates a rejected complaint with a non-empty reason', () async {
+    final repository = _Repository(
+      status: 'Rejected',
+      canEscalateToStaff: true,
+      rejectionReason: 'Khong du can cu',
+    );
+    final cubit = PostTripComplaintCubit(
+      bookingId: 7,
+      getContext: GetPostTripComplaintContext(repository),
+      submit: SubmitPostTripComplaint(repository),
+      amend: AmendPostTripComplaintEvidence(repository),
+      download: DownloadPostTripComplaintEvidence(repository),
+      escalate: EscalateRejectedComplaint(repository),
+    );
+    await cubit.load();
+
+    await cubit.escalate('   ');
+    expect(repository.escalations, isEmpty);
+
+    await cubit.escalate('Co bang chung moi');
+    expect(repository.escalations, ['Co bang chung moi']);
+    expect(cubit.state.context?.complaint?.status, 'AwaitingStaffReview');
+    await cubit.close();
+  });
 }
 
 SelectedEvidence _evidence(String name, List<int> bytes) => SelectedEvidence(
@@ -44,7 +69,16 @@ SelectedEvidence _evidence(String name, List<int> bytes) => SelectedEvidence(
 );
 
 final class _Repository implements PostTripComplaintRepository {
+  _Repository({
+    this.status = 'AwaitingOperatorResponse',
+    this.canEscalateToStaff = false,
+    this.rejectionReason,
+  });
+  String status;
+  bool canEscalateToStaff;
+  final String? rejectionReason;
   final amendmentKeys = <String>[];
+  final escalations = <String>[];
 
   @override
   Future<PostTripComplaintContext> getContext(int bookingId) async =>
@@ -58,12 +92,14 @@ final class _Repository implements PostTripComplaintRepository {
         canAmendEvidence: true,
         complaint: ExistingPostTripComplaint(
           id: 1,
-          status: 'AwaitingOperatorResponse',
+          status: status,
           reasonCategory: PostTripComplaintReasonCategory.other,
           reasonDetail: 'Detail',
           submittedAtUtc: DateTime.utc(2026, 11, 1),
           responseDeadlineUtc: DateTime.utc(2026, 11, 8),
           evidence: const [],
+          canEscalateToStaff: canEscalateToStaff,
+          rejectionReason: rejectionReason,
         ),
       );
 
@@ -92,4 +128,13 @@ final class _Repository implements PostTripComplaintRepository {
     required int bookingId,
     required int evidenceId,
   }) => throw UnimplementedError();
+  @override
+  Future<void> escalate({
+    required int complaintId,
+    required String reason,
+  }) async {
+    escalations.add(reason);
+    status = 'AwaitingStaffReview';
+    canEscalateToStaff = false;
+  }
 }

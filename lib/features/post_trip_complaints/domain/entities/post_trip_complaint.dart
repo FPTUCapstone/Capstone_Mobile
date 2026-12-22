@@ -60,6 +60,8 @@ final class ExistingPostTripComplaint extends Equatable {
     required this.submittedAtUtc,
     required this.responseDeadlineUtc,
     required this.evidence,
+    this.canEscalateToStaff = false,
+    this.rejectionReason,
   });
   final int id;
   final String status;
@@ -68,6 +70,8 @@ final class ExistingPostTripComplaint extends Equatable {
   final DateTime submittedAtUtc;
   final DateTime responseDeadlineUtc;
   final List<ComplaintEvidence> evidence;
+  final bool canEscalateToStaff;
+  final String? rejectionReason;
   @override
   List<Object?> get props => [
     id,
@@ -77,6 +81,8 @@ final class ExistingPostTripComplaint extends Equatable {
     submittedAtUtc,
     responseDeadlineUtc,
     evidence,
+    canEscalateToStaff,
+    rejectionReason,
   ];
 }
 
