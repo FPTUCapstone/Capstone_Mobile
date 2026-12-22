@@ -8,10 +8,68 @@ import 'package:trip_mate_mobile/features/stays/domain/stay_repository.dart';
 import 'package:trip_mate_mobile/features/trip_history/utils/trip_formatters.dart';
 import 'package:trip_mate_mobile/shared/widgets/app_card.dart';
 import 'package:trip_mate_mobile/shared/widgets/status_badge.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 String formatStayDate(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}/'
     '${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+String _stayLocationText(String? address, String? label) {
+  final a = address?.trim() ?? '';
+  final l = label?.trim() ?? '';
+  if (a.isEmpty && l.isEmpty) return '';
+  if (l.isEmpty) return a;
+  if (a.isEmpty) return l;
+  final aLower = a.toLowerCase();
+  final lLower = l.toLowerCase();
+  if (aLower.contains(lLower)) return a;
+  if (lLower.contains(aLower)) return l;
+  return '$l · $a';
+}
+
+Uri? _stayMapsUri({
+  double? latitude,
+  double? longitude,
+  String? address,
+  String? label,
+}) {
+  if (latitude != null &&
+      longitude != null &&
+      latitude.isFinite &&
+      longitude.isFinite &&
+      latitude.abs() <= 90 &&
+      longitude.abs() <= 180 &&
+      (latitude != 0 || longitude != 0)) {
+    return Uri.https('www.google.com', '/maps/search/', {
+      'api': '1',
+      'query': '$latitude,$longitude',
+    });
+  }
+  final query = (address?.trim().isNotEmpty == true ? address : label)?.trim();
+  if (query == null || query.isEmpty) return null;
+  return Uri.https('www.google.com', '/maps/search/', {
+    'api': '1',
+    'query': query,
+  });
+}
+
+Future<void> _openStayMap(BuildContext context, Uri uri) async {
+  try {
+    if (await launchUrl(uri, mode: LaunchMode.externalApplication) ||
+        await launchUrl(uri, mode: LaunchMode.inAppBrowserView)) {
+      return;
+    }
+  } catch (_) {
+    // Keep the address visible below for manual lookup.
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Không mở được bản đồ. Bạn có thể xem địa chỉ bên trên.'),
+      ),
+    );
+  }
+}
 
 final class StayAvailabilityBadge extends StatelessWidget {
   const StayAvailabilityBadge({required this.accepting, super.key});
@@ -95,6 +153,11 @@ final class StayInquiryCard extends StatelessWidget {
             inquiry.facilityName,
             style: Theme.of(context).textTheme.titleMedium,
           ),
+          if (inquiry.facilityAddress case final address?
+              when address.trim().isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(address.trim(), style: Theme.of(context).textTheme.bodySmall),
+          ],
           const SizedBox(height: AppSpacing.xxs),
           StatusBadge(label: label, type: type),
           const SizedBox(height: AppSpacing.xs),
@@ -112,6 +175,17 @@ final class StayInquiryCard extends StatelessWidget {
           ],
           if (showDetails) ...[
             const SizedBox(height: AppSpacing.xs),
+            if (_stayMapsUri(
+                  latitude: inquiry.facilityLatitude,
+                  longitude: inquiry.facilityLongitude,
+                  address: inquiry.facilityAddress,
+                )
+                case final mapUri?)
+              TextButton.icon(
+                icon: const Icon(Icons.map_outlined),
+                label: const Text('Xem trên bản đồ'),
+                onPressed: () => _openStayMap(context, mapUri),
+              ),
             Text('Yêu cầu #${inquiry.id}'),
             if (inquiry.contactName case final name? when name.isNotEmpty)
               Text('Người liên hệ: $name'),
@@ -143,10 +217,16 @@ final class StayOfferCard extends StatefulWidget {
     required this.offer,
     required this.onAccept,
     required this.onChanged,
+    this.facilityAddress,
+    this.facilityLatitude,
+    this.facilityLongitude,
     super.key,
   });
 
   final StayOffer offer;
+  final String? facilityAddress;
+  final double? facilityLatitude;
+  final double? facilityLongitude;
   final Future<void> Function() onAccept;
 
   /// Reloads the inquiry: after accepting, and after a refusal because the
@@ -173,6 +253,10 @@ final class _StayOfferCardState extends State<StayOfferCard> {
   Future<void> _accept() async {
     if (_busy) return;
     final offer = widget.offer;
+    final location = _stayLocationText(
+      widget.facilityAddress,
+      offer.fulfilmentLocationLabel,
+    );
     final next = offer.amountDueOnline > 0
         ? 'Sau khi chấp nhận, bạn thanh toán trực tuyến '
               '${formatServiceVnd(offer.amountDueOnline)} trong vòng 24 giờ '
@@ -184,8 +268,13 @@ final class _StayOfferCardState extends State<StayOfferCard> {
         title: const Text('Xác nhận chấp nhận?'),
         scrollable: true,
         content: Text(
-          '${offer.quantity} phòng ${offer.serviceName}, tổng '
-          '${formatServiceVnd(offer.totalPrice)}.\n${_conditions(offer)}\n$next',
+          [
+            '${offer.quantity} phòng ${offer.serviceName}, tổng '
+                '${formatServiceVnd(offer.totalPrice)}.',
+            if (location.isNotEmpty) 'Địa điểm nhận phòng: $location.',
+            if (_conditions(offer).isNotEmpty) _conditions(offer),
+            next,
+          ].join('\n'),
         ),
         actions: [
           TextButton(
@@ -233,6 +322,16 @@ final class _StayOfferCardState extends State<StayOfferCard> {
   Widget build(BuildContext context) {
     final offer = widget.offer;
     final prepaid = offer.amountDueOnline > 0;
+    final location = _stayLocationText(
+      widget.facilityAddress,
+      offer.fulfilmentLocationLabel,
+    );
+    final mapUri = _stayMapsUri(
+      latitude: widget.facilityLatitude,
+      longitude: widget.facilityLongitude,
+      address: widget.facilityAddress,
+      label: offer.fulfilmentLocationLabel,
+    );
     final (label, type) = switch (offer.status) {
       StayOfferStatus.open => ('Đang hiệu lực', StatusBadgeType.info),
       StayOfferStatus.accepted => ('Bạn đã chấp nhận', StatusBadgeType.success),
@@ -255,6 +354,19 @@ final class _StayOfferCardState extends State<StayOfferCard> {
           const SizedBox(height: AppSpacing.xs),
           Text('${offer.quantity} phòng · ${offer.serviceName}'),
           Text('Tổng giá: ${formatServiceVnd(offer.totalPrice)}'),
+          if (location.isNotEmpty) Text('Địa điểm nhận phòng: $location'),
+          if (offer.pickupOrArrivalInstructions case final instructions?
+              when instructions.trim().isNotEmpty)
+            Text('Hướng dẫn khi đến: ${instructions.trim()}'),
+          if (mapUri != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(Icons.map_outlined),
+                label: const Text('Xem trên bản đồ'),
+                onPressed: () => _openStayMap(context, mapUri),
+              ),
+            ),
           if (offer.status == StayOfferStatus.open &&
               _conditions(offer).isNotEmpty)
             Text(_conditions(offer)),

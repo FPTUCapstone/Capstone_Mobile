@@ -80,6 +80,9 @@ final class StayInquiry {
     this.note,
     this.reply,
     this.offer,
+    this.facilityAddress,
+    this.facilityLatitude,
+    this.facilityLongitude,
   });
 
   final int id;
@@ -95,6 +98,9 @@ final class StayInquiry {
   final String? note;
   final String? reply;
   final StayOffer? offer;
+  final String? facilityAddress;
+  final double? facilityLatitude;
+  final double? facilityLongitude;
 }
 
 enum StayOfferStatus { open, accepted, expired, withdrawn }
@@ -120,6 +126,8 @@ final class StayOffer {
     this.bookingId,
     this.terms,
     this.note,
+    this.fulfilmentLocationLabel,
+    this.pickupOrArrivalInstructions,
   });
 
   final int id;
@@ -134,6 +142,8 @@ final class StayOffer {
   final int? bookingId;
   final StayReturnTerms? terms;
   final String? note;
+  final String? fulfilmentLocationLabel;
+  final String? pickupOrArrivalInstructions;
 }
 
 final class StayInquiryDraft {

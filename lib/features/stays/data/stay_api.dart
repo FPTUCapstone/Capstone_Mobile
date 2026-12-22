@@ -190,6 +190,9 @@ final class StayApi implements StayRepository {
       final Map<String, dynamic> offer => _offer(offer),
       _ => null,
     },
+    facilityAddress: data['facilityAddress'] as String?,
+    facilityLatitude: _readCoordinate(data['facilityLatitude']),
+    facilityLongitude: _readCoordinate(data['facilityLongitude']),
   );
 
   static StayOffer _offer(Map<String, dynamic> data) => StayOffer(
@@ -209,6 +212,8 @@ final class StayApi implements StayRepository {
     },
     expiresAt: DateTime.parse(data['expiresAtUtc'] as String),
     note: data['note'] as String?,
+    fulfilmentLocationLabel: data['fulfilmentLocationLabel'] as String?,
+    pickupOrArrivalInstructions: data['pickupOrArrivalInstructions'] as String?,
   );
 
   static StayReturnTerms? _terms(Map? terms) {

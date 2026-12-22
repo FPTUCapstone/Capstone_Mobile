@@ -172,13 +172,31 @@ void main() {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
     expect(find.text('Tổng giá: 2.400.000 ₫'), findsOneWidget);
+    expect(
+      find.text(
+        'Địa điểm nhận phòng: Quầy lễ tân tầng 1 · 123 Võ Nguyên Giáp, Đà Nẵng',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Hướng dẫn khi đến: Nhận phòng từ 14:00, mang CCCD.'),
+      findsOneWidget,
+    );
+    expect(find.text('Xem trên bản đồ'), findsNWidgets(2));
     expect(find.textContaining('600.000 ₫'), findsOneWidget);
     expect(find.textContaining('50.000 ₫/giờ'), findsOneWidget);
     expect(find.textContaining('thanh toán trực tiếp'), findsNothing);
 
     await tester.ensureVisible(find.text('Chấp nhận báo giá'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Chấp nhận báo giá'));
     await tester.pumpAndSettle();
+    expect(
+      find.textContaining(
+        'Địa điểm nhận phòng: Quầy lễ tân tầng 1 · 123 Võ Nguyên Giáp, Đà Nẵng.',
+      ),
+      findsOneWidget,
+    );
     expect(repository.acceptedOffers, isEmpty);
     await tester.tap(find.text('Chấp nhận'));
     await tester.pumpAndSettle();
@@ -186,6 +204,7 @@ void main() {
     expect(find.text('Chấp nhận báo giá'), findsNothing);
 
     await tester.ensureVisible(find.text('Xem đặt phòng và thanh toán'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Xem đặt phòng và thanh toán'));
     await tester.pumpAndSettle();
     expect(find.text('Yêu cầu dịch vụ'), findsOneWidget);
@@ -204,6 +223,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Chấp nhận báo giá'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Chấp nhận báo giá'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chấp nhận'));
@@ -361,6 +381,9 @@ StayInquiry _inquiry(int id, StayInquiryStatus status, {StayOffer? offer}) =>
       id: id,
       poiId: 14,
       facilityName: 'Nhà nghỉ ven sông',
+      facilityAddress: '123 Võ Nguyên Giáp, Đà Nẵng',
+      facilityLatitude: 16.0544,
+      facilityLongitude: 108.2422,
       itineraryId: 9,
       arrival: DateTime(2030, 12, 5),
       departure: DateTime(2030, 12, 7),
@@ -437,6 +460,8 @@ final class _Repository implements StayRepository {
               amountDueOnline: 2400000,
               status: status,
               expiresAt: DateTime.utc(2030, 12, 1),
+              fulfilmentLocationLabel: 'Quầy lễ tân tầng 1',
+              pickupOrArrivalInstructions: 'Nhận phòng từ 14:00, mang CCCD.',
             ),
     );
   }
