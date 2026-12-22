@@ -20,4 +20,5 @@ abstract interface class PostTripComplaintRepository {
     required int bookingId,
     required int evidenceId,
   });
+  Future<void> escalate({required int complaintId, required String reason});
 }

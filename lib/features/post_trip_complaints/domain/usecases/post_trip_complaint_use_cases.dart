@@ -58,3 +58,10 @@ final class DownloadPostTripComplaintEvidence {
     evidenceId: evidenceId,
   );
 }
+
+final class EscalateRejectedComplaint {
+  const EscalateRejectedComplaint(this._repository);
+  final PostTripComplaintRepository _repository;
+  Future<void> call({required int complaintId, required String reason}) =>
+      _repository.escalate(complaintId: complaintId, reason: reason);
+}

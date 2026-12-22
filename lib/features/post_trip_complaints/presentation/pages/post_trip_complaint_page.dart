@@ -35,12 +35,14 @@ final class PostTripComplaintPage extends StatefulWidget {
 
 final class _PostTripComplaintPageState extends State<PostTripComplaintPage> {
   final _detail = TextEditingController();
+  final _escalationReason = TextEditingController();
   final _amendment = <SelectedEvidence>[];
   String? _pickerError;
 
   @override
   void dispose() {
     _detail.dispose();
+    _escalationReason.dispose();
     super.dispose();
   }
 
@@ -75,7 +77,8 @@ final class _PostTripComplaintPageState extends State<PostTripComplaintPage> {
           }
           final isPositiveMessage =
               state.message == PostTripComplaintStrings.submitted ||
-              state.message == PostTripComplaintStrings.evidenceAdded;
+              state.message == PostTripComplaintStrings.evidenceAdded ||
+              state.message == PostTripComplaintStrings.escalatedToStaff;
           return SafeArea(
             child: ListView(
               padding: const EdgeInsets.all(AppSpacing.md),
@@ -119,6 +122,15 @@ final class _PostTripComplaintPageState extends State<PostTripComplaintPage> {
                       }
                     },
                     onDownload: (id) => _download(cubit, id),
+                    escalationReason: _escalationReason,
+                    onEscalate: () async {
+                      await cubit.escalate(_escalationReason.text);
+                      if (mounted &&
+                          cubit.state.context?.complaint?.canEscalateToStaff ==
+                              false) {
+                        _escalationReason.clear();
+                      }
+                    },
                     onOpenProposal: (complaintId) async {
                       await context.push(
                         AppRoutes.partialRefundProposal(complaintId),
@@ -515,18 +527,22 @@ class _Existing extends StatelessWidget {
   const _Existing({
     required this.context,
     required this.amendment,
+    required this.escalationReason,
     required this.onPick,
     required this.onAmend,
     required this.onDownload,
+    required this.onEscalate,
     required this.onOpenProposal,
     required this.busy,
     required this.onRemove,
   });
   final PostTripComplaintContext context;
   final List<SelectedEvidence> amendment;
+  final TextEditingController escalationReason;
   final VoidCallback onPick;
   final VoidCallback onAmend;
   final ValueChanged<int> onDownload;
+  final VoidCallback onEscalate;
   final ValueChanged<int> onOpenProposal;
   final bool busy;
   final ValueChanged<int> onRemove;
@@ -610,6 +626,74 @@ class _Existing extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
+            ),
+          ],
+          if (complaint.canEscalateToStaff) ...[
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: c.warningContainer,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: c.warning),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    PostTripComplaintStrings.escalateTitle,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: c.warning,
+                    ),
+                  ),
+                  if (complaint.rejectionReason != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Lý do từ chối của đơn vị tổ chức tour: ${complaint.rejectionReason}',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: c.textPrimary,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    PostTripComplaintStrings.escalateDescription,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: c.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  TextField(
+                    key: const Key('complaint_escalation_reason'),
+                    controller: escalationReason,
+                    enabled: !busy,
+                    maxLength: 1000,
+                    minLines: 3,
+                    maxLines: 5,
+                    decoration: const InputDecoration(
+                      labelText: PostTripComplaintStrings.escalationReasonLabel,
+                      hintText: PostTripComplaintStrings.escalationReasonHint,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  FilledButton(
+                    key: const Key('complaint_escalation_submit'),
+                    onPressed: busy ? null : onEscalate,
+                    child: Text(
+                      busy
+                          ? PostTripComplaintStrings.escalateSubmitting
+                          : PostTripComplaintStrings.escalateButton,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

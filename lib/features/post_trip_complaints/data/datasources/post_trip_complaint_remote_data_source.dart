@@ -24,6 +24,7 @@ abstract interface class PostTripComplaintRemoteDataSource {
     required int bookingId,
     required int evidenceId,
   });
+  Future<void> escalate({required int complaintId, required String reason});
 }
 
 final class DioPostTripComplaintRemoteDataSource
@@ -206,6 +207,17 @@ final class DioPostTripComplaintRemoteDataSource
     );
   }
 
+  @override
+  Future<void> escalate({
+    required int complaintId,
+    required String reason,
+  }) async {
+    await _dio.post<Map<String, dynamic>>(
+      '/api/v1/traveler/complaints/${_positive(complaintId)}/escalate',
+      data: {'reason': reason.trim()},
+    );
+  }
+
   static ExistingPostTripComplaint _complaint(Map<String, dynamic> raw) {
     final id = _int(raw['complaintId']);
     final category = PostTripComplaintReasonCategory.tryFromWire(
@@ -254,6 +266,8 @@ final class DioPostTripComplaintRemoteDataSource
       submittedAtUtc: submitted,
       responseDeadlineUtc: deadline,
       evidence: evidence,
+      canEscalateToStaff: raw['canEscalateToStaff'] == true,
+      rejectionReason: _text(raw['rejectionReason']),
     );
   }
 

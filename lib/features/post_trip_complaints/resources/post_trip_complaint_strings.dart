@@ -102,4 +102,16 @@ abstract final class PostTripComplaintStrings {
   static const detailRequired = 'Vui lòng nhập nội dung khiếu nại.';
   static const submitted = 'Khiếu nại của bạn đã được gửi.';
   static const evidenceAdded = 'Đã bổ sung minh chứng thành công.';
+  static const escalatedToStaff =
+      'Đã gửi yêu cầu phân xử tới nhân viên TripMate.';
+  static const escalateTitle = 'Không đồng ý với quyết định từ chối?';
+  static const escalateDescription =
+      'Bạn có thể yêu cầu nhân viên TripMate xem xét lại chính hồ sơ khiếu nại này (không tạo khiếu nại mới).';
+  static const escalateButton = 'Yêu cầu TripMate phân xử';
+  static const escalateSubmitting = 'Đang gửi yêu cầu...';
+  static const escalationReasonLabel = 'Lý do yêu cầu phân xử';
+  static const escalationReasonHint =
+      'Nêu rõ vì sao bạn không đồng ý với lý do từ chối và dẫn chứng liên quan…';
+  static const escalationReasonRequired =
+      'Vui lòng nhập lý do yêu cầu phân xử (tối đa 1.000 ký tự).';
 }

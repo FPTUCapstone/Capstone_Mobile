@@ -872,6 +872,9 @@ Future<void> configureDependencies({AppConfig? config}) async {
     ..registerFactory<ListMyPostTripComplaints>(
       () => ListMyPostTripComplaints(serviceLocator()),
     )
+    ..registerFactory<EscalateRejectedComplaint>(
+      () => EscalateRejectedComplaint(serviceLocator()),
+    )
     ..registerFactoryParam<PostTripComplaintCubit, int, void>(
       (bookingId, _) => PostTripComplaintCubit(
         bookingId: bookingId,
@@ -879,6 +882,7 @@ Future<void> configureDependencies({AppConfig? config}) async {
         submit: serviceLocator(),
         amend: serviceLocator(),
         download: serviceLocator(),
+        escalate: serviceLocator(),
       ),
     )
     ..registerFactory<MyPostTripComplaintsCubit>(
