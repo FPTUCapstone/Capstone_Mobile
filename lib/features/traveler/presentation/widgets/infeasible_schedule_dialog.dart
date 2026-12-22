@@ -16,6 +16,7 @@ class InfeasibleScheduleDialog extends StatelessWidget {
     this.onDropPois,
     this.onScheduleTomorrow,
     this.onStartEarlier,
+    this.onStartLater,
     super.key,
   });
 
@@ -32,6 +33,9 @@ class InfeasibleScheduleDialog extends StatelessWidget {
   final VoidCallback? onScheduleTomorrow;
   final ValueChanged<PlanOption>? onStartEarlier;
 
+  /// UC-10 D5: the same window length, started when the chosen places open.
+  final ValueChanged<PlanOption>? onStartLater;
+
   @override
   Widget build(BuildContext context) {
     final palette = CoastalPalette.of(context);
@@ -46,6 +50,9 @@ class InfeasibleScheduleDialog extends StatelessWidget {
     final blockedPlaces = feasibility?.blockedPlaces ?? const <BlockedPlace>[];
     final earlier = feasibility?.options
         .where((opt) => opt.kind == PlanOptionKind.startEarlier)
+        .firstOrNull;
+    final later = feasibility?.options
+        .where((opt) => opt.kind == PlanOptionKind.startLater)
         .firstOrNull;
 
     return Dialog(
@@ -197,6 +204,42 @@ class InfeasibleScheduleDialog extends StatelessWidget {
                     ),
                     label: Text(
                       'Bắt đầu sớm hơn (${_clock(earlier.startAtUtc)}) & tạo lại',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                if (later != null && onStartLater != null) ...[
+                  OutlinedButton.icon(
+                    key: const Key('infeasible_start_later_button'),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      onStartLater!(later);
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: palette.ink,
+                      backgroundColor: palette.canvas,
+                      side: BorderSide(color: palette.border),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: Icon(
+                      Icons.more_time_rounded,
+                      size: 17,
+                      color: palette.primary,
+                    ),
+                    label: Text(
+                      'Bắt đầu muộn hơn (${_clock(later.startAtUtc)}) & tạo lại',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -397,11 +440,30 @@ class _BlockedPlaceCard extends StatelessWidget {
     );
   }
 
+  static const _weekdays = [
+    'Chủ nhật',
+    'Thứ 2',
+    'Thứ 3',
+    'Thứ 4',
+    'Thứ 5',
+    'Thứ 6',
+    'Thứ 7',
+  ];
+
+  /// "Thứ 4, Thứ 5, Chủ nhật": Monday first, Sunday last.
+  static String _openDaysLabel(List<int> days) {
+    final ordered = days.toSet().toList()
+      ..sort((a, b) => (a == 0 ? 7 : a).compareTo(b == 0 ? 7 : b));
+    return ordered.map((day) => _weekdays[day]).join(', ');
+  }
+
   String _reasonLabel(BlockedPlace item) => switch (item.reason) {
     'ClosedAtArrival' =>
       item.closesAt != null && item.closesAt!.isNotEmpty
           ? 'Đóng cửa lúc ${item.closesAt} (không kịp giờ tham quan)'
           : 'Địa điểm đã đóng cửa vào khung giờ dự kiến đến',
+    'ClosedThatDay' when item.openDays?.isNotEmpty ?? false =>
+      'Đóng cửa ngày bạn chọn · Mở cửa: ${_openDaysLabel(item.openDays!)}',
     'ClosedThatDay' => 'Đóng cửa cả ngày bạn đã chọn',
     'ExceedsEndTime' => 'Không kịp khung giờ kết thúc đã chọn',
     'ExceedsBudget' => 'Vượt quá ngân sách dự kiến',
