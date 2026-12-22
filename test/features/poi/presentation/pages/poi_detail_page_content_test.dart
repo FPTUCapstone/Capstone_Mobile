@@ -131,6 +131,42 @@ void main() {
     expect(find.textContaining('Giờ mở cửa ước tính'), findsNothing);
   });
 
+  testWidgets(
+    'shows the lunch break, the break state and special days (UC-52 batch D)',
+    (tester) async {
+      final json = _fixture(356)
+        ..['isOpenNow'] = false
+        ..['isOnBreakNow'] = true
+        ..['openingHours'] = [
+          for (var day = 0; day < 7; day++)
+            {
+              'dayOfWeek': day,
+              'openTime': '07:30:00',
+              'closeTime': '17:00:00',
+              'isClosed': false,
+            },
+        ]
+        ..['openingBreaks'] = [
+          for (var day = 0; day < 7; day++)
+            {
+              'dayOfWeek': day,
+              'breakStart': '11:30:00',
+              'breakEnd': '13:30:00',
+            },
+        ]
+        ..['upcomingOpeningExceptions'] = [
+          {'date': '2027-02-06', 'isClosed': true, 'note': 'Tết'},
+        ];
+      await _pumpDetail(tester, json);
+
+      expect(find.text('Đang nghỉ trưa'), findsWidgets);
+      final special = find.text('06/02/2027: Đóng cửa · Tết');
+      await _show(tester, special);
+      expect(special, findsOneWidget);
+      expect(find.text('07:30 – 11:30, 13:30 – 17:00'), findsWidgets);
+    },
+  );
+
   testWidgets('labels tags as keywords, not as the guide highlights', (
     tester,
   ) async {

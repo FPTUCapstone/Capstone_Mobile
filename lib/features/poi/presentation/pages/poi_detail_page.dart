@@ -272,7 +272,10 @@ class _PoiDetailContentState extends State<_PoiDetailContent> {
                             rating: detail.averageRating,
                             reviewCount: detail.reviewCount,
                           ),
-                          PoiOpenStatus(isOpen: detail.isOpenNow),
+                          PoiOpenStatus(
+                            isOpen: detail.isOpenNow,
+                            isOnBreak: detail.isOnBreakNow,
+                          ),
                         ],
                       ),
                       if (detail.address case final address?) ...[
@@ -423,6 +426,8 @@ class _PoiDetailContentState extends State<_PoiDetailContent> {
                         child: _OpeningHoursTable(
                           hours: detail.openingHours,
                           estimated: detail.hoursEstimated,
+                          breaks: detail.openingBreaks,
+                          specialDays: detail.upcomingSpecialDays,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -724,9 +729,20 @@ class _Attribute extends StatelessWidget {
 }
 
 class _OpeningHoursTable extends StatelessWidget {
-  const _OpeningHoursTable({required this.hours, this.estimated = false});
+  const _OpeningHoursTable({
+    required this.hours,
+    this.estimated = false,
+    this.breaks = const [],
+    this.specialDays = const [],
+  });
 
   final List<PoiOpeningHour> hours;
+
+  /// Weekday lunch breaks (UC-52 batch D).
+  final List<PoiOpeningBreak> breaks;
+
+  /// Upcoming special days (UC-52 batch D).
+  final List<PoiSpecialDay> specialDays;
 
   /// The hours are a TripMate planning window, not published ones.
   final bool estimated;
@@ -744,6 +760,7 @@ class _OpeningHoursTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final byDay = {for (final hour in hours) hour.dayOfWeek: hour};
+    final breakByDay = {for (final pause in breaks) pause.dayOfWeek: pause};
     final vietnamNow = DateTime.now().toUtc().add(const Duration(hours: 7));
     final today = vietnamNow.weekday % 7;
     return Column(
@@ -762,12 +779,45 @@ class _OpeningHoursTable extends StatelessWidget {
             ),
           ),
         for (var day = 0; day < 7; day++) ...[
-          _HoursRow(day: day, hour: byDay[day], isToday: day == today),
+          _HoursRow(
+            day: day,
+            hour: byDay[day],
+            isToday: day == today,
+            pause: breakByDay[day],
+          ),
           if (day < 6) const Divider(height: 1),
+        ],
+        if (specialDays.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(
+            'Lịch nghỉ đặc biệt',
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          for (final day in specialDays)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Text(
+                '${day.date.split('-').reversed.join('/')}: '
+                '${day.isClosed ? 'Đóng cửa' : '${_clock(day.openTime)} – ${_clock(day.closeTime)}'}'
+                '${day.note == null ? '' : ' · ${day.note}'}',
+                style: TextStyle(
+                  color: day.isClosed
+                      ? const Color(0xFF7A3E34)
+                      : PoiPalette.teal,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
         ],
       ],
     );
   }
+
+  static String _clock(String? value) =>
+      value != null && value.length >= 5 ? value.substring(0, 5) : '';
 }
 
 class _HoursRow extends StatelessWidget {
@@ -775,19 +825,25 @@ class _HoursRow extends StatelessWidget {
     required this.day,
     required this.hour,
     required this.isToday,
+    this.pause,
   });
 
   final int day;
   final PoiOpeningHour? hour;
   final bool isToday;
+  final PoiOpeningBreak? pause;
 
   @override
   Widget build(BuildContext context) {
     final openTime = hour?.openTime;
     final closeTime = hour?.closeTime;
+    final breakOfDay = pause;
     final hoursLabel =
         hour?.isClosed == false && openTime != null && closeTime != null
-        ? '${_time(openTime)} – ${_time(closeTime)}'
+        ? breakOfDay == null
+              ? '${_time(openTime)} – ${_time(closeTime)}'
+              : '${_time(openTime)} – ${_time(breakOfDay.breakStart)}, '
+                    '${_time(breakOfDay.breakEnd)} – ${_time(closeTime)}'
         : null;
     final closed = hoursLabel == null;
     return DecoratedBox(
