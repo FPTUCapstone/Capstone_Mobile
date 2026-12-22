@@ -22,6 +22,7 @@ final class PointOfInterestRepositoryImpl implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async {
     if (page < 1 || pageSize < 1) {
       throw const FormatException('POI search page values must be positive.');
@@ -50,6 +51,7 @@ final class PointOfInterestRepositoryImpl implements PointOfInterestRepository {
           if (excludeFoodAndDrink) 'excludeFoodAndDrink': true,
           if (excludeAccommodation) 'excludeAccommodation': true,
           if (favoritesOnly) 'favoritesOnly': true,
+          if (visitDate != null) 'visitDate': _isoDate(visitDate),
         },
       );
       final data = response.data;
@@ -66,4 +68,9 @@ final class PointOfInterestRepositoryImpl implements PointOfInterestRepository {
       throw ErrorMapper.toFailure(error);
     }
   }
+
+  static String _isoDate(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
 }

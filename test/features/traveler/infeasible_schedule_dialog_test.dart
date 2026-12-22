@@ -148,6 +148,7 @@ final class _FakePoiRepository implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async => const SelectablePoiSearchResult(items: [], totalCount: 0);
 }
 

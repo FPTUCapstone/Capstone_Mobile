@@ -488,6 +488,7 @@ final class _FavoritePickerPoiRepository implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async {
     if (favoritesOnly) {
       if (failFavorites) throw Exception('network error');

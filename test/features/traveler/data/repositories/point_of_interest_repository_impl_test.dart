@@ -78,6 +78,27 @@ void main() {
     },
   );
 
+  test('sends the trip day so the hours are that day\'s (DN-01)', () async {
+    final adapter = respond({
+      'items': [],
+      'page': 1,
+      'pageSize': 50,
+      'totalCount': 0,
+    });
+
+    await repository.search(
+      query: 'bảo tàng',
+      visitDate: DateTime(2026, 12, 28, 8),
+    );
+    expect(adapter.lastOptions!.uri.queryParameters['visitDate'], '2026-12-28');
+
+    await repository.search(query: 'bảo tàng');
+    expect(
+      adapter.lastOptions!.uri.queryParameters.containsKey('visitDate'),
+      isFalse,
+    );
+  });
+
   test(
     'standard search allows location without radiusKm and rejects radiusKm without coordinates',
     () async {

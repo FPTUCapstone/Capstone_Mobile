@@ -98,6 +98,7 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
     int? radiusKm,
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
+    DateTime? visitDate,
   }) async {
     final generation = ++_operationGeneration;
     final parameters = _PoiSearchParameters(
@@ -106,6 +107,7 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
       radiusKm: near == null ? null : radiusKm,
       excludeFoodAndDrink: excludeFoodAndDrink,
       excludeAccommodation: excludeAccommodation,
+      visitDate: visitDate,
     );
     final scope = PoiSearchScope.fromLocation(
       near: near,
@@ -203,6 +205,7 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
     DeviceLocation? near,
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
+    DateTime? visitDate,
   }) async {
     final generation = ++_favoritesGeneration;
     final parameters = _PoiSearchParameters(
@@ -210,6 +213,7 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
       near: near,
       excludeFoodAndDrink: excludeFoodAndDrink,
       excludeAccommodation: excludeAccommodation,
+      visitDate: visitDate,
     );
     _activeFavorites = parameters;
     _isLoadingMoreFavorites = false;
@@ -304,6 +308,7 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
     excludeFoodAndDrink: parameters.excludeFoodAndDrink,
     excludeAccommodation: parameters.excludeAccommodation,
     favoritesOnly: true,
+    visitDate: parameters.visitDate,
   );
 
   Future<SelectablePoiSearchResult> _search(
@@ -317,6 +322,7 @@ final class PoiSearchCubit extends Cubit<PoiSearchState> {
     page: page,
     excludeFoodAndDrink: parameters.excludeFoodAndDrink,
     excludeAccommodation: parameters.excludeAccommodation,
+    visitDate: parameters.visitDate,
   );
 }
 
@@ -327,6 +333,7 @@ final class _PoiSearchParameters {
     this.radiusKm,
     this.excludeFoodAndDrink = false,
     this.excludeAccommodation = false,
+    this.visitDate,
   });
 
   final String? query;
@@ -334,4 +341,7 @@ final class _PoiSearchParameters {
   final int? radiusKm;
   final bool excludeFoodAndDrink;
   final bool excludeAccommodation;
+
+  /// The trip day the opening hours are for (DN-01); null is today.
+  final DateTime? visitDate;
 }
