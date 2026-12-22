@@ -526,6 +526,7 @@ final class _PoiRepository implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async => SelectablePoiSearchResult(
     items: [_dragon, _museum, _market],
     totalCount: 3,

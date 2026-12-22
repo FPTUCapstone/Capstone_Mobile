@@ -17,5 +17,9 @@ abstract interface class PointOfInterestRepository {
 
     /// Limits results to the signed-in traveler's favorited places.
     bool favoritesOnly = false,
+
+    /// The trip day: opening hours returned are that day's, not today's
+    /// (DN-01). Null keeps today (Vietnam time).
+    DateTime? visitDate,
   });
 }

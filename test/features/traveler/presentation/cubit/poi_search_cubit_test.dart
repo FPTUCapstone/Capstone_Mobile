@@ -26,6 +26,23 @@ void main() {
     ],
   );
 
+  test('asks every page and the favorites for the trip day (DN-01)', () async {
+    final repository = _VisitDateRepository();
+    final cubit = PoiSearchCubit(
+      locationService: _LocationService(),
+      repository: repository,
+    );
+    final monday = DateTime(2026, 12, 28, 8);
+
+    await cubit.search(query: 'bảo tàng', visitDate: monday);
+    await cubit.loadMore();
+    await cubit.loadFavorites(visitDate: monday);
+    await cubit.search(query: 'bảo tàng');
+
+    expect(repository.visitDates, [monday, monday, monday, null]);
+    await cubit.close();
+  });
+
   test('reports a failure when no location fix arrives in time', () async {
     final locationService = _ControlledLocationService();
     final cubit = PoiSearchCubit(
@@ -323,6 +340,40 @@ final class _ControlledLocationService implements DeviceLocationService {
   Future<bool> openLocationSettings() async => true;
 }
 
+final class _VisitDateRepository implements PointOfInterestRepository {
+  final visitDates = <DateTime?>[];
+
+  @override
+  Future<SelectablePoiSearchResult> search({
+    double? latitude,
+    double? longitude,
+    int? radiusKm,
+    String? query,
+    int page = 1,
+    int pageSize = 50,
+    bool excludeFoodAndDrink = false,
+    bool excludeAccommodation = false,
+    bool favoritesOnly = false,
+    DateTime? visitDate,
+  }) async {
+    visitDates.add(visitDate);
+    return SelectablePoiSearchResult(
+      items: [
+        SelectablePoi(
+          id: page,
+          name: 'POI $page',
+          latitude: 16,
+          longitude: 108,
+          averageVisitDurationMinutes: 30,
+          openingHoursKnown: true,
+          hasShelter: true,
+        ),
+      ],
+      totalCount: 2,
+    );
+  }
+}
+
 final class _PoiRepository implements PointOfInterestRepository {
   int? lastRadiusKm;
   bool? lastExcludeFoodAndDrink;
@@ -338,6 +389,7 @@ final class _PoiRepository implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async {
     lastRadiusKm = radiusKm;
     lastExcludeFoodAndDrink = excludeFoodAndDrink;
@@ -372,6 +424,7 @@ final class _ControlledPoiRepository implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) => (_completers[query ?? ''] ??= Completer<SelectablePoiSearchResult>())
       .future;
 
@@ -397,6 +450,7 @@ final class _PagedPoiRepository implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async {
     pages.add(page);
     excludeAccommodationByPage.add(excludeAccommodation);
@@ -443,6 +497,7 @@ final class _FavoritesPoiRepository implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async {
     calls.add((
       page: page,

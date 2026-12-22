@@ -43,6 +43,10 @@ final class MapboxSearchBoxRepositoryImpl implements AddressSearchRepository {
   /// Groups suggestions and the final retrieve into one Mapbox session.
   String? _sessionToken;
 
+  /// Đà Nẵng as west,south,east,north, Quảng Nam included since the 2025
+  /// merger (the catalog spans 15.14–16.19°N, 107.38–108.70°E).
+  static const danangBbox = '107.2,14.95,108.95,16.35';
+
   @override
   bool get isAvailable => true;
 
@@ -61,6 +65,9 @@ final class MapboxSearchBoxRepositoryImpl implements AddressSearchRepository {
       'limit': resultLimit,
       'types': resultTypes,
       if (near != null) 'proximity': '${near.longitude},${near.latitude}',
+      // Trips are planned in Đà Nẵng only (DN-04): "Hòa Bắc" must not find
+      // the one in Lâm Đồng. Same bounds as the web.
+      'bbox': danangBbox,
     });
     return _parse(() => MapboxSearchBoxModel.suggestions(data));
   }

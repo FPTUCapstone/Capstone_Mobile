@@ -571,6 +571,7 @@ final class _StubPoiRepo implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async => const SelectablePoiSearchResult(items: [], totalCount: 0);
 }
 

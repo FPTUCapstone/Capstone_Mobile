@@ -362,6 +362,12 @@ void main() {
 
     expect(repository.excludeFoodAndDrink, [false, false]);
     expect(repository.excludeAccommodation, [true, true]);
+    // DN-01: the hours shown are those of the trip day, not today.
+    final days = repository.visitDates
+        .map((d) => d == null ? null : DateTime(d.year, d.month, d.day))
+        .toSet();
+    expect(days, hasLength(1));
+    expect(days.single, isNotNull);
   });
 
   testWidgets('generate button is always visible in the sticky footer', (
@@ -1608,12 +1614,14 @@ final class _PoiRepository implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async => const SelectablePoiSearchResult(items: [], totalCount: 0);
 }
 
 final class _RecordingPoiRepository implements PointOfInterestRepository {
   final excludeFoodAndDrink = <bool>[];
   final excludeAccommodation = <bool>[];
+  final visitDates = <DateTime?>[];
 
   @override
   Future<SelectablePoiSearchResult> search({
@@ -1626,9 +1634,11 @@ final class _RecordingPoiRepository implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async {
     this.excludeFoodAndDrink.add(excludeFoodAndDrink);
     this.excludeAccommodation.add(excludeAccommodation);
+    visitDates.add(visitDate);
     return const SelectablePoiSearchResult(items: [], totalCount: 0);
   }
 }
@@ -1645,6 +1655,7 @@ final class _SinglePoiRepository implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async => const SelectablePoiSearchResult(
     items: [
       SelectablePoi(
@@ -1673,6 +1684,7 @@ final class _ScopedPoiRepository implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async {
     if (latitude == null && longitude == null) {
       return const SelectablePoiSearchResult(
@@ -1722,6 +1734,7 @@ final class _RecordingSearchParamsPoiRepository
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async {
     calls.add((latitude: latitude, longitude: longitude, radiusKm: radiusKm));
     return const SelectablePoiSearchResult(
@@ -1801,6 +1814,7 @@ final class _HoursAwarePoiRepository implements PointOfInterestRepository {
     bool excludeFoodAndDrink = false,
     bool excludeAccommodation = false,
     bool favoritesOnly = false,
+    DateTime? visitDate,
   }) async {
     queries.add(query);
     final trimmed = (query ?? '').trim().toLowerCase();

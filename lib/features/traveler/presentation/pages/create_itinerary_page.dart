@@ -684,6 +684,10 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
     return _distanceKm(start, end) < samePlaceKm;
   }
 
+  /// The day whose opening hours the pickers show (DN-01). A multi-day trip
+  /// has several days, so it keeps today's hours.
+  DateTime? get _visitDate => _dayCount > 1 ? null : _startAt;
+
   /// The hours each day of the trip visits places.
   List<TripDayHours> get _plannedDays => _dayCount > 1
       ? _resizeDayHours(_dayHours, _dayCount)
@@ -865,6 +869,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
         child: _StartPlacePickerSheet(
           near: _startLocation ?? poiSearchCubit.state.currentLocation,
           plannedDays: _plannedDays,
+          visitDate: _visitDate,
         ),
       ),
     );
@@ -928,6 +933,7 @@ class _CreateItineraryPageState extends State<CreateItineraryPage> {
               ? const {}
               : {for (final p in _poiSelection.mandatoryPois) p.id},
           plannedDays: _plannedDays,
+          visitDate: _visitDate,
         ),
       ),
     );
@@ -3294,6 +3300,7 @@ final class _PoiPickerSheet extends StatefulWidget {
     this.maxSelectableCount = PlanningPoiSelection.maxMandatoryPois,
     this.chosenPoiIds = const {},
     this.plannedDays = const [],
+    this.visitDate,
   });
 
   final DeviceLocation? near;
@@ -3312,6 +3319,9 @@ final class _PoiPickerSheet extends StatefulWidget {
   /// pickable again except as a new main place (BUG-19).
   final Set<int> chosenPoiIds;
   final List<TripDayHours> plannedDays;
+
+  /// The trip day the opening hours are for (DN-01); null is today.
+  final DateTime? visitDate;
 
   @override
   State<_PoiPickerSheet> createState() => _PoiPickerSheetState();
@@ -3961,6 +3971,7 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
   void _reloadFavorites() => context.read<PoiSearchCubit>().loadFavorites(
     near: widget.near,
     excludeAccommodation: widget.excludeAccommodation,
+    visitDate: widget.visitDate,
   );
 
   void _onQueryChanged(String _) {
@@ -3984,6 +3995,7 @@ class _PoiPickerSheetState extends State<_PoiPickerSheet> {
       near: widget.near,
       radiusKm: widget.radiusKm,
       excludeAccommodation: widget.excludeAccommodation,
+      visitDate: widget.visitDate,
     );
   }
 
@@ -4523,11 +4535,18 @@ final class _PickerBadge extends StatelessWidget {
 
 /// Starting-point search over typed addresses (geocoded) and catalog places.
 final class _StartPlacePickerSheet extends StatefulWidget {
-  const _StartPlacePickerSheet({required this.plannedDays, this.near});
+  const _StartPlacePickerSheet({
+    required this.plannedDays,
+    this.near,
+    this.visitDate,
+  });
 
   /// Ranks addresses closer to the Traveler when a location is known.
   final DeviceLocation? near;
   final List<TripDayHours> plannedDays;
+
+  /// The trip day the opening hours are for (DN-01); null is today.
+  final DateTime? visitDate;
 
   @override
   State<_StartPlacePickerSheet> createState() => _StartPlacePickerSheetState();
@@ -4768,7 +4787,10 @@ class _StartPlacePickerSheetState extends State<_StartPlacePickerSheet> {
     _searchDebounce?.cancel();
     setState(() => _hasSearched = true);
     context.read<AddressSearchCubit>().reset();
-    context.read<PoiSearchCubit>().search(query: '');
+    context.read<PoiSearchCubit>().search(
+      query: '',
+      visitDate: widget.visitDate,
+    );
   }
 
   void _search() {
@@ -4780,7 +4802,10 @@ class _StartPlacePickerSheetState extends State<_StartPlacePickerSheet> {
     }
     setState(() => _hasSearched = true);
     context.read<AddressSearchCubit>().search(query, near: _near);
-    context.read<PoiSearchCubit>().search(query: query);
+    context.read<PoiSearchCubit>().search(
+      query: query,
+      visitDate: widget.visitDate,
+    );
   }
 }
 

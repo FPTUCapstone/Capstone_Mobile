@@ -56,6 +56,8 @@ void main() {
       'limit': MapboxSearchBoxRepositoryImpl.resultLimit,
       'types': MapboxSearchBoxRepositoryImpl.resultTypes,
       'proximity': '108.2022,16.0544',
+      // DN-04: only Đà Nẵng, so "Hòa Bắc" never finds the one in Lâm Đồng.
+      'bbox': '107.2,14.95,108.95,16.35',
       'session_token': 'session-1',
       'access_token': 'pk.test-token',
     });
